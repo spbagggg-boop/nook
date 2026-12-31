@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#070d22">
+<meta name="description" content="Nook — 수(水) · 겨울 밤 호수">
+<title>Nook — 水 · 겨울 밤 호수</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="world.css">
+</head>
+<body>
+
+<canvas id="stage" aria-label="水 · 겨울 밤 호수"></canvas>
+<div id="vignette" aria-hidden="true"></div>
+<div id="atmos" aria-hidden="true"></div>
+
+<div id="intro" aria-hidden="true">
+  <span id="introHan">水</span>
+  <span id="introSub">겨울 밤 호수</span>
+</div>
+
+<div id="hud">
+  <div class="hud-topcenter" role="status" aria-live="polite">
+    <span id="han" class="tc-han">水</span><span class="tc-sep">·</span><span id="count" class="tc-count">·</span>
+  </div>
+
+  <nav class="hud-topright" aria-label="메뉴">
+    <a class="ico ico-txt" id="btn2d" href="../?classic=1&amp;room=water" aria-label="2D 방으로 보기">2D</a>
+    <button class="ico" id="btnCalm" type="button" aria-label="감상 모드">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.6 8.4h3.3l1.6-2.1h6.9l1.7 2.1h3.3v10.2H3.6z"/><circle cx="12" cy="13.4" r="3"/></svg>
+    </button>
+    <button class="ico" id="btnSound" type="button" aria-label="소리" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.4h3l3.9-3.2v11.6l-3.9-3.2h-3z"/><path class="snd-on" d="M14.6 9.4a3.8 3.8 0 0 1 0 5.2"/><path class="snd-on" d="M17.2 6.9a7.4 7.4 0 0 1 0 10.2"/></svg>
+    </button>
+  </nav>
+
+  <div class="hud-actions" role="group" aria-label="말 없이 함께하기">
+    <button class="ico act" id="btnBreath" type="button" aria-label="숨 고르기" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.4"/><circle cx="12" cy="12" r="2.4"/></svg>
+    </button>
+    <button class="ico act" id="btnRipple" type="button" aria-label="파동 보내기">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.1"/><path d="M8.2 8.2a5.4 5.4 0 0 0 0 7.6M15.8 8.2a5.4 5.4 0 0 1 0 7.6M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13"/></svg>
+    </button>
+    <button class="ico act" id="btnLantern" type="button" aria-label="등불 띄우기">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2c2.4 2.2 3.6 4.9 3.6 7.9 0 3.7-1.6 6.6-3.6 8.5-2-1.9-3.6-4.8-3.6-8.5 0-3 1.2-5.7 3.6-7.9z"/><path d="M12 19.6v1.8"/></svg>
+    </button>
+  </div>
+
+  <div id="joy" aria-hidden="true">
+    <div id="joyRing"></div>
+    <div id="joyKnob"></div>
+  </div>
+</div>
+
+<div id="calmHint" hidden>화면을 탭하면 돌아와</div>
+<div id="pulse" role="status" aria-live="polite"></div>
+<div id="glNote" hidden role="alert">
+  <p id="glNoteTxt">화면을 다시 그리고 있어…</p>
+  <div id="glActions">
+    <button type="button" onclick="location.reload()">다시 불러오기</button>
+    <a href="../?classic=1&amp;room=water">2D 방으로 보기</a>
+  </div>
+</div>
+<div id="loader" aria-hidden="true"><span>水</span></div>
+
+<script type="module" src="world.js"></script>
+</body>
+</html>
