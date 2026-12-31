@@ -3,6 +3,7 @@
 // east lookout hill, west reeds, north pine clearing with lanterns.
 // three.js primitives + procedural Canvas textures/shaders only. No external assets, no CDN.
 import * as THREE from './vendor/three.module.js';
+const NookSaju = window.NookSaju;   // public/saju-data.js — 2D·3D 공용 사주·포인트·물고기 저장
 
 /* ------------------------------------------------------------------ */
 /* room params                                                         */
@@ -131,32 +132,40 @@ function terrainBase(x, z) {
   return h;
 }
 
-/* ---- stepping-stone path across the lake to the arch island ------ */
+/* ---- stepping-stone paths across the lake --------------------------------
+ *  path 1: south shore → arch island (existing)
+ *  path 2: arch island north side → north shore (pine clearing / campfire side)
+ *  Together with the lake-ring walking trail this makes one full loop.        */
 const STONE_HALF = 0.86;
-const STONE_PATH = [];
-(function buildStonePath() {
-  const A = { x: 0.7, z: 5.8 }, C = { x: 1.35, z: -2.4 }, B = { x: 3.4, z: -9.6 };
-  const N = 30;
+function makeStonePath(A, C, B, N) {
+  const out = [];
   let acc = 0;
   for (let i = 0; i <= N; i++) {
     const t = i / N, u = 1 - t;
     const x = u * u * A.x + 2 * u * t * C.x + t * t * B.x;
     const z = u * u * A.z + 2 * u * t * C.z + t * t * B.z;
-    if (i > 0) acc += Math.hypot(x - STONE_PATH[i - 1].x, z - STONE_PATH[i - 1].z);
-    STONE_PATH.push({ x, z, s: acc });
+    if (i > 0) acc += Math.hypot(x - out[i - 1].x, z - out[i - 1].z);
+    out.push({ x, z, s: acc });
   }
-})();
+  return out;
+}
+const STONE_PATH = makeStonePath({ x: 0.7, z: 5.8 }, { x: 1.35, z: -2.4 }, { x: 3.4, z: -9.6 }, 30);
+const STONE_PATH2 = makeStonePath({ x: 3.3, z: -16.3 }, { x: 3.16, z: -20.5 }, { x: 0.7, z: -24.7 }, 26);
+const STONE_PATHS = [STONE_PATH, STONE_PATH2];
 function stoneInfo(x, z) {
   let best = 1e9, bs = 0;
-  for (let i = 0; i < STONE_PATH.length - 1; i++) {
-    const a = STONE_PATH[i], b = STONE_PATH[i + 1];
-    const abx = b.x - a.x, abz = b.z - a.z;
-    const len2 = abx * abx + abz * abz;
-    let t = ((x - a.x) * abx + (z - a.z) * abz) / len2;
-    t = t < 0 ? 0 : t > 1 ? 1 : t;
-    const px = a.x + abx * t, pz = a.z + abz * t;
-    const d = Math.hypot(x - px, z - pz);
-    if (d < best) { best = d; bs = a.s + (b.s - a.s) * t; }
+  for (let pi = 0; pi < STONE_PATHS.length; pi++) {
+    const path = STONE_PATHS[pi];
+    for (let i = 0; i < path.length - 1; i++) {
+      const a = path[i], b = path[i + 1];
+      const abx = b.x - a.x, abz = b.z - a.z;
+      const len2 = abx * abx + abz * abz;
+      let t = ((x - a.x) * abx + (z - a.z) * abz) / len2;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const px = a.x + abx * t, pz = a.z + abz * t;
+      const d = Math.hypot(x - px, z - pz);
+      if (d < best) { best = d; bs = a.s + (b.s - a.s) * t; }
+    }
   }
   return { d: best, s: bs };
 }
@@ -190,7 +199,7 @@ function isWalkable(x, z) {
   const e = 0.55;
   const gx = (terrainBase(x + e, z) - terrainBase(x - e, z)) / (2 * e);
   const gz = (terrainBase(x, z + e) - terrainBase(x, z - e)) / (2 * e);
-  if (Math.hypot(gx, gz) > 1.18) return false;            // too steep
+  if (Math.hypot(gx, gz) > 1.28) return false;            // too steep (small cushion around knolls)
   if (isBlocked(x, z)) return false;
   return true;
 }
@@ -1071,23 +1080,23 @@ for (let i = 0; i < 54; i++) {
   const s = 0.5 + rnd() * 1.05;
   addRockItem(x, z, s, { block: s > 0.9 });
 }
-// 5) stepping stones across the lake
-{
-  const total = STONE_PATH[STONE_PATH.length - 1].s;
+// 5) stepping stones across the lake — both paths (south→island, island→north shore)
+function addStonePathStones(path, seedOff) {
+  const total = path[path.length - 1].s;
   let next = 1.1;
-  for (let i = 0; i < STONE_PATH.length - 1; i++) {
-    const a = STONE_PATH[i], b = STONE_PATH[i + 1];
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = path[i], b = path[i + 1];
     while (next <= b.s) {
       const tt = (next - a.s) / (b.s - a.s);
       const x = a.x + (b.x - a.x) * tt, z = a.z + (b.z - a.z) * tt;
       const dirx = (b.x - a.x), dirz = (b.z - a.z);
       const dl = Math.hypot(dirx, dirz) || 1;
-      const lat = (((i + Math.round(next)) % 2) ? 1 : -1) * (0.05 + rnd() * 0.13);
+      const lat = (((i + Math.round(next) + seedOff) % 2) ? 1 : -1) * (0.05 + rnd() * 0.13);
       const px = x + (-dirz / dl) * lat, pz = z + (dirx / dl) * lat;
-      const rad = 0.70 + rnd() * 0.22;
+      const rad = (seedOff ? 0.76 : 0.70) + rnd() * 0.22;
       const top = stoneTopY(next);
       addRockItem(px, pz, 1, {
-        variant: (i + Math.round(next)) % 3,
+        variant: (i + Math.round(next) + seedOff) % 3,
         sx: rad, sy: 0.34 + rnd() * 0.05, sz: rad * (0.86 + rnd() * 0.2),
         y: top - 0.34 * 0.94 - 0.04, lift: 0, tilt: 0.10
       });
@@ -1095,6 +1104,8 @@ for (let i = 0; i < 54; i++) {
     }
   }
 }
+addStonePathStones(STONE_PATH, 0);
+addStonePathStones(STONE_PATH2, 1);
 // 6) lookout hilltop standing stones (cairn ring left clear around the summit point) + a tiny snow lantern
 [[23.7, -4.9, 0.28, 0.78], [27.3, -6.6, 0.26, 0.62], [25.4, -8.3, 0.22, 0.48]].forEach(([x, z, w, hh]) => {
   addRockItem(x, z, 1, { sx: w, sy: hh, sz: w * 1.05, lift: 0.45, tilt: 0.12, block: true });
@@ -1439,6 +1450,115 @@ let campEmber = null;
   const base2 = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), new THREE.MeshLambertMaterial({ color: 0x6b7ea6 }));
   base2.scale.set(1, 0.65, 1); base2.position.set(lx, ly + 0.09, lz);
   scene.add(base2);
+}
+
+/* ------------------------------------------------------------------ */
+/* campfire stoke gameplay: flames · embers · +5P · SSE share          */
+/* ------------------------------------------------------------------ */
+const CAMPFIRE = { x: CAMP.x, z: CAMP.z - 0.2, cooldown: 25 };
+const campfire = { level: 0.35, target: 0.35, boostUntil: 0, wallLast: 0 };
+try { campfire.wallLast = parseFloat(localStorage.getItem('nook_fire_wall') || '0') || 0; } catch (_) {}
+let flameGroup = null, flameOuter = null, flameMid = null, flameCore = null, flameGlow = null, emberPts = null, emberGeo = null;
+const EMBER_N = 64;
+const emberPos = new Float32Array(EMBER_N * 3), emberLife = new Float32Array(EMBER_N), emberVel = new Float32Array(EMBER_N * 3);
+for (let i = 0; i < EMBER_N; i++) emberPos[i * 3 + 1] = -999;
+let emberAcc = 0;
+{
+  const fy = groundH(CAMPFIRE.x, CAMPFIRE.z);
+  flameGroup = new THREE.Group();
+  flameGroup.position.set(CAMPFIRE.x, fy + 0.18, CAMPFIRE.z);
+  const mkFlame = (r, h, col, op) => {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 9, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+    m.position.y = h * 0.42; flameGroup.add(m); return m;
+  };
+  flameOuter = mkFlame(0.34, 0.95, 0xff7a2a, 0.50);
+  flameMid = mkFlame(0.23, 0.68, 0xffc35a, 0.66);
+  flameCore = mkFlame(0.12, 0.42, 0xfff2c8, 0.80);
+  scene.add(flameGroup);
+  flameGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffa64d, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.6 }));
+  flameGlow.position.set(CAMPFIRE.x, fy + 0.5, CAMPFIRE.z); flameGlow.scale.set(2.8, 2.8, 1);
+  scene.add(flameGlow);
+  emberGeo = new THREE.BufferGeometry();
+  emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
+  emberPts = new THREE.Points(emberGeo, new THREE.PointsMaterial({ map: glowTex, color: 0xffb060, size: 0.24, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true }));
+  emberPts.frustumCulled = false;
+  scene.add(emberPts);
+}
+function fireCooldownRemain() {
+  const nowSec = Date.now() / 1000;
+  return Math.max(0, CAMPFIRE.cooldown - (nowSec - campfire.wallLast));
+}
+function nearFireSpot() {
+  return Math.hypot(P.x - CAMPFIRE.x, P.z - CAMPFIRE.z) < 3.6;
+}
+function stokeCampfire() {
+  if (!nearFireSpot()) { showPulse('모닥불 가까이 가야 장작을 넣을 수 있어'); return; }
+  const remain = fireCooldownRemain();
+  if (remain > 0) { showPulse('장작은 ' + Math.ceil(remain) + '초 뒤에 더 넣을 수 있어'); return; }
+  campfire.wallLast = Date.now() / 1000;
+  try { localStorage.setItem('nook_fire_wall', String(campfire.wallLast)); } catch (_) {}
+  campfire.target = 1.0; campfire.boostUntil = elapsed + 22;
+  NookSaju.addPoints(5);
+  playCampfireSound();
+  camShake = 0.18;
+  showCatchToast('🔥 장작을 넣었어! 모닥불이 활활 · +5P', 'fire');
+  updatePointsUI();
+  updateContextUI();
+  if (registered) postJSON(`/api/room/${EL}/campfire`, { sid });
+}
+function onCampfire(d) {
+  if (d && d.from === sid) return;
+  campfire.target = 1.0; campfire.boostUntil = elapsed + 22;
+  playCampfireSound();
+  showPulse('누군가 모닥불에 장작을 넣었어');
+}
+function updateCampfire(dt, t) {
+  if (campfire.boostUntil && elapsed > campfire.boostUntil) { campfire.target = 0.35; campfire.boostUntil = 0; }
+  campfire.level += (campfire.target - campfire.level) * (1 - Math.exp(-2.6 * dt));
+  const lv = campfire.level;
+  const fl = 0.86 + 0.10 * Math.sin(t * 8.7) + 0.05 * Math.sin(t * 15.3);
+  if (flameGroup) {
+    flameGroup.visible = true;
+    flameOuter.scale.set(0.72 + 0.5 * lv, (0.42 + 1.15 * lv) * fl, 0.72 + 0.5 * lv);
+    flameMid.scale.set(0.72 + 0.45 * lv, (0.42 + 1.00 * lv) * fl, 0.72 + 0.45 * lv);
+    flameCore.scale.set(0.7 + 0.35 * lv, (0.42 + 0.8 * lv) * fl, 0.7 + 0.35 * lv);
+    flameOuter.rotation.y = t * 1.4; flameMid.rotation.y = -t * 1.8; flameCore.rotation.y = t * 2.2;
+    flameOuter.material.opacity = 0.32 + 0.28 * lv; flameMid.material.opacity = 0.42 + 0.3 * lv; flameCore.material.opacity = 0.5 + 0.32 * lv;
+    flameGlow.scale.set(2.2 + 3.2 * lv, 2.2 + 3.2 * lv, 1);
+    flameGlow.material.opacity = (0.38 + 0.42 * lv) * fl;
+  }
+  if (campFireLight) {
+    campFireLight.intensity = (1.5 + 4.8 * lv) * fl;
+    campFireLight.distance = 7.5 + 7.5 * lv;
+  }
+  if (campEmber) {
+    campEmber.fireGlow.material.opacity = (0.5 + 0.34 * lv) * fl;
+    campEmber.ember.material.emissiveIntensity = (2.2 + 2.4 * lv) * fl;
+  }
+  // embers rising
+  emberAcc += dt * (5 + 40 * lv);
+  while (emberAcc > 1) {
+    emberAcc -= 1;
+    for (let i = 0; i < EMBER_N; i++) if (emberLife[i] <= 0) {
+      const a = Math.random() * 6.283, r = Math.random() * 0.22;
+      emberPos[i * 3] = CAMPFIRE.x + Math.cos(a) * r;
+      emberPos[i * 3 + 1] = groundH(CAMPFIRE.x, CAMPFIRE.z) + 0.25;
+      emberPos[i * 3 + 2] = CAMPFIRE.z + Math.sin(a) * r;
+      emberVel[i * 3] = (Math.random() - 0.5) * 0.4;
+      emberVel[i * 3 + 1] = 0.7 + Math.random() * (0.7 + 1.3 * lv);
+      emberVel[i * 3 + 2] = (Math.random() - 0.5) * 0.4;
+      emberLife[i] = 0.7 + Math.random() * 1.5;
+      break;
+    }
+  }
+  for (let i = 0; i < EMBER_N; i++) if (emberLife[i] > 0) {
+    emberLife[i] -= dt;
+    emberPos[i * 3] += (emberVel[i * 3] + Math.sin(t * 3 + i) * 0.15) * dt;
+    emberPos[i * 3 + 1] += emberVel[i * 3 + 1] * dt;
+    emberPos[i * 3 + 2] += (emberVel[i * 3 + 2] + Math.cos(t * 2.6 + i) * 0.15) * dt;
+    if (emberLife[i] <= 0) emberPos[i * 3 + 1] = -999;
+  }
+  if (emberGeo) emberGeo.attributes.position.needsUpdate = true;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1805,10 +1925,17 @@ function setStatus(tr, text) {
 /* ------------------------------------------------------------------ */
 /* sound engine — pure WebAudio synthesis (SKY × Arise palette)        */
 /* ------------------------------------------------------------------ */
+const BGM_VOL = 0.22;
+let soundMuted = false;
+try { soundMuted = localStorage.getItem('nook_muted') === '1'; } catch (_) {}
+if (/[?&]sound=on/.test(location.search)) {
+  soundMuted = false;
+  try { localStorage.setItem('nook_muted', '0'); } catch (_) {}
+}
 const audio = {
   ctx: null, out: null, wetIn: null, delayIn: null, noiseBuf: null,
-  on: false, nextChime: 0, lastStep: 0, breathNodes: null,
-  windGain: null, lapGain: null
+  on: !soundMuted, nextChime: 0, lastStep: 0, breathNodes: null,
+  windGain: null, lapGain: null, ambNodes: [], ambNext: { a: 0, b: 0, c: 0 }, bgm: null
 };
 const PENTA_HI = [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66, 1318.51];
 const PENTA_MID = [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25, 739.99];
@@ -1842,6 +1969,16 @@ function makeNoiseBuffer(ctx) {
       b2 = 0.57000 * b2 + w * 1.0526913;
       d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.22;
     }
+  }
+  return buf;
+}
+
+function makeWhiteBuffer(ctx) {
+  const len = Math.floor(ctx.sampleRate * 3);
+  const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.5;
   }
   return buf;
 }
@@ -1885,39 +2022,184 @@ function initAudio() {
 
   audio.noiseBuf = makeNoiseBuffer(ctx);
 
-  // ambient: slow winter wind (breathing lowpass noise)
-  {
-    const src = ctx.createBufferSource(); src.buffer = audio.noiseBuf; src.loop = true;
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420; lp.Q.value = 0.4;
-    const g = ctx.createGain(); g.gain.value = 0.15;
-    src.connect(lp); lp.connect(g); g.connect(out);
-    const w = ctx.createGain(); w.gain.value = 0.25; g.connect(w); w.connect(wetGain);
-    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.045;
-    const lfoG = ctx.createGain(); lfoG.gain.value = 210;
-    lfo.connect(lfoG); lfoG.connect(lp.frequency); lfo.start();
-    const lfo2 = ctx.createOscillator(); lfo2.frequency.value = 0.085;
-    const lfo2G = ctx.createGain(); lfo2G.gain.value = 0.07;
-    lfo2.connect(lfo2G); lfo2G.connect(g.gain); lfo2.start();
-    src.start();
-    audio.windGain = g;
-  }
-  // ambient: gentle lapping water
-  {
-    const src = ctx.createBufferSource(); src.buffer = audio.noiseBuf; src.loop = true; src.playbackRate.value = 1.25;
-    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 760; bp.Q.value = 0.75;
-    const g = ctx.createGain(); g.gain.value = 0.045;
-    src.connect(bp); bp.connect(g); g.connect(out);
-    const w = ctx.createGain(); w.gain.value = 0.3; g.connect(w); w.connect(wetGain);
-    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.14;
-    const lfoG = ctx.createGain(); lfoG.gain.value = 0.032;
-    lfo.connect(lfoG); lfoG.connect(g.gain); lfo.start();
-    const lfo2 = ctx.createOscillator(); lfo2.frequency.value = 0.07;
-    const lfo2G = ctx.createGain(); lfo2G.gain.value = 180;
-    lfo2.connect(lfo2G); lfo2G.connect(bp.frequency); lfo2.start();
-    src.start();
-    audio.lapGain = g;
+  // element ambience bed (wood · fire · earth · metal · water are clearly different)
+  buildAmbient();
+  // original procedural BGM layer (felt piano / harp / pads — very quiet, per element key & progression)
+  if (window.NookBGM && !audio.bgm) {
+    audio.bgm = window.NookBGM.make(ctx, out, { element: EL, volume: BGM_VOL, wetNode: audio.wetIn, wet: 0.9 });
   }
   return true;
+}
+
+/* ------------------------------------------------------------------ */
+/* element ambience — 5 distinct beds + scheduled voices               */
+/* ------------------------------------------------------------------ */
+function buildAmbient() {
+  const ctx = audio.ctx, out = audio.out, wet = audio.wetIn;
+  const A = [];
+  audio.ambNodes = A;
+  audio.ambNext = { a: 0, b: 0, c: 0 };
+  const white = audio.whiteBuf || (audio.whiteBuf = makeWhiteBuffer(ctx));
+  const track = (n) => { A.push(n); return n; };
+  function loopNoise(rate, buf) { const s = ctx.createBufferSource(); s.buffer = buf || audio.noiseBuf; s.loop = true; s.playbackRate.value = rate || 1; s.start(); track(s); return s; }
+  function gn(v) { const g = ctx.createGain(); g.gain.value = v; track(g); return g; }
+  function bq(type, freq, q) { const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; if (q != null) f.Q.value = q; track(f); return f; }
+  function lfo(freq, depth, param) {
+    const o = ctx.createOscillator(); o.frequency.value = freq;
+    const g = ctx.createGain(); g.gain.value = depth;
+    o.connect(g); g.connect(param); o.start(); track(o); track(g);
+  }
+  function wetSend(g, w) { const s = ctx.createGain(); s.gain.value = w; g.connect(s); s.connect(wet); track(s); }
+  audio.windGain = null; audio.lapGain = null;
+
+  if (EL === 'wood') {
+    // 木 · 봄 숲 — 나뭇잎 사각거림(중고역) + 맑은 시냇물 + 새 지저귐(예약). 저역 거의 없음
+    const r1 = loopNoise(1.0, white); const b1 = bq('bandpass', 2200, 0.55); const g1 = gn(0.105);
+    r1.connect(b1); b1.connect(g1); g1.connect(out); lfo(0.13, 0.04, g1.gain); wetSend(g1, 0.25);
+    const r2 = loopNoise(1.2, white); const b2 = bq('bandpass', 5200, 0.8); const g2 = gn(0.085);
+    r2.connect(b2); b2.connect(g2); g2.connect(out); lfo(0.27, 0.024, g2.gain);
+    const st = loopNoise(1.4, white); const sb = bq('bandpass', 3000, 1.3); const sg = gn(0.062);
+    st.connect(sb); sb.connect(sg); sg.connect(out); lfo(0.46, 0.016, sg.gain); wetSend(sg, 0.3);
+    const lw = loopNoise(0.8); const lf = bq('lowpass', 240, 0.4); const lg = gn(0.018);
+    lw.connect(lf); lf.connect(lg); lg.connect(out); lfo(0.06, 0.02, lg.gain);
+  } else if (EL === 'fire') {
+    // 火 · 여름 밤 — 장작 모닥불(저중역 크래클) + 귀뚜라미(예약) + 따뜻한 저역 패드
+    const cr = loopNoise(1.1); const cb = bq('bandpass', 900, 0.55); const cg = gn(0.110);
+    cr.connect(cb); cb.connect(cg); cg.connect(out); lfo(0.37, 0.035, cg.gain);
+    const hi = loopNoise(1.2, white); const hb = bq('bandpass', 3200, 0.8); const hg = gn(0.026);
+    hi.connect(hb); hb.connect(hg); hg.connect(out);
+    const ro = loopNoise(0.7); const rf = bq('lowpass', 190, 0.5); const rg = gn(0.165);
+    ro.connect(rf); rf.connect(rg); rg.connect(out); lfo(0.22, 0.05, rg.gain);
+    const p1 = ctx.createOscillator(); p1.type = 'triangle'; p1.frequency.value = 98; p1.start(); track(p1);
+    const p2 = ctx.createOscillator(); p2.type = 'triangle'; p2.frequency.value = 147; p2.detune.value = 4; p2.start(); track(p2);
+    const pl = bq('lowpass', 330, 0.5); const pg = gn(0.060);
+    p1.connect(pl); p2.connect(pl); pl.connect(pg); pg.connect(out);
+  } else if (EL === 'earth') {
+    // 土 · 환절기 들판 — 넓은 중역 들바람 + 풀밭 스침 + 낮은 흙/도자기 공명 벨(예약)
+    const w1 = loopNoise(0.85); const b1 = bq('bandpass', 520, 0.38); const g1 = gn(0.26);
+    w1.connect(b1); b1.connect(g1); g1.connect(out); lfo(0.055, 0.06, g1.gain); wetSend(g1, 0.3);
+    const w2 = loopNoise(0.7); const lf = bq('lowpass', 150, 0.5); const g2 = gn(0.030);
+    w2.connect(lf); lf.connect(g2); g2.connect(out);
+    const gr = loopNoise(1.2, white); const hb = bq('highpass', 3600, 0.6); const g3 = gn(0.020);
+    gr.connect(hb); hb.connect(g3); g3.connect(out); lfo(0.14, 0.01, g3.gain);
+  } else if (EL === 'metal') {
+    // 金 · 가을 갈대밭 — 메인: 맑고 길게 울리는 싱잉볼(기본음 + 비조화 배음 + 느린 맥놀이/비브라토), 뒤쪽: 낮춘 갈대 바람
+    const bowl = 392.0;
+    const parts = [[1, 0.055, 0], [1.004, 0.032, 0], [2.71, 0.020, 6], [5.12, 0.009, -5], [8.3, 0.003, 0]];
+    parts.forEach((pp, i) => {
+      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = bowl * pp[0]; o.detune.value = pp[2]; o.start(); track(o);
+      const g = gn(pp[1]); o.connect(g); g.connect(out); wetSend(g, 0.55);
+      lfo(0.17 + i * 0.03, pp[1] * 0.22, g.gain);   // 느린 숨쉬듯한 여운
+      lfo(0.13 + i * 0.02, 1.5, o.frequency);       // 느린 비브라토
+    });
+    const m1 = loopNoise(1.1, white); const b1 = bq('bandpass', 3900, 1.1); const g1 = gn(0.040);
+    m1.connect(b1); b1.connect(g1); g1.connect(out); lfo(0.07, 1300, b1.frequency); lfo(0.11, 0.012, g1.gain); wetSend(g1, 0.25);
+    const m2 = loopNoise(1.3, white); const b2 = bq('bandpass', 6400, 0.9); const g2 = gn(0.016);
+    m2.connect(b2); b2.connect(g2); g2.connect(out);
+    const lw = loopNoise(0.7); const lf = bq('lowpass', 110, 0.5); const lg = gn(0.015);
+    lw.connect(lf); lf.connect(lg); lg.connect(out);
+  } else {
+    // 水 · 겨울 밤 호수 — 잠 잘 오는 부드러운 빗소리 백색소음
+    //   저역 빗줄기(~180–550Hz) + 중역 빗방울 베드(~800–2400Hz, 로우패스 롤오프, 5kHz+ 고역 컷) + 물방울 톡톡(예약) + 은은한 유리 하프(예약)
+    const lowRain = loopNoise(0.8); const lrb = bq('bandpass', 330, 0.5); const lrg = gn(0.165);
+    lowRain.connect(lrb); lrb.connect(lrg); lrg.connect(out); lfo(0.07, 0.035, lrg.gain); wetSend(lrg, 0.2);
+    audio.windGain = lrg;
+    const midRain = loopNoise(1.05, white); const mrb = bq('bandpass', 1500, 0.45); const mrl = bq('lowpass', 2400, 0.5); const mrg = gn(0.100);
+    midRain.connect(mrb); mrb.connect(mrl); mrl.connect(mrg); mrg.connect(out); lfo(0.11, 0.024, mrg.gain); wetSend(mrg, 0.3);
+    audio.lapGain = mrg;
+    const sub = loopNoise(0.7); const sl = bq('lowpass', 90, 0.5); const sg2 = gn(0.050);
+    sub.connect(sl); sl.connect(sg2); sg2.connect(out);
+  }
+}
+
+function playBirdCall() {
+  if (!audio.on || !audio.ctx) return;
+  const ctx = audio.ctx, now = ctx.currentTime;
+  const n = 2 + Math.floor(Math.random() * 4);
+  const base = 2300 + Math.random() * 1300;
+  for (let i = 0; i < n; i++) {
+    const t0 = now + i * (0.09 + Math.random() * 0.07);
+    const o = ctx.createOscillator(); o.type = Math.random() < 0.5 ? 'sine' : 'triangle';
+    const f0 = base * (0.9 + Math.random() * 0.25);
+    o.frequency.setValueAtTime(f0, t0);
+    o.frequency.exponentialRampToValueAtTime(f0 * (1.18 + Math.random() * 0.3), t0 + 0.055);
+    o.frequency.exponentialRampToValueAtTime(f0 * 0.92, t0 + 0.12);
+    const g = ctx.createGain(); const amp = 0.04 + Math.random() * 0.045;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(amp, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.13);
+    o.connect(g); voiceSend(g, 0.55, 0.2);
+    o.start(t0); o.stop(t0 + 0.16);
+  }
+}
+function playCricketTrill() {
+  if (!audio.on || !audio.ctx) return;
+  const ctx = audio.ctx, now = ctx.currentTime;
+  const n = 3 + Math.floor(Math.random() * 3);
+  const f = 3900 + Math.random() * 800;
+  for (let i = 0; i < n; i++) {
+    const t0 = now + i * 0.075;
+    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+    const g = ctx.createGain(); const a = 0.018 + Math.random() * 0.02;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(a, t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.035);
+    o.connect(g); voiceSend(g, 0.45, 0.15);
+    o.start(t0); o.stop(t0 + 0.05);
+  }
+}
+function playFireCrackleBurst() {
+  if (!audio.on || !audio.ctx) return;
+  const n = 1 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < n; i++) noiseBurst(0.03 + Math.random() * 0.03, 'bandpass', 1600 + Math.random() * 2400, 1.4, 0.05 + Math.random() * 0.08, 0.2, i * 0.03);
+}
+function playGlassHarpNote() {
+  if (!audio.on || !audio.ctx) return;
+  const f = PENTA_HI[Math.floor(Math.random() * PENTA_HI.length)];
+  softBell(f, 0, 0.020, 3.8, 'sine');
+  if (Math.random() < 0.4) softBell(PENTA_HI[Math.min(PENTA_HI.length - 1, PENTA_HI.indexOf(f) + 2)] || f * 1.5, 0.42, 0.014, 4.2, 'sine');
+}
+function playCeladonBell() {
+  if (!audio.on || !audio.ctx) return;
+  softBell(196.0, 0, 0.055, 5.2, 'sine');
+  softBell(293.66, 0.06, 0.038, 4.4, 'sine');
+  softBell(392.0, 0.16, 0.022, 3.2, 'triangle');
+}
+function playWindChime() {
+  if (!audio.on || !audio.ctx) return;
+  const bases = [440.0, 523.25, 587.33, 659.25];
+  const base = bases[Math.floor(Math.random() * bases.length)];
+  const parts = [[1, 0.050], [1.004, 0.030], [2.71, 0.020], [5.12, 0.008]];
+  parts.forEach(([m, g], i) => softBell(base * m, i * 0.05 + Math.random() * 0.02, g, 4.6 / (1 + i * 0.3), 'sine'));
+}
+function playRainDrop() {
+  if (!audio.on || !audio.ctx) return;
+  const ctx = audio.ctx, now = ctx.currentTime + Math.random() * 0.05;
+  const f = 650 + Math.random() * 900;
+  const o = ctx.createOscillator(); o.type = 'sine';
+  o.frequency.setValueAtTime(f, now); o.frequency.exponentialRampToValueAtTime(f * 0.72, now + 0.07);
+  const g = ctx.createGain(); const a = 0.016 + Math.random() * 0.020;
+  g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(a, now + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+  o.connect(g); voiceSend(g, 0.5, 0.2); o.start(now); o.stop(now + 0.18);
+  if (Math.random() < 0.35) noiseBurst(0.05, 'bandpass', 1700, 1.5, 0.014, 0.3);
+}
+function ambientTick(t) {
+  if (!audio.on || !audio.ctx) return;
+  const nx = audio.ambNext;
+  if (EL === 'wood') {
+    if (t >= nx.a) { nx.a = t + 1.5 + Math.random() * 2.8; playBirdCall(); }
+  } else if (EL === 'fire') {
+    if (t >= nx.a) { nx.a = t + 0.16 + Math.random() * 0.38; playFireCrackleBurst(); }
+    if (t >= nx.b) { nx.b = t + 1.3 + Math.random() * 2.4; playCricketTrill(); }
+  } else if (EL === 'earth') {
+    if (t >= nx.a) { nx.a = t + 7.5 + Math.random() * 8.5; playCeladonBell(); }
+  } else if (EL === 'metal') {
+    if (t >= nx.a) { nx.a = t + 4.2 + Math.random() * 4.8; playWindChime(); }
+    if (t >= nx.b) { nx.b = t + 16 + Math.random() * 12; playCeladonBell(); }
+  } else {
+    if (t >= nx.a) { nx.a = t + 0.22 + Math.random() * 0.75; playRainDrop(); }
+    if (t >= nx.b) { nx.b = t + 15 + Math.random() * 11; playGlassHarpNote(); }
+  }
 }
 
 function softBell(freq, whenOffset, gainVal, dur, type = 'sine') {
@@ -2008,6 +2290,44 @@ function playRippleSound() {
   // wide shimmering swell
   noiseBurst(1.8, 'bandpass', 2100 + Math.random() * 500, 2.6, 0.030, 0.55);
 }
+
+function playCastSound() {
+  if (!audio.on || !audio.ctx) return;
+  const ctx = audio.ctx, now = ctx.currentTime;
+  const o = ctx.createOscillator(); o.type = 'sine';
+  o.frequency.setValueAtTime(760, now);
+  o.frequency.exponentialRampToValueAtTime(240, now + 0.16);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(0.10, now + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+  o.connect(g); voiceSend(g, 0.6, 0.25); o.start(now); o.stop(now + 0.3);
+  noiseBurst(0.22, 'bandpass', 1500, 1.1, 0.06, 0.35);
+  const o2 = ctx.createOscillator(); o2.type = 'sine';
+  o2.frequency.setValueAtTime(520, now + 0.09); o2.frequency.exponentialRampToValueAtTime(880, now + 0.16);
+  const g2 = ctx.createGain();
+  g2.gain.setValueAtTime(0.0001, now + 0.09); g2.gain.exponentialRampToValueAtTime(0.03, now + 0.10); g2.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+  o2.connect(g2); voiceSend(g2, 0.7, 0.3); o2.start(now + 0.09); o2.stop(now + 0.22);
+}
+function playBiteBell() {
+  if (!audio.on || !audio.ctx) return;
+  softBell(1567.98, 0, 0.10, 1.1, 'sine');
+  softBell(2093.0, 0.05, 0.07, 0.9, 'sine');
+  softBell(1318.51, 0.11, 0.055, 1.4, 'triangle');
+  noiseBurst(0.14, 'bandpass', 2200, 1.0, 0.05, 0.4);
+}
+function playCatchChime() {
+  if (!audio.on || !audio.ctx) return;
+  const seq = [587.33, 659.25, 739.99, 880.0, 1174.66];
+  seq.forEach((f, i) => { softBell(f, i * 0.085, 0.085 - i * 0.008, 1.8 + i * 0.25, i % 2 ? 'triangle' : 'sine'); });
+  softBell(1760, 0.46, 0.04, 2.2, 'sine');
+}
+function playCampfireSound() {
+  if (!audio.on || !audio.ctx) return;
+  noiseBurst(0.9, 'lowpass', 300, 0.7, 0.10, 0.25);
+  for (let i = 0; i < 12; i++) {
+    const t0 = 0.02 + i * 0.06 + Math.random() * 0.05;
+    noiseBurst(0.03 + Math.random() * 0.03, 'bandpass', 1800 + Math.random() * 2400, 1.4, 0.06 + Math.random() * 0.08, 0.25, t0);
+  }
+}
 function playBreath(on) {
   if (!audio.on || !audio.ctx) return;
   const ctx = audio.ctx, now = ctx.currentTime;
@@ -2050,13 +2370,13 @@ function chimeTick(t) {
   if (!audio.on || !audio.ctx) return;
   const ctx = audio.ctx;
   if (ctx.currentTime < audio.nextChime) return;
-  audio.nextChime = ctx.currentTime + 5.0 + Math.random() * 6.0;
+  audio.nextChime = ctx.currentTime + 11.0 + Math.random() * 10.0;
   // sparse glassy pentatonic notes, occasionally a soft pair
   const i = Math.floor(Math.random() * PENTA_MID.length);
-  softBell(PENTA_MID[i], 0, 0.050, 3.8, 'sine');
+  softBell(PENTA_MID[i], 0, 0.026, 3.8, 'sine');
   if (Math.random() < 0.45) {
     const j = Math.min(PENTA_MID.length - 1, i + 2 + Math.floor(Math.random() * 2));
-    softBell(PENTA_MID[j], 0.38 + Math.random() * 0.3, 0.038, 4.2, 'triangle');
+    softBell(PENTA_MID[j], 0.38 + Math.random() * 0.3, 0.018, 4.2, 'triangle');
   }
 }
 
@@ -2070,26 +2390,239 @@ const P = { x: START.x, z: START.z, y: groundH(START.x, START.z), dir: Math.PI, 
 me.root.rotation.y = P.dir;
 me.group.position.set(P.x, P.y, P.z);
 
+/* ------------------------------------------------------------------ */
+/* fishing: rod / bobber / line / bite timing (水 호숫가 · 징검다리)    */
+/* ------------------------------------------------------------------ */
+const rodGroup = new THREE.Group();
+{
+  rodGroup.position.set(0.50, 0.70, 0.12);
+  rodGroup.rotation.set(1.12, 0, -0.22);
+  const rodMat = new THREE.MeshLambertMaterial({ color: 0x8a6a3e, emissive: 0x2a1c0c, emissiveIntensity: 0.4 });
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.022, 1.55, 6), rodMat);
+  rod.position.y = 0.775;
+  rodGroup.add(rod);
+  rodGroup.visible = false;
+  me.root.add(rodGroup);
+}
+const bobber = new THREE.Group();
+{
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), new THREE.MeshLambertMaterial({ color: 0xff5544, emissive: 0xff3a22, emissiveIntensity: 1.6 }));
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), new THREE.MeshLambertMaterial({ color: 0xfff4dc, emissive: 0xfff0d0, emissiveIntensity: 1.0 }));
+  cap.position.y = 0.07;
+  const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff7a5a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.65 }));
+  gl.scale.set(0.9, 0.9, 1);
+  bobber.add(body, cap, gl);
+  bobber.visible = false;
+  scene.add(bobber);
+}
+const fishLineGeo = new THREE.BufferGeometry();
+fishLineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+const fishLine = new THREE.Line(fishLineGeo, new THREE.LineBasicMaterial({ color: 0xfff2d8, transparent: true, opacity: 0.75, depthWrite: false }));
+fishLine.frustumCulled = false; fishLine.visible = false; scene.add(fishLine);
+const fishing = { state: 'idle', castAt: 0, biteAt: 0, biteUntil: 0, vanishAt: 0, bob: { x: 0, z: 0 }, from: new THREE.Vector3() };
+const splashes = [];
+function spawnSplash(x, z, n, power) {
+  for (let i = 0; i < n; i++) {
+    const mat = new THREE.SpriteMaterial({ map: glowTex, color: 0xdff1ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.9 });
+    const sp = new THREE.Sprite(mat);
+    const sz = (0.10 + Math.random() * 0.14) * (power || 1);
+    sp.scale.set(sz, sz, 1);
+    sp.position.set(x + (Math.random() - 0.5) * 0.3, WATER_Y + 0.08, z + (Math.random() - 0.5) * 0.3);
+    scene.add(sp);
+    splashes.push({ sp, vx: (Math.random() - 0.5) * 1.1 * power, vy: (0.9 + Math.random() * 1.5) * power, vz: (Math.random() - 0.5) * 1.1 * power, life: 0.55 + Math.random() * 0.3, age: 0, base: sz });
+  }
+}
+function updateSplashes(dt) {
+  for (let i = splashes.length - 1; i >= 0; i--) {
+    const s = splashes[i]; s.age += dt;
+    if (s.age >= s.life) { scene.remove(s.sp); s.sp.material.dispose(); splashes.splice(i, 1); continue; }
+    s.sp.position.x += s.vx * dt; s.sp.position.y += s.vy * dt; s.sp.position.z += s.vz * dt;
+    s.vy -= 4.6 * dt;
+    const k = 1 - s.age / s.life;
+    s.sp.material.opacity = 0.9 * k; s.sp.scale.set(s.base * (0.6 + k), s.base * (0.6 + k), 1);
+  }
+}
+function spawnRippleAt(x, z) {
+  for (let k = 0; k < 2; k++) {
+    const mat = new THREE.MeshBasicMaterial({ map: ringTex, color: 0xcfe6ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const m = new THREE.Mesh(rippleGeo, mat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, WATER_Y + 0.03, z);
+    m.userData = { age: -k * 0.28, life: 2.0 };
+    m.visible = false; m.renderOrder = 2; scene.add(m); ripples.push(m);
+  }
+}
+const _tipV = new THREE.Vector3();
+function rodTipWorld() {
+  rodGroup.updateWorldMatrix(true, false);
+  _tipV.set(0, 1.55, 0).applyMatrix4(rodGroup.matrixWorld);
+  return _tipV.clone();
+}
+function waterReach(x, z) {
+  let px = x, pz = z;
+  for (let i = 0; i < 60; i++) {
+    if (isWaterAt(px, pz) && lakeSD(px, pz) < -0.8) return Math.hypot(px - x, pz - z);
+    const dx = LAKE.cx - px, dz = LAKE.cz - pz, dd = Math.hypot(dx, dz) || 1;
+    px += dx / dd * 0.32; pz += dz / dd * 0.32;
+  }
+  return 99;
+}
+function canFishHere() {
+  return stoneInfo(P.x, P.z).d < STONE_HALF || waterReach(P.x, P.z) < 3.1;
+}
+function fishCastTarget() {
+  const w = waterPointNear(P.x, P.z, 2.3);
+  const a = Math.random() * 6.283, r = Math.random() * 0.5;
+  let tx = w.x + Math.cos(a) * r, tz = w.z + Math.sin(a) * r;
+  if (!isWaterAt(tx, tz) || lakeSD(tx, tz) > -0.7) { tx = w.x; tz = w.z; }
+  return { x: tx, z: tz };
+}
+function setFishBtnMode(mode) {
+  const btn = document.getElementById('btnFish'), txt = document.getElementById('btnFishTxt');
+  if (!btn) return;
+  btn.classList.toggle('bite', mode === 'bite');
+  if (txt) txt.textContent = mode === 'bite' ? '지금 당겨!' : (mode === 'wait' ? '회수하기' : '낚시');
+}
+function startFishing() {
+  if (fishing.state !== 'idle') return;
+  if (!canFishHere()) { showPulse('물가 가까이 가야 낚싯대를 던질 수 있어'); return; }
+  const tgt = fishCastTarget();
+  fishing.bob.x = tgt.x; fishing.bob.z = tgt.z;
+  fishing.castAt = elapsed; fishing.biteAt = 0; fishing.biteUntil = 0;
+  fishing.from.copy(rodTipWorld());
+  fishing.state = 'casting';
+  rodGroup.visible = true; bobber.visible = true; fishLine.visible = true;
+  bobber.position.set(tgt.x, WATER_Y + 0.04, tgt.z);
+  setFishBtnMode('wait');
+  updateFishBtnVisibility();
+  showPulse('찌를 호수에 던졌어…');
+}
+function cancelFishing(silent) {
+  if (fishing.state === 'idle') return;
+  fishing.state = 'idle';
+  rodGroup.visible = false; bobber.visible = false; fishLine.visible = false;
+  const ba = document.getElementById('biteAlert'); if (ba) ba.hidden = true;
+  document.body.classList.remove('bite');
+  setFishBtnMode('idle');
+  updateFishBtnVisibility();
+  if (!silent) showPulse('낚싯대를 거뒀어');
+}
+function pullFishing() {
+  if (fishing.state === 'bite') {
+    const fish = NookSaju.rollFish();
+    NookSaju.addFish(fish.id);
+    NookSaju.addPoints(fish.points);
+    const bag = NookSaju.getBag();
+    const species = NookSaju.bagSpecies(bag);
+    const cnt = bag[fish.id] || 1;
+    spawnSplash(fishing.bob.x, fishing.bob.z, 12, 1.3);
+    spawnRippleAt(fishing.bob.x, fishing.bob.z);
+    playCatchChime();
+    fishing.state = 'result'; fishing.vanishAt = elapsed + 0.85;
+    const ba = document.getElementById('biteAlert'); if (ba) ba.hidden = true;
+    document.body.classList.remove('bite');
+    setFishBtnMode('idle');
+    showCatchToast(fish.emoji + ' ' + fish.name + ' +' + fish.points + 'P · ' + fish.rarity + ' · 도감 ' + species + '/' + NookSaju.FISH.length + (cnt > 1 ? ' (x' + cnt + ')' : ''), 'fish');
+    updatePointsUI();
+  } else if (fishing.state === 'waiting' || fishing.state === 'casting') {
+    showPulse('아직 입질이 없어… 찌를 지켜봐');
+  }
+}
+function updateFishing(dt, t) {
+  if (fishing.state === 'idle') return;
+  const tip = rodTipWorld();
+  const bx = fishing.bob.x, bz = fishing.bob.z;
+  if (fishing.state === 'casting') {
+    const k = Math.min(1, (elapsed - fishing.castAt) / 0.55);
+    const e = 1 - Math.pow(1 - k, 2);
+    const x = lerp(fishing.from.x, bx, e), z = lerp(fishing.from.z, bz, e);
+    const y = lerp(fishing.from.y, WATER_Y + 0.04, e) + Math.sin(Math.PI * k) * 0.85;
+    bobber.position.set(x, y, z);
+    if (k >= 1) {
+      spawnRippleAt(bx, bz);
+      spawnSplash(bx, bz, 5, 0.6);
+      playCastSound();
+      fishing.state = 'waiting';
+      fishing.biteAt = elapsed + 2.5 + Math.random() * 2.5;
+      showPulse('입질을 기다리는 중…');
+    }
+  } else if (fishing.state === 'waiting') {
+    bobber.position.set(bx, WATER_Y + 0.04 + Math.sin(t * 3.1) * 0.012, bz);
+    if (elapsed >= fishing.biteAt) {
+      fishing.state = 'bite';
+      fishing.biteUntil = elapsed + 1.7;
+      spawnSplash(bx, bz, 10, 1.25);
+      spawnRippleAt(bx, bz);
+      playBiteBell();
+      camShake = 0.55;
+      try { if (navigator.vibrate) navigator.vibrate([90, 50, 130]); } catch (_) {}
+      const ba = document.getElementById('biteAlert'); if (ba) ba.hidden = false;
+      document.body.classList.add('bite');
+      setFishBtnMode('bite');
+      if (calm) setCalm(false);
+    }
+  } else if (fishing.state === 'bite') {
+    const dip = Math.min(1, (elapsed - (fishing.biteUntil - 1.7)) / 0.2);
+    bobber.position.set(bx + Math.sin(t * 40) * 0.02, WATER_Y + 0.04 - 0.11 * dip + Math.sin(t * 36) * 0.02, bz);
+    if (elapsed > fishing.biteUntil) {
+      const ba = document.getElementById('biteAlert'); if (ba) ba.hidden = true;
+      document.body.classList.remove('bite');
+      cancelFishing(true);
+      showCatchToast('놓쳤어… 다음엔 타이밍 맞춰 당겨!', 'miss');
+    }
+  } else if (fishing.state === 'result') {
+    bobber.position.set(bx, WATER_Y + 0.04 + Math.sin(t * 6) * 0.02, bz);
+    if (elapsed >= fishing.vanishAt) cancelFishing(true);
+  }
+  if (fishing.state !== 'idle') {
+    bobber.rotation.y = t * 1.5;
+    const arr = fishLineGeo.attributes.position.array;
+    arr[0] = tip.x; arr[1] = tip.y; arr[2] = tip.z;
+    arr[3] = bobber.position.x; arr[4] = bobber.position.y; arr[5] = bobber.position.z;
+    fishLineGeo.attributes.position.needsUpdate = true;
+  }
+}
+
 let camYaw = 0.0;
-let camPitch = 0.14;
+let camPitch = 0.17;
 let camDist = 7.0;
-let camLift = 2.35;
+let camLift = 2.5;
 let calm = false;
+let camShake = 0;
 const camPos = new THREE.Vector3();
 const camTarget = new THREE.Vector3();
 
+// keep the traveller visible: raise the camera so the sight-line from the camera to the
+// traveller's chest clears the terrain between them (island lip, hill shoulders, boulders)
+function camClearY(tx, ty, tz, cx, cz) {
+  let need = Math.max(terrainBase(cx, cz), WATER_Y) + 0.95;
+  const N = 9;
+  for (let i = 2; i <= N; i++) {
+    const t = i / N;
+    const x = tx + (cx - tx) * t, z = tz + (cz - tz) * t;
+    const gh = Math.max(groundH(x, z), WATER_Y);
+    const req = ty + (gh + 0.85 - ty) / t;
+    if (req > need) need = req;
+  }
+  return Math.min(need, ty + 10.0);
+}
 function updateCamera(dt, snap) {
   if (calm) camYaw += dt * 0.065;
   const tx = P.x, ty = P.y + camLift, tz = P.z;
   const ch = Math.cos(camPitch) * camDist, sv = Math.sin(camPitch) * camDist;
   let cx = tx + Math.sin(camYaw) * ch, cy = ty + sv, cz = tz + Math.cos(camYaw) * ch;
-  const minY = Math.max(terrainBase(cx, cz), WATER_Y) + 0.9;
+  const minY = camClearY(tx, ty, tz, cx, cz);
   if (cy < minY) cy = minY;
-  const k = snap ? 1 : 1 - Math.exp(-7 * dt);
+  const k = snap ? 1 : 1 - Math.exp(-6.5 * dt);
   camPos.x = lerp(camPos.x, cx, k); camPos.y = lerp(camPos.y, cy, k); camPos.z = lerp(camPos.z, cz, k);
   const kt = snap ? 1 : 1 - Math.exp(-10 * dt);
   camTarget.x = lerp(camTarget.x, tx, kt); camTarget.y = lerp(camTarget.y, ty, kt); camTarget.z = lerp(camTarget.z, tz, kt);
   camera.position.copy(camPos);
+  if (camShake > 0.001) {
+    camera.position.x += (Math.random() - 0.5) * camShake * 0.5;
+    camera.position.y += (Math.random() - 0.5) * camShake * 0.45;
+    camera.position.z += (Math.random() - 0.5) * camShake * 0.3;
+  }
   camera.lookAt(camTarget);
 }
 
@@ -2237,6 +2770,7 @@ function connect() {
   es.addEventListener('move', (e) => { try { onMove(JSON.parse(e.data)); } catch (_) {} });
   es.addEventListener('lantern', (e) => { try { onLantern(JSON.parse(e.data)); } catch (_) {} });
   es.addEventListener('ripple', (e) => { try { onRipple(JSON.parse(e.data)); } catch (_) {} });
+  es.addEventListener('campfire', (e) => { try { onCampfire(JSON.parse(e.data)); } catch (_) {} });
   es.onopen = () => { document.body.dataset.net = 'on'; };
   es.onerror = () => { registered = false; document.body.dataset.net = 'reconnecting'; };
 }
@@ -2261,6 +2795,7 @@ function updatePlayer(dt, t, nowMs) {
   if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
   if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1;
   ix += joy.x; iz += -joy.y;
+  if (window.NookSajuUI && window.NookSajuUI.isOpen()) { ix = 0; iz = 0; keys.clear(); }
   const mag = Math.hypot(ix, iz);
   if (mag > 1) { ix /= mag; iz /= mag; }
   const f = { x: -Math.sin(camYaw), z: -Math.cos(camYaw) };
@@ -2271,6 +2806,7 @@ function updatePlayer(dt, t, nowMs) {
   const SPEED = 3.0;
   let movingF = 0;
   if (vlen > 0.06) {
+    if (fishing.state === 'casting' || fishing.state === 'waiting' || fishing.state === 'bite') cancelFishing(true);
     vx /= vlen; vz /= vlen;
     P.speed = lerp(P.speed, SPEED * Math.min(1, vlen), 1 - Math.exp(-6 * dt));
     const nx = P.x + vx * P.speed * dt;
@@ -2429,6 +2965,46 @@ function showPulse(txt) {
   clearTimeout(pulseTimer);
   pulseTimer = setTimeout(() => el.classList.remove('show'), 1800);
 }
+let toastTimer = 0;
+function showCatchToast(html, kind) {
+  const el = document.getElementById('catchToast');
+  if (!el) return;
+  el.innerHTML = html;
+  el.className = 'show ' + (kind || '');
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.classList.remove('show');
+    setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 320);
+  }, 2500);
+}
+function updatePointsUI() {
+  const v = document.getElementById('ptsVal');
+  if (v) v.textContent = String(NookSaju.getPoints());
+  if (window.NookSajuUI && window.NookSajuUI.refreshPoints) window.NookSajuUI.refreshPoints();
+}
+let ctxLast = 0, ctxFishShown = false, ctxFireShown = false;
+function updateFishBtnVisibility() {
+  const btn = document.getElementById('btnFish'); if (!btn) return;
+  const show = fishing.state !== 'idle' || canFishHere();
+  if (show !== ctxFishShown) { btn.hidden = !show; ctxFishShown = show; }
+}
+function updateFireBtnVisibility() {
+  const btn = document.getElementById('btnFire'); if (!btn) return;
+  const show = nearFireSpot();
+  if (show !== ctxFireShown) { btn.hidden = !show; ctxFireShown = show; }
+}
+function updateContextUI() {
+  updateFishBtnVisibility();
+  updateFireBtnVisibility();
+  const ft = document.getElementById('btnFireTxt');
+  if (ft) {
+    const remain = fireCooldownRemain();
+    ft.textContent = remain > 0 ? ('장작까지 ' + Math.ceil(remain) + '초') : (campfire.level > 0.55 ? '장작 넣기' : '불 지피기');
+  }
+  const fb = document.getElementById('btnFire');
+  if (fb) fb.classList.toggle('bite', nearFireSpot() && fireCooldownRemain() <= 0 && campfire.level < 0.6);
+}
 /* WebGL notice: soft "redrawing" state on context loss, or a hard fail with ways out */
 function showGlNote(text, hard) {
   const note = document.getElementById('glNote');
@@ -2440,6 +3016,30 @@ function showGlNote(text, hard) {
   document.body.classList.toggle('glfail', !!hard);
   if (!hard) document.body.classList.add('ctxlost');
 }
+const btnSajuEl = document.getElementById('btnSaju');
+if (btnSajuEl) btnSajuEl.addEventListener('click', () => {
+  if (!window.NookSajuUI) return;
+  if (calm) setCalm(false);
+  window.NookSajuUI.open({ tab: 'tendency', onOhaeng: () => { window.location.href = '../?classic=1&room=water'; } });
+});
+const btnFishEl = document.getElementById('btnFish');
+if (btnFishEl) btnFishEl.addEventListener('click', () => {
+  if (fishing.state === 'idle') startFishing();
+  else if (fishing.state === 'bite') pullFishing();
+  else if (fishing.state === 'waiting' || fishing.state === 'casting') showPulse('아직 입질이 없어… 찌를 지켜봐');
+});
+const btnFireEl = document.getElementById('btnFire');
+if (btnFireEl) btnFireEl.addEventListener('click', () => stokeCampfire());
+window.addEventListener('nook:points', updatePointsUI);
+window.addEventListener('storage', (e) => { if (e.key === 'nook_points') updatePointsUI(); });
+updatePointsUI();
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    if (fishing.state === 'idle' && canFishHere()) startFishing();
+    else if (fishing.state === 'bite') pullFishing();
+  }
+});
+
 document.getElementById('btnLantern').addEventListener('click', () => {
   if (!registered) { showPulse('연결 중…'); return; }
   postJSON(`/api/room/${EL}/lantern`, { sid });
@@ -2458,24 +3058,57 @@ document.getElementById('btnBreath').addEventListener('click', () => {
   showPulse(next ? '숨을 고르는 중…' : '숨 고르기 끝');
 });
 
-function toggleSound() {
+function updateSoundBtn() {
+  const b = document.getElementById('btnSound');
+  if (!b) return;
+  b.setAttribute('aria-pressed', audio.on ? 'true' : 'false');
+  b.setAttribute('aria-label', audio.on ? '소리 켜짐 — 누르면 음소거' : '음소거됨 — 누르면 소리 켜기');
+}
+function unlockAudio() {
+  if (soundMuted) { audio.on = false; updateSoundBtn(); return; }
   if (!audio.ctx) initAudio();
   if (!audio.ctx) return;
-  const ctx = audio.ctx;
-  if (!audio.on) {
-    ctx.resume();
-    audio.out.gain.cancelScheduledValues(ctx.currentTime);
-    audio.out.gain.setTargetAtTime(0.85, ctx.currentTime, 0.7);
-    audio.on = true;
-    audio.nextChime = ctx.currentTime + 2.2;
-  } else {
-    audio.out.gain.setTargetAtTime(0.0, ctx.currentTime, 0.22);
-    audio.on = false;
+  try { audio.ctx.resume(); } catch (_) {}
+  audio.on = true;
+  const t = audio.ctx.currentTime;
+  audio.out.gain.cancelScheduledValues(t);
+  audio.out.gain.setTargetAtTime(0.85, t, 0.5);
+  audio.nextChime = t + 2.2;
+  if (audio.bgm && !audio.bgm.isRunning()) audio.bgm.start();
+  updateSoundBtn();
+}
+function toggleSound() {   // 우상단 스피커 버튼 = 음소거 토글 (🔊 기본 ON ↔ 🔇)
+  if (!soundMuted) {
+    soundMuted = true; audio.on = false;
+    try { localStorage.setItem('nook_muted', '1'); } catch (_) {}
+    if (audio.ctx) { const t = audio.ctx.currentTime; audio.out.gain.cancelScheduledValues(t); audio.out.gain.setTargetAtTime(0.0, t, 0.12); }
     if (audio.breathNodes) playBreath(false);
+    showPulse('소리 꺼짐 (음소거)');
+  } else {
+    soundMuted = false;
+    try { localStorage.setItem('nook_muted', '0'); } catch (_) {}
+    unlockAudio();
+    showPulse('소리 켜짐');
   }
-  document.getElementById('btnSound').setAttribute('aria-pressed', audio.on ? 'true' : 'false');
+  updateSoundBtn();
 }
 document.getElementById('btnSound').addEventListener('click', toggleSound);
+
+// 기본 ON — 로드 즉시 AudioContext 생성·resume 시도(데스크톱에선 바로 재생),
+// iOS 등 자동재생이 막힌 환경에서는 첫 pointerdown/touchstart/click/keydown 1회에 unlock (스피커 음소거 버튼은 제외)
+(function initAudioAuto() {
+  if (!soundMuted) unlockAudio();
+  updateSoundBtn();
+  const evs = ['pointerdown', 'touchstart', 'click', 'keydown'];
+  function cleanup() { evs.forEach((n) => window.removeEventListener(n, arm, true)); }
+  function arm(e) {
+    const t = e && e.target;
+    if (t && t.closest && t.closest('#btnSound')) return;   // 음소거 버튼 제외
+    cleanup();
+    if (!soundMuted) unlockAudio();
+  }
+  evs.forEach((n) => window.addEventListener(n, arm, true));
+})();
 document.addEventListener('visibilitychange', () => {
   if (!audio.ctx) return;
   if (document.hidden) audio.ctx.suspend();
@@ -2524,15 +3157,12 @@ function frame(nowMs) {
   updateRemotes(dt, elapsed);
   updateLanterns(dt, elapsed);
   updateRipples(dt);
-  // campfire flicker
-  if (campFireLight) {
-    const fl = 0.85 + 0.12 * Math.sin(elapsed * 8.7) + 0.06 * Math.sin(elapsed * 15.3);
-    campFireLight.intensity = 2.4 * fl;
-    if (campEmber) {
-      campEmber.fireGlow.material.opacity = 0.72 * fl;
-      campEmber.ember.material.emissiveIntensity = 3.0 * fl;
-    }
-  }
+  updateCampfire(dt, elapsed);
+  updateFishing(dt, elapsed);
+  updateSplashes(dt);
+  ambientTick(elapsed);
+  if (elapsed - ctxLast > 0.15) { ctxLast = elapsed; updateContextUI(); }
+  if (camShake > 0.002) camShake *= Math.exp(-6.5 * dt); else camShake = 0;
   for (const gp of glowPools) gp.m.material.opacity = gp.op * (0.9 + 0.1 * Math.sin(elapsed * 2.6 + gp.ph));
   chimeTick(elapsed);
   renderer.render(scene, camera);
@@ -2558,7 +3188,14 @@ if (DEBUG) window.__nook = {
   get floatersInfo() { return floaters.map(f => ({ x: +f.g.position.x.toFixed(2), y: +f.g.position.y.toFixed(2), z: +f.g.position.z.toFixed(2), op: +f.glow.material.opacity.toFixed(2), sc: +f.g.scale.x.toFixed(2) })); },
   get ripples() { return ripples.length; },
   get fps() { return fpsValue; },
-  get cam() { return { yaw: +camYaw.toFixed(2), pitch: +camPitch.toFixed(2), dist: camDist }; },
+  get cam() { return { yaw: +camYaw.toFixed(2), pitch: +camPitch.toFixed(2), dist: camDist, y: +camera.position.y.toFixed(2) }; },
+  get points() { return NookSaju.getPoints(); },
+  get bag() { return NookSaju.getBag(); },
+  get fishing() { return { state: fishing.state, biteUntil: +fishing.biteUntil.toFixed(2), bob: { x: +fishing.bob.x.toFixed(2), z: +fishing.bob.z.toFixed(2) } }; },
+  get nearWater() { return canFishHere(); },
+  get nearFire() { return nearFireSpot(); },
+  get campfire() { return { level: +campfire.level.toFixed(2), target: campfire.target, cd: +fireCooldownRemain().toFixed(1) }; },
+  get sajuOpen() { return !!(window.NookSajuUI && window.NookSajuUI.isOpen()); },
   setJoy(x, y) { joy.x = x; joy.y = y; },
   setPos(x, z) {
     P.x = x; P.z = z; P.y = groundH(x, z);
@@ -2577,11 +3214,16 @@ if (DEBUG) window.__nook = {
   surface(x, z) { return surfaceAt(x, z); },
   lakeSD(x, z) { return +lakeSD(x, z).toFixed(2); },
   islandId(x, z) { return +islandId(x, z).toFixed(2); },
-  audio() { return { on: audio.on, state: audio.ctx ? audio.ctx.state : 'none', initialized: !!audio.ctx }; },
-  audioIsolate() {   // verification only: cut the wind/lap beds and hold the random chimes
+  audio() { return { on: audio.on, muted: soundMuted, state: audio.ctx ? audio.ctx.state : 'none', initialized: !!audio.ctx, bgm: !!audio.bgm }; },
+  bgmVolume(v) { if (audio.bgm) audio.bgm.setVolume(v); return v; },
+  audioIsolate() {   // verification only: cut the ambience beds and hold scheduled voices
     if (!audio.ctx) return false;
-    try { if (audio.windGain) audio.windGain.disconnect(); if (audio.lapGain) audio.lapGain.disconnect(); } catch (_) {}
+    try {
+      for (const n of audio.ambNodes) { try { if (n.stop) n.stop(); } catch (_) {} try { n.disconnect(); } catch (_) {} }
+      audio.ambNodes = [];
+    } catch (_) {}
     audio.nextChime = audio.ctx.currentTime + 3600;
+    audio.ambNext = { a: 1e9, b: 1e9, c: 1e9 };
     return true;
   },
   vis(name, on) { let n = 0; scene.traverse(o => { if (o.name === name) { o.visible = !!on; n++; } }); return n; },
@@ -2594,6 +3236,15 @@ if (DEBUG) window.__nook = {
     else if (kind === 'bell') playDistantBell(1174.66);
     else if (kind === 'stepSnow') playFootstep('snow');
     else if (kind === 'stepStone') playFootstep('stone');
+    else if (kind === 'cast') playCastSound();
+    else if (kind === 'bite') playBiteBell();
+    else if (kind === 'catch') playCatchChime();
+    else if (kind === 'campfire') playCampfireSound();
+    else if (kind === 'bird') playBirdCall();
+    else if (kind === 'cricket') playCricketTrill();
+    else if (kind === 'celadon') playCeladonBell();
+    else if (kind === 'chime') playWindChime();
+    else if (kind === 'raindrop') playRainDrop();
     return true;
   },
 };

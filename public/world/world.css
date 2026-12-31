@@ -304,3 +304,83 @@ body.glfail #hud, body.glfail #vignette, body.glfail #atmos { display: none; }
   cursor: pointer;
 }
 #glNote button:active, #glNote a:active { opacity: .7; }
+
+/* ---------- v3: points · 사주 button · fishing / campfire context actions ---------- */
+.hud-topleft {
+  position: fixed;
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  display: flex; align-items: center; gap: 8px;
+  pointer-events: none;
+}
+#hud .hud-topleft button { pointer-events: auto; }
+.pts-badge {
+  display: inline-flex; align-items: center; gap: 2px;
+  height: 36px; padding: 0 12px; border-radius: 999px;
+  font-size: 13px; font-weight: 700; letter-spacing: .02em; color: #FFE7A8;
+  background: rgba(10, 18, 36, .46); border: 1px solid rgba(255, 231, 168, .42);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  text-shadow: 0 1px 6px rgba(3, 8, 24, .7); font-variant-numeric: tabular-nums;
+}
+.pts-badge b { font-weight: 800; margin: 0 1px; }
+.ico-pill {
+  width: auto; min-width: 52px; height: 40px; padding: 0 14px;
+  border-radius: 999px; border: 1px solid var(--ivory-line);
+  background: rgba(10, 18, 36, .30);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  font-size: 13px; font-weight: 600; letter-spacing: .08em; color: var(--ivory);
+  display: inline-flex; align-items: center; justify-content: center;
+  text-shadow: 0 1px 6px rgba(3, 8, 24, .7);
+}
+
+.hud-context {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 104px);
+  display: flex; gap: 10px; pointer-events: none; z-index: 3;
+}
+.ctx-btn {
+  pointer-events: auto; cursor: pointer;
+  min-height: 50px; padding: 0 18px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 8px;
+  font-family: inherit; font-size: 14.5px; font-weight: 700; letter-spacing: .03em; color: var(--ivory);
+  background: rgba(10, 18, 36, .50); border: 1.4px solid rgba(241, 234, 216, .66);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  box-shadow: 0 0 22px rgba(255, 220, 150, .28), inset 0 0 12px rgba(241, 234, 216, .08);
+  animation: ctxGlow 2.6s ease-in-out infinite;
+  white-space: nowrap;
+}
+.ctx-btn .ctx-emo { font-size: 18px; filter: drop-shadow(0 0 6px rgba(255, 220, 150, .55)); }
+.ctx-btn:active { transform: scale(.95); }
+.ctx-btn.bite {
+  background: linear-gradient(180deg, #FFEFCB, #FFD98E); color: #1f2532; border-color: #FFE7A8;
+  animation: bitePulse .45s ease-in-out infinite;
+}
+.ctx-btn[disabled] { opacity: .5; animation: none; }
+@keyframes ctxGlow { 0%, 100% { box-shadow: 0 0 14px rgba(255, 220, 150, .18), inset 0 0 10px rgba(241, 234, 216, .06); } 50% { box-shadow: 0 0 28px rgba(255, 220, 150, .5), inset 0 0 14px rgba(241, 234, 216, .12); } }
+@keyframes bitePulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+
+#biteAlert {
+  position: fixed; left: 50%; top: 36%; transform: translate(-50%, -50%);
+  font-family: "Hahmlet", "Noto Serif KR", Georgia, serif;
+  font-size: 30px; font-weight: 700; letter-spacing: .08em; color: #FFF4DC;
+  text-shadow: 0 0 26px rgba(255, 190, 90, .95), 0 2px 10px rgba(0, 0, 0, .7);
+  pointer-events: none; z-index: 4; white-space: nowrap;
+  animation: bitePulse .45s ease-in-out infinite;
+}
+#catchToast {
+  position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 54px);
+  transform: translateX(-50%) translateY(-6px);
+  padding: 10px 16px; border-radius: 999px; max-width: 92vw;
+  font-size: 13.5px; font-weight: 700; letter-spacing: .01em; color: #1f2532;
+  background: linear-gradient(180deg, rgba(255, 239, 203, .97), rgba(255, 221, 154, .97));
+  box-shadow: 0 8px 28px rgba(255, 200, 120, .42);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  pointer-events: none; z-index: 5; opacity: 0;
+  transition: opacity .28s ease, transform .28s ease;
+}
+#catchToast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+#pulse { bottom: calc(env(safe-area-inset-bottom, 0px) + 168px); }
+body.saju-open #hud, body.saju-open #calmHint { pointer-events: none; }
+
+#btnSound .snd-slash { display: none; }
+#btnSound[aria-pressed="false"] .snd-slash { display: block; }

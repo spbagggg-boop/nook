@@ -8,6 +8,7 @@
 <title>Nook — 水 · 겨울 밤 호수</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="world.css">
+<link rel="stylesheet" href="../saju-ui.css">
 </head>
 <body>
 
@@ -25,13 +26,18 @@
     <span id="han" class="tc-han">水</span><span class="tc-sep">·</span><span id="count" class="tc-count">·</span>
   </div>
 
+  <div class="hud-topleft">
+    <span class="pts-badge" id="ptsBadge" role="status" aria-label="내 포인트">⭐ <b id="ptsVal">0</b>P</span>
+    <button class="ico ico-pill" id="btnSaju" type="button" aria-label="사주 · 운세 · 궁합">사주</button>
+  </div>
+
   <nav class="hud-topright" aria-label="메뉴">
     <a class="ico ico-txt" id="btn2d" href="../?classic=1&amp;room=water" aria-label="2D 방으로 보기">2D</a>
     <button class="ico" id="btnCalm" type="button" aria-label="감상 모드">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.6 8.4h3.3l1.6-2.1h6.9l1.7 2.1h3.3v10.2H3.6z"/><circle cx="12" cy="13.4" r="3"/></svg>
     </button>
-    <button class="ico" id="btnSound" type="button" aria-label="소리" aria-pressed="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.4h3l3.9-3.2v11.6l-3.9-3.2h-3z"/><path class="snd-on" d="M14.6 9.4a3.8 3.8 0 0 1 0 5.2"/><path class="snd-on" d="M17.2 6.9a7.4 7.4 0 0 1 0 10.2"/></svg>
+    <button class="ico" id="btnSound" type="button" aria-label="소리 켜짐 — 누르면 음소거" aria-pressed="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.4h3l3.9-3.2v11.6l-3.9-3.2h-3z"/><path class="snd-on" d="M14.6 9.4a3.8 3.8 0 0 1 0 5.2"/><path class="snd-on" d="M17.2 6.9a7.4 7.4 0 0 1 0 10.2"/><path class="snd-slash" d="M5 5l14 14"/></svg>
     </button>
   </nav>
 
@@ -46,6 +52,13 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2c2.4 2.2 3.6 4.9 3.6 7.9 0 3.7-1.6 6.6-3.6 8.5-2-1.9-3.6-4.8-3.6-8.5 0-3 1.2-5.7 3.6-7.9z"/><path d="M12 19.6v1.8"/></svg>
     </button>
   </div>
+
+  <div class="hud-context" id="hudContext" role="group" aria-label="호숫가 활동">
+    <button class="ctx-btn" id="btnFish" type="button" hidden><span class="ctx-emo" aria-hidden="true">🎣</span><span id="btnFishTxt">낚시</span></button>
+    <button class="ctx-btn" id="btnFire" type="button" hidden><span class="ctx-emo" aria-hidden="true">🔥</span><span id="btnFireTxt">불 지피기</span></button>
+  </div>
+  <div id="biteAlert" role="alert" hidden>지금 당겨!</div>
+  <div id="catchToast" role="status" aria-live="polite" hidden></div>
 
   <div id="joy" aria-hidden="true">
     <div id="joyRing"></div>
@@ -64,6 +77,9 @@
 </div>
 <div id="loader" aria-hidden="true"><span>水</span></div>
 
+<script src="../nook-bgm.js"></script>
+<script src="../saju-data.js"></script>
+<script src="../saju-ui.js"></script>
 <script type="module" src="world.js"></script>
 </body>
 </html>
