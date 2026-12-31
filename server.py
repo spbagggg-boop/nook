@@ -310,7 +310,7 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._json(200, {"ok": True})
             return self._json(200, {"ok": True, "known": False})
 
-        m = re.match(r"^/api/room/([a-z]+)/(lantern|ripple|breath|status|leave|move)$", path)
+        m = re.match(r"^/api/room/([a-z]+)/(lantern|ripple|campfire|breath|status|leave|move)$", path)
         if not m or m.group(1) not in ROOMS:
             return self._json(404, {"ok": False, "error": "not found"})
         el, action = m.group(1), m.group(2)
@@ -371,7 +371,7 @@ class Handler(SimpleHTTPRequestHandler):
                         if other["sid"] != sid:
                             _offer(other, ev)
                     return self._json(200, {"ok": True})
-                elif action in ("lantern", "ripple"):
+                elif action in ("lantern", "ripple", "campfire"):
                     ev = {
                         "type": action,
                         "room": el,
