@@ -43,6 +43,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ivory);outline-
 .ico-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;
   filter:drop-shadow(0 0 5px rgba(255,224,160,.55))}
 .ico-btn:active{transform:scale(.93)}
+.ico-btn.ico-txt{font-size:12px;font-weight:600;letter-spacing:.02em;text-decoration:none}
+.ico-btn[hidden]{display:none}
 .ico-btn[aria-pressed="true"]{border-color:var(--ivory);background:rgba(255,244,220,.12);
   box-shadow:0 0 22px rgba(255,220,150,.5),inset 0 0 14px rgba(255,244,220,.16)}
 
@@ -237,12 +239,12 @@ body.calm .calm-hint.show{opacity:1;transform:translateX(-50%)}
 #calmTap{position:fixed;inset:0;z-index:15;display:none;cursor:pointer;background:transparent;border:0;padding:0}
 body.calm #calmTap{display:block}
 body.calm .shell{opacity:0;pointer-events:none}
-body.calm .shell button{pointer-events:none}
+body.calm .shell button,body.calm .shell a{pointer-events:none}
 body.calm #breathBanner,body.calm #pulseNote,body.calm #roomTitle{opacity:0}
 
 /* =========================== HUD =========================== */
 .shell{position:fixed;inset:0;z-index:5;pointer-events:none;transition:opacity .45s ease}
-.shell button{pointer-events:auto}
+.shell button,.shell a{pointer-events:auto}
 
 .hud-topcenter{position:absolute;top:calc(env(safe-area-inset-top,0px) + 14px);left:50%;transform:translateX(-50%);
   display:flex;align-items:baseline;gap:7px;color:var(--ivory);white-space:nowrap;

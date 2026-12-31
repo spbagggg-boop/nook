@@ -38,7 +38,7 @@
       seasonTint: 'linear-gradient(180deg, rgba(18,28,78,.34), rgba(10,16,46,.20) 58%, rgba(6,10,30,.10))',
       art: 'assets/room_water.jpg', focusY: 0.62, glowType: 'cool',
       anchors: [[0.35, 0.70], [0.60, 0.69], [0.45, 0.72], [0.70, 0.72], [0.30, 0.75], [0.62, 0.76], [0.40, 0.74], [0.55, 0.65]],
-      glows: [[0.27, 0.20, 0.9], [0.78, 0.35, 0.55], [0.15, 0.42, 0.45], [0.25, 0.66, 0.6], [0.66, 0.47, 0.4], [0.49, 0.77, 0.6], [0.90, 0.86, 0.45]],
+      glows: [[0.27, 0.20, 0.9], [0.78, 0.35, 0.55], [0.15, 0.42, 0.45], [0.25, 0.66, 0.6], [0.66, 0.47, 0.4], [0.54, 0.82, 0.6], [0.90, 0.86, 0.45]],
       base: { label: '호숫물 · 잔물결', sub: '고요한 겨울 밤 수면에 스치는 소리' },
       aux: { label: '먼 울림', sub: '멀리서 낮게 번지는 겨울 밤의 잔향' }
     },
@@ -47,7 +47,7 @@
       seasonTint: 'linear-gradient(180deg, rgba(188,240,170,.10), rgba(255,250,214,.05) 60%, rgba(255,255,255,0))',
       art: 'assets/room_wood.jpg', focusY: 0.66, glowType: 'warm',
       anchors: [[0.24, 0.78], [0.62, 0.78], [0.40, 0.79], [0.70, 0.78], [0.30, 0.70], [0.16, 0.72], [0.80, 0.72], [0.56, 0.68]],
-      glows: [[0.52, 0.08, 0.95], [0.50, 0.32, 0.6], [0.44, 0.52, 0.5], [0.66, 0.62, 0.45], [0.30, 0.64, 0.45], [0.48, 0.78, 0.5], [0.86, 0.50, 0.4]],
+      glows: [[0.52, 0.08, 0.95], [0.50, 0.32, 0.6], [0.44, 0.52, 0.5], [0.66, 0.62, 0.45], [0.30, 0.64, 0.45], [0.515, 0.79, 0.5], [0.86, 0.50, 0.4]],
       base: { label: '봄 숲 바람', sub: '꽃잎 사이를 지나는 봄 아침 바람' },
       aux: { label: '봄 새소리', sub: '멀리서 가끔, 아주 작게 들리는 지저귐' }
     },
@@ -56,7 +56,7 @@
       seasonTint: 'linear-gradient(180deg, rgba(255,150,90,.10), rgba(255,186,116,.05) 60%, rgba(255,255,255,0))',
       art: 'assets/room_fire.jpg', focusY: 0.60, glowType: 'warm',
       anchors: [[0.42, 0.62], [0.66, 0.60], [0.52, 0.68], [0.72, 0.70], [0.18, 0.66], [0.80, 0.62], [0.46, 0.72], [0.62, 0.73]],
-      glows: [[0.60, 0.31, 0.95], [0.25, 0.22, 0.6], [0.85, 0.20, 0.55], [0.66, 0.55, 0.5], [0.18, 0.72, 0.5], [0.86, 0.72, 0.5], [0.35, 0.80, 0.55], [0.52, 0.63, 0.45]],
+      glows: [[0.60, 0.31, 0.95], [0.25, 0.22, 0.6], [0.85, 0.20, 0.55], [0.66, 0.55, 0.5], [0.18, 0.72, 0.5], [0.86, 0.72, 0.5], [0.358, 0.77, 0.55], [0.52, 0.63, 0.45]],
       base: { label: '여름 온천 물결', sub: '잔잔하게 흐르는 따뜻한 물소리' },
       aux: { label: '장작 불티', sub: '가끔 톡톡, 작게 튀는 불꽃 소리' }
     },
@@ -85,6 +85,9 @@
 
   var currentEl = null;
   var cfg = ROOMS.water;
+  // 수(水) 쉼터는 3D 호수 월드(/world/world.html)가 기본. ?classic=1 이면 예전 2D 방으로 연다.
+  var CLASSIC = /[?&]classic=1(?:&|$)/.test(location.search);
+  var WORLD_URL = 'world/world.html?el=water';
 
   /* =========================================================
      서울 시간 · 시진(時辰)
@@ -1449,6 +1452,7 @@
      ========================================================= */
   function enterRoom(key) {
     if (!ROOMS[key]) key = 'water';
+    if (key === 'water' && !CLASSIC) { window.location.href = WORLD_URL; return; }
     var old = currentEl;
     if (old === key) return;
     currentEl = key; cfg = ROOMS[key];    document.body.dataset.screen = 'room';
@@ -1456,6 +1460,7 @@
     document.documentElement.style.setProperty('--focusY', (cfg.focusY * 100).toFixed(1) + '%');
     $('entryScreen').hidden = true;
     $('roomScreen').hidden = false;
+    var b3 = $('btn3d'); if (b3) b3.hidden = (key !== 'water');
     $('art').style.backgroundImage = 'url("' + cfg.art + '")';
     $('giunHan').textContent = cfg.han;
     showRoomTitle(cfg.ko + '(' + cfg.han + ') · ' + cfg.room);
@@ -1743,6 +1748,10 @@
     applySijin(sijinIndex(seoulNow().h));
     paintTimer(); paintControls(); paintToday();
     Paint.sound(); paintSliders();
+
+    // ?classic=1&room=water — 3D 월드에서 "2D 방으로 보기"로 들어온 경우 바로 2D 방을 연다
+    var qRoom = (location.search.match(/[?&]room=(water|wood|fire|earth|metal)(?:&|$)/) || [])[1];
+    if (CLASSIC && qRoom) setTimeout(function () { enterRoom(qRoom); }, 0);
 
     var sd = ls.get('osh_birth_date');
     if (sd) $('bdate').value = sd;
