@@ -3,39 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#070d22">
-<meta name="description" content="Nook — 수(水) · 겨울 밤 호수">
-<title>Nook — 水 · 겨울 밤 호수</title>
+<meta name="theme-color" content="#02060f">
+<meta name="description" content="Nook — 중앙 광장">
+<title>Nook — 廣 · 중앙 광장</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="world.css">
 <link rel="stylesheet" href="../saju-ui.css">
 </head>
 <body>
 
-<canvas id="stage" aria-label="水 · 겨울 밤 호수"></canvas>
+<canvas id="stage" aria-label="Nook 3D 월드"></canvas>
 <div id="vignette" aria-hidden="true"></div>
 <div id="atmos" aria-hidden="true"></div>
 
 <div id="intro" aria-hidden="true">
-  <span id="introHan">水</span>
-  <span id="introSub">겨울 밤 호수</span>
+  <span id="introHan">廣</span>
+  <span id="introSub">중앙 광장</span>
 </div>
 
 <div id="hud">
   <div class="hud-topcenter" role="status" aria-live="polite">
-    <button id="btnEl" class="tc-btn" type="button" aria-haspopup="dialog" aria-label="다른 오행 방으로 이동">
-      <span id="han" class="tc-han">水</span><span class="tc-sep">·</span><span id="count" class="tc-count">·</span>
+    <button id="btnEl" class="tc-btn" type="button" aria-haspopup="dialog" aria-label="광장 · 다른 오행 문으로 이동">
+      <span id="han" class="tc-han">廣</span><span class="tc-sep">·</span><span id="count" class="tc-count">·</span>
       <svg class="tc-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
     </button>
   </div>
 
   <div class="hud-topleft">
-    <span class="pts-badge" id="ptsBadge" role="status" aria-label="내 포인트">⭐ <b id="ptsVal">0</b>P</span>
+    <span class="pts-badge" id="ptsBadge" role="status" aria-label="내 포인트"><svg class="pts-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.3 5.4 5.8.5-4.4 3.8 1.3 5.7L12 16l-5 3 1.3-5.7L3.9 9.5l5.8-.5z"/></svg><b id="ptsVal">0</b>P</span>
     <button class="ico ico-pill" id="btnSaju" type="button" aria-label="사주 · 운세 · 궁합">사주</button>
   </div>
 
   <nav class="hud-topright" aria-label="메뉴">
-    <a class="ico ico-txt" id="btn2d" href="../?classic=1&amp;room=water" aria-label="2D 방으로 보기">2D</a>
     <button class="ico" id="btnCalm" type="button" aria-label="감상 모드">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.6 8.4h3.3l1.6-2.1h6.9l1.7 2.1h3.3v10.2H3.6z"/><circle cx="12" cy="13.4" r="3"/></svg>
     </button>
@@ -44,7 +43,13 @@
     </button>
   </nav>
 
-  <div class="hud-actions" role="group" aria-label="말 없이 함께하기">
+  <div class="hud-actions" role="group" aria-label="함께하기">
+    <button class="ico act" id="btnPose" type="button" aria-label="포즈">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5.2" r="2.1"/><path d="M12 8v6M12 14l-2.6 5.6M12 14l2.6 5.6M8.2 10.5h7.6"/></svg>
+    </button>
+    <button class="ico act" id="btnChat" type="button" aria-label="한 줄 말 걸기">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.8 6.4h14.4v9.2h-7.8l-3.6 3.1v-3.1H4.8z"/><path d="M8.6 10.8h6.8"/></svg>
+    </button>
     <button class="ico act" id="btnBreath" type="button" aria-label="숨 고르기" aria-pressed="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.4"/><circle cx="12" cy="12" r="2.4"/></svg>
     </button>
@@ -56,7 +61,7 @@
     </button>
   </div>
 
-  <div class="hud-context" id="hudContext" role="group" aria-label="호숫가 활동">
+  <div class="hud-context" id="hudContext" role="group" aria-label="활동">
     <button class="ctx-btn" id="btnFish" type="button" hidden>
       <svg class="ctx-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 12c3-3.9 6.9-5.4 10.4-3.9 2 .8 3.8 2.3 5.2 3.9-1.4 1.6-3.2 3.1-5.2 3.9-3.5 1.5-7.4 0-10.4-3.9z"/><circle cx="8.3" cy="11.1" r="0.9"/><path d="M18.8 12l2.3-2.5M18.8 12l2.3 2.5"/></svg>
       <span id="btnFishTxt">낚시</span>
@@ -64,6 +69,14 @@
     <button class="ctx-btn" id="btnFire" type="button" hidden>
       <svg class="ctx-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6c2.2 2.9 4.5 4.8 4.5 8.3a4.5 4.5 0 0 1-9 0c0-1.6.6-2.8 1.5-4 .4 1 .9 1.5 1.5 2 .3-2.3.7-4.2 1.5-6.3z"/><path d="M12 16.4V20"/></svg>
       <span id="btnFireTxt">불 지피기</span>
+    </button>
+    <button class="ctx-btn" id="btnInstr" type="button" hidden>
+      <svg class="ctx-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.2v10.2"/><circle cx="9.4" cy="16.2" r="2.6"/><path d="M12 5.2c2 .2 3.4 1 4.4 2.4"/></svg>
+      <span id="btnInstrTxt">울리기</span>
+    </button>
+    <button class="ctx-btn" id="btnTouch" type="button" hidden>
+      <svg class="ctx-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2c2.4 2.2 3.6 4.9 3.6 7.9 0 3.7-1.6 6.6-3.6 8.5-2-1.9-3.6-4.8-3.6-8.5 0-3 1.2-5.7 3.6-7.9z"/><path d="M6.4 12.8c-1.8.6-3 1.8-3.6 3.4M17.6 12.8c1.8.6 3 1.8 3.6 3.4"/></svg>
+      <span id="btnTouchTxt">등불 맞대기</span>
     </button>
   </div>
   <div id="biteAlert" role="alert" hidden>지금 당겨!</div>
@@ -75,24 +88,41 @@
   </div>
 </div>
 
+<div id="poseRow" role="group" aria-label="포즈" hidden>
+  <button type="button" class="pose-btn on" data-pose="">서기</button>
+  <button type="button" class="pose-btn" data-pose="sit">앉기</button>
+  <button type="button" class="pose-btn" data-pose="lie">눕기</button>
+  <button type="button" class="pose-btn" data-pose="tea">차 마시기</button>
+  <button type="button" class="pose-btn" data-pose="draw">그리기</button>
+  <button type="button" class="pose-btn" data-pose="stargaze">별 보기</button>
+</div>
+
+<div id="chatBar" role="group" aria-label="한 줄 말 걸기" hidden>
+  <input id="chatInput" type="text" maxlength="40" placeholder="한 줄 말 걸기 (40자)" autocomplete="off" enterkeyhint="send" aria-label="한 줄 메시지">
+  <button id="chatSend" type="button">보내기</button>
+  <button id="chatClose" type="button" aria-label="닫기">✕</button>
+</div>
+
+<div id="cloudFx" aria-hidden="true"></div>
+<div id="fade" aria-hidden="true"></div>
+
 <div id="calmHint" hidden>화면을 탭하면 돌아와</div>
 <div id="pulse" role="status" aria-live="polite"></div>
 <div id="glNote" hidden role="alert">
   <p id="glNoteTxt">화면을 다시 그리고 있어…</p>
   <div id="glActions">
     <button type="button" onclick="location.reload()">다시 불러오기</button>
-    <a id="gl2d" href="../?classic=1&amp;room=water">2D 방으로 보기</a>
   </div>
 </div>
 <div id="resonance" aria-hidden="true"><span></span><span></span></div>
 
-<!-- 오행 전환 시트 (다섯 계절 바로 이동) -->
+<!-- 오행 전환 시트 (광장 + 다섯 계절 바로 이동) -->
 <div id="elScrim" class="el-scrim" hidden></div>
-<section id="elSheet" class="el-sheet" role="dialog" aria-modal="true" aria-label="오행의 다섯 방" hidden>
-  <p class="el-sheet-title">오행의 계절</p>
+<section id="elSheet" class="el-sheet" role="dialog" aria-modal="true" aria-label="광장과 다섯 문" hidden>
+  <p class="el-sheet-title">광장과 다섯 문</p>
   <nav class="el-list" id="elList"></nav>
 </section>
-<div id="loader" aria-hidden="true"><span>水</span></div>
+<div id="loader" aria-hidden="true"><span>廣</span></div>
 
 <script src="../nook-bgm.js"></script>
 <script src="../saju-data.js"></script>

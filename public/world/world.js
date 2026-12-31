@@ -1,8 +1,14 @@
-// Nook — 3D free-walk world (水 · 겨울 밤 호수)
-// Arise × SKY visual overhaul: smooth snow basin, arch island with stepping stones,
-// east lookout hill, west reeds, north pine clearing with lanterns.
+// Nook v5 — 다섯 오행, 다섯 개의 전혀 다른 3D 월드 (worlds/*.js) 위에 도는 공용 엔진
 // three.js primitives + procedural Canvas textures/shaders only. No external assets, no CDN.
 import * as THREE from './vendor/three.module.js';
+import { clamp, lerp, smoothstep, mulberry32, hash2, vnoise, fbm, pnoise } from './worlds/util.js';
+import { createKit } from './worlds/kit.js';
+import * as W_WATER from './worlds/water.js';
+import * as W_WOOD from './worlds/wood.js';
+import * as W_FIRE from './worlds/fire.js';
+import * as W_EARTH from './worlds/earth.js';
+import * as W_METAL from './worlds/metal.js';
+import * as W_HUB from './worlds/hub.js';
 const NookSaju = window.NookSaju;   // public/saju-data.js — 2D·3D 공용 사주·포인트·물고기 저장
 
 /* ------------------------------------------------------------------ */
@@ -10,12 +16,16 @@ const NookSaju = window.NookSaju;   // public/saju-data.js — 2D·3D 공용 사
 /* ------------------------------------------------------------------ */
 const qs = new URLSearchParams(location.search);
 const DEBUG = qs.has('debug');   // verification handle (window.__nook) only with ?debug
-const ELS = ['water', 'wood', 'fire', 'earth', 'metal'];
-const EL = ELS.includes(qs.get('el')) ? qs.get('el') : 'water';
-const HAN = { water: '水', wood: '木', fire: '火', earth: '土', metal: '金' };
-const ROOM_KO = { water: '수', wood: '목', fire: '화', earth: '토', metal: '금' };
-const ROOM_SUB = { water: '겨울 밤 호수', wood: '봄 숲', fire: '여름 밤', earth: '황금 들판', metal: '가을 갈대밭' };
-const EL_ORDER = ['wood', 'fire', 'earth', 'metal', 'water'];
+const ELS = ['hub', 'water', 'wood', 'fire', 'earth', 'metal'];
+const EL = ELS.includes(qs.get('el')) ? qs.get('el') : 'hub';
+const HAN = { hub: '廣', water: '水', wood: '木', fire: '火', earth: '土', metal: '金' };
+const ROOM_KO = { hub: '광장', water: '수', wood: '목', fire: '화', earth: '토', metal: '금' };
+const ROOM_SUB = { hub: '중앙 광장', water: '겨울 밤 바다', wood: '봄 거목의 계곡', fire: '여름 밤 절벽 신전', earth: '황금 사암 유적', metal: '가을 구름 위 종루' };
+const EL_ORDER = ['hub', 'wood', 'fire', 'earth', 'metal', 'water'];
+const WORLDS = { hub: W_HUB, water: W_WATER, wood: W_WOOD, fire: W_FIRE, earth: W_EARTH, metal: W_METAL };
+const MOD = WORLDS[EL];
+const MAP = MOD.map;
+const CAM = MAP.cam;
 document.getElementById('han').textContent = HAN[EL];
 document.getElementById('introHan').textContent = HAN[EL];
 document.getElementById('introSub').textContent = ROOM_SUB[EL];
@@ -24,299 +34,188 @@ document.body.dataset.el = EL;
 (function stampRoom() {
   const ld = document.querySelector('#loader span'); if (ld) ld.textContent = HAN[EL];
   const cvs = document.getElementById('stage'); if (cvs) cvs.setAttribute('aria-label', `${HAN[EL]} · ${ROOM_SUB[EL]}`);
-  const b2d = document.getElementById('btn2d'); if (b2d) b2d.href = `../?classic=1&room=${EL}`;
-  const gl2d = document.getElementById('gl2d'); if (gl2d) gl2d.href = `../?classic=1&room=${EL}`;
   const md = document.querySelector('meta[name="description"]'); if (md) md.content = `Nook — ${HAN[EL]} · ${ROOM_SUB[EL]}`;
 })();
 
+/* ------------------------------------------------------------------ */
+/* 오행별 빛·하늘 팔레트 (지형·건축·배치는 worlds/<el>.js 가 각자 소유)   */
+/* ------------------------------------------------------------------ */
 /* ------------------------------------------------------------------ */
 /* 오행별 3D 테마 — 같은 지형·엔진 위에서 다섯 계절을 완전히 다른 빛으로      */
 /* ------------------------------------------------------------------ */
 const THEMES = {
   water: {
-    bg: '#070d22', exposure: 1.12,
-    fog: { color: 0x2f5aa8, density: 0.0036 },
-    light: { hemiSky: 0xa9c2ff, hemiGround: 0x3d5290, hemiInt: 2.15, dirColor: 0xdbe6ff, dirInt: 2.35, dirPos: [-26, 62, -70], fillColor: 0x9db8ff, fillInt: 0.85, fillPos: [22, 34, 46], ambColor: 0x4a63a8, ambInt: 0.85 },
-    sky: { zenith: [0.008, 0.020, 0.070], upper: [0.030, 0.070, 0.205], mid: [0.070, 0.155, 0.385], horizon: [0.215, 0.365, 0.66], below: [0.075, 0.14, 0.34], glow: [0.22, 0.40, 0.72], glowAmt: 0.38, star: 1.0, aurora: 0.80, aurA: [0.10, 0.92, 0.64], aurB: [0.24, 0.78, 1.0], aurC: [0.58, 0.40, 1.0] },
-    orb: { tex: 'crescent', color: 0xffffff, opacity: 0.97, pos: [-30, 72, -210], scale: 52 },
-    cloud: { shade: [36, 60, 120], shadeA: 0.55, lit: [214, 236, 255], litA: 0.96, tint: 0xffffff, op: 1.08,
-      extra: [[1, -52, 12, -168, 66, 12, 0.46, 3.2], [2, 46, 13, -172, 60, 11, 0.40, 2.8]] },
-    rays: { color: 0xcfe0ff, op: 1.0, pos: [33, 34, -118] },
-    mist: { color: 0xcfe1ff, op: 0.95 },
-    terrain: { bedDeep: [0.02, 0.07, 0.22], bedShallow: [0.08, 0.20, 0.44], base: [0.74, 0.84, 0.99], shade: [0.30, 0.44, 0.80], crest: [0.88, 0.93, 1.0], wet: [0.26, 0.40, 0.70], rock: [0.20, 0.27, 0.48], trail: [0.56, 0.70, 0.95], rim: [0.22, 0.34, 0.64] },
-    water: { deep: [0.015, 0.050, 0.19], shallow: [0.050, 0.155, 0.40], skyA: [0.060, 0.13, 0.32], skyB: [0.17, 0.30, 0.60], flowA: [0.30, 0.66, 1.0], flowB: [0.36, 0.92, 0.74], flowBase: 0.03, flowAmt: 0.09, edge: [0.55, 0.72, 0.96], edgeAmt: 0.34, mistEdge: [0.35, 0.52, 0.84], moon: [0.56, 0.72, 1.0], moonAmt: 0.20, moonDir: [-30, -210], glint: [0.86, 0.93, 1.0], pool: [1.0, 0.62, 0.24], fresMix: 0.55 },
-    rock: { body: [0.20, 0.27, 0.50], top: [0.84, 0.91, 1.0], topSn: [0.28, 0.64] },
-    pine: { trunk: 0x18203c, tier: 0x16365a, cap: 0xd6e6ff, tip: 0xe6efff },
-    reed: { stem: 0xa89272, head: 0x7e6a4c },
-    arch: { base: [0.36, 0.45, 0.68], seam: [0.12, 0.17, 0.36], top: [0.93, 0.96, 1.0], cap: [0.32, 0.40, 0.64], glow: 0xbfd6ff },
+    bg: '#01040d', exposure: 1.14,
+    fog: { color: 0x0a1c3c, density: 0.0016 },
+    light: { hemiSky: 0x79bedf, hemiGround: 0x0a1220, hemiInt: 1.15, dirColor: 0xd6ecff, dirInt: 2.5, dirPos: [-26, 62, -70], fillColor: 0x34598a, fillInt: 0.40, fillPos: [22, 34, 46], ambColor: 0x14243c, ambInt: 0.45 },
+    sky: { zenith: [0.0, 0.004, 0.012], upper: [0.010, 0.05, 0.16], mid: [0.031, 0.141, 0.353], horizon: [0.16, 0.30, 0.50], below: [0.149, 0.184, 0.314], glow: [0.47, 0.75, 0.87], glowAmt: 0.42, star: 1.0, aurora: 0.62, aurA: [0.10, 0.92, 0.64], aurB: [0.24, 0.78, 1.0], aurC: [0.58, 0.40, 1.0] },
+    orb: { tex: 'crescent', color: 0xe6f1ff, opacity: 0.97, pos: [-30, 72, -210], scale: 46 },
+    cloud: { shade: [42, 88, 142], shadeA: 0.70, lit: [150, 208, 236], litA: 1.0, tint: 0xffffff, op: 1.16, noHero: true,
+      extra: [[0, -40, 66, -126, 124, 56, 1.0, 2.0], [1, 46, 62, -130, 128, 58, 1.0, 2.4], [2, 2, 86, -148, 96, 44, 0.9, 1.7], [1, -100, 52, -138, 104, 46, 0.94, 2.8], [0, 100, 50, -142, 100, 44, 0.94, 3.0], [2, -14, 38, -162, 112, 30, 0.6, 2.2], [0, 26, 34, -168, 96, 24, 0.5, 2.6]] },
+    rays: { color: 0xcfe4ff, op: 1.0, pos: [33, 44, -118] },
+    mist: { color: 0xbfd8ff, op: 0.65 },
+    terrain: { bedDeep: [0.012, 0.02, 0.05], bedShallow: [0.05, 0.08, 0.15], base: [0.16, 0.22, 0.32], shade: [0.06, 0.10, 0.18], crest: [0.55, 0.68, 0.85], wet: [0.08, 0.13, 0.24], rock: [0.10, 0.14, 0.22], trail: [0.30, 0.40, 0.55], rim: [0.04, 0.07, 0.12] },
+    water: { deep: [0.06, 0.075, 0.155], shallow: [0.149, 0.184, 0.314], skyA: [0.03, 0.08, 0.18], skyB: [0.30, 0.46, 0.66], flowA: [0.30, 0.60, 0.85], flowB: [0.47, 0.75, 0.87], flowBase: 0.015, flowAmt: 0.06, edge: [0.47, 0.75, 0.87], edgeAmt: 0.30, mistEdge: [0.30, 0.48, 0.66], moon: [0.80, 0.90, 1.0], moonAmt: 0.22, moonDir: [-30, -210], glint: [0.85, 0.93, 1.0], pool: [0.98, 0.86, 0.52], fresMix: 0.72 },
+    rock: { body: [0.10, 0.14, 0.22], top: [0.55, 0.68, 0.86], topSn: [0.30, 0.65] },
+    pine: { trunk: 0x0f1622, tier: 0x10263c, cap: 0x8fb0cc, tip: 0xb8d0e8 },
+    reed: { stem: 0x5e6c86, head: 0x9fb2cc },
+    arch: { base: [0.14, 0.20, 0.32], seam: [0.04, 0.06, 0.12], top: [0.30, 0.40, 0.56], cap: [0.10, 0.15, 0.24], glow: 0xbfd6ff },
     rim: 0x8fb6ff,
     flowers: null,
     particles: [
-      { count: 380, boxW: 46, boxH: 16, sizeMin: 0.028, sizeMax: 0.070, opacity: 0.95, spMin: 0.30, spMax: 0.62, color: [0.80, 0.88, 1.0], mode: 'fall', twinkle: 0, wind: 0.12, name: 'snowFine' },
-      { count: 44, boxW: 34, boxH: 12, sizeMin: 0.16, sizeMax: 0.46, opacity: 0.30, spMin: 0.06, spMax: 0.16, color: [0.80, 0.88, 1.0], mode: 'fall', twinkle: 0, wind: 0.06, name: 'snowBokeh' }
+      { count: 380, boxW: 46, boxH: 16, sizeMin: 0.028, sizeMax: 0.070, opacity: 0.90, spMin: 0.30, spMax: 0.62, color: [0.80, 0.88, 1.0], mode: 'fall', twinkle: 0, wind: 0.12, name: 'snowFine' },
+      { count: 30, boxW: 34, boxH: 12, sizeMin: 0.05, sizeMax: 0.15, opacity: 0.14, spMin: 0.06, spMax: 0.16, color: [0.80, 0.88, 1.0], mode: 'fall', twinkle: 0, wind: 0.06, name: 'snowBokeh' }
     ],
-    fireBoost: 1.0, props: ['lotus', 'mistfall'], resonance: false
+    mountain: { top: [0.030, 0.065, 0.14], bot: [0.016, 0.034, 0.075], amp: 30 }, fireBoost: 1.0, props: ['lotus', 'mistfall'], resonance: false,
+    grade: { gamma: 1.55, mul: [0.55, 0.66, 0.95] }
   },
   wood: {
-    bg: '#08243f', exposure: 1.05,
-    fog: { color: 0x63b8e0, density: 0.0024 },
-    light: { hemiSky: 0xcdefff, hemiGround: 0x1f5a52, hemiInt: 1.95, dirColor: 0xfff3cf, dirInt: 2.55, dirPos: [20, 56, 26], fillColor: 0x8fd8ff, fillInt: 0.55, fillPos: [-26, 30, -36], ambColor: 0x2f6470, ambInt: 0.62 },
-    sky: { zenith: [0.030, 0.105, 0.220], upper: [0.055, 0.235, 0.480], mid: [0.150, 0.470, 0.760], horizon: [0.580, 0.880, 0.970], below: [0.110, 0.330, 0.420], glow: [0.640, 0.930, 1.0], glowAmt: 0.58, star: 0.04, aurora: 0.0, aurA: [0.5, 0.95, 0.9], aurB: [0.7, 0.9, 1.0], aurC: [1.0, 0.9, 0.7] },
-    orb: { tex: 'sun', color: 0xfff8dc, opacity: 0.95, pos: [36, 60, -205], scale: 86 },
-    cloud: { shade: [34, 110, 172], shadeA: 0.55, lit: [236, 252, 255], litA: 0.99, tint: 0xffffff, op: 1.18,
-      extra: [[0, -58, 15, -148, 72, 24, 0.98, 2.8], [1, 44, 12, -140, 80, 25, 1.0, 3.2], [2, -8, 19, -162, 56, 18, 0.86, 2.4], [0, 96, 16, -152, 64, 22, 0.94, 3.0], [1, -104, 16, -150, 62, 21, 0.92, 2.6]] },
-    rays: { color: 0xe2f6ff, op: 1.42, pos: [26, 42, -122] },
-    mist: { color: 0xdff6ff, op: 0.72 },
-    terrain: { bedDeep: [0.02, 0.10, 0.16], bedShallow: [0.05, 0.30, 0.34], base: [0.145, 0.375, 0.315], shade: [0.050, 0.175, 0.215], crest: [0.36, 0.68, 0.44], wet: [0.24, 0.48, 0.36], rock: [0.21, 0.33, 0.34], trail: [0.58, 0.80, 0.62], rim: [0.06, 0.26, 0.32] },
-    water: { deep: [0.012, 0.16, 0.24], shallow: [0.045, 0.46, 0.52], skyA: [0.08, 0.36, 0.56], skyB: [0.58, 0.90, 0.98], flowA: [0.80, 1.0, 0.92], flowB: [1.0, 0.96, 0.78], flowBase: 0.02, flowAmt: 0.07, edge: [0.93, 0.99, 1.0], edgeAmt: 0.55, mistEdge: [0.80, 0.96, 1.0], moon: [1.0, 0.95, 0.74], moonAmt: 0.28, moonDir: [36, -205], glint: [1.0, 1.0, 0.92], pool: [1.0, 0.86, 0.48], fresMix: 0.58 },
-    rock: { body: [0.24, 0.36, 0.34], top: [0.56, 0.84, 0.52], topSn: [0.30, 0.66] },
-    pine: { trunk: 0x4a3a26, tier: 0x1c6a4c, cap: 0xffc2da, tip: 0xffe0ec },
-    reed: { stem: 0x4f9a58, head: 0xbfe884 },
-    arch: { base: [0.30, 0.44, 0.40], seam: [0.10, 0.20, 0.18], top: [0.60, 0.86, 0.52], cap: [0.24, 0.38, 0.34], glow: 0xe8fbff },
+    bg: '#02090f', exposure: 1.08,
+    fog: { color: 0x123a4a, density: 0.0018 },
+    light: { hemiSky: 0x79bedf, hemiGround: 0x0c1a14, hemiInt: 1.15, dirColor: 0xe6f4d8, dirInt: 2.6, dirPos: [20, 56, 26], fillColor: 0x2f6a5a, fillInt: 0.35, fillPos: [-26, 30, -36], ambColor: 0x14302c, ambInt: 0.42 },
+    sky: { zenith: [0.0, 0.005, 0.02], upper: [0.008, 0.05, 0.13], mid: [0.02, 0.10, 0.24], horizon: [0.30, 0.52, 0.60], below: [0.05, 0.12, 0.12], glow: [0.47, 0.75, 0.87], glowAmt: 0.45, star: 0.15, aurora: 0.0, aurA: [0.5, 0.95, 0.9], aurB: [0.7, 0.9, 1.0], aurC: [1.0, 0.9, 0.7] },
+    orb: { tex: 'sun', color: 0xe8f0d0, opacity: 0.9, pos: [36, 58, -205], scale: 70 },
+    cloud: { shade: [46, 100, 140], shadeA: 0.70, lit: [190, 228, 226], litA: 0.99, tint: 0xffffff, op: 1.15, noHero: true,
+      extra: [[0, -44, 62, -128, 120, 52, 0.98, 2.2], [1, 46, 58, -132, 124, 54, 0.98, 2.6], [2, 2, 82, -150, 92, 40, 0.86, 1.8], [1, -98, 50, -140, 100, 42, 0.92, 3.0], [0, 100, 48, -144, 96, 40, 0.92, 3.2], [2, -10, 38, -164, 108, 28, 0.58, 2.2]] },
+    rays: { color: 0xdff2e2, op: 0.5, pos: [26, 44, -120] },
+    mist: { color: 0xbfe0e0, op: 0.6 },
+    terrain: { bedDeep: [0.01, 0.035, 0.04], bedShallow: [0.03, 0.10, 0.10], base: [0.067, 0.118, 0.078], shade: [0.022, 0.05, 0.045], crest: [0.10, 0.19, 0.13], wet: [0.05, 0.11, 0.10], rock: [0.07, 0.10, 0.10], trail: [0.16, 0.24, 0.16], rim: [0.02, 0.06, 0.06] },
+    water: { deep: [0.02, 0.07, 0.10], shallow: [0.03, 0.16, 0.19], skyA: [0.04, 0.14, 0.22], skyB: [0.30, 0.55, 0.62], flowA: [0.47, 0.75, 0.80], flowB: [0.85, 0.92, 0.75], flowBase: 0.015, flowAmt: 0.06, edge: [0.55, 0.75, 0.80], edgeAmt: 0.40, mistEdge: [0.45, 0.65, 0.70], moon: [0.9, 0.95, 0.8], moonAmt: 0.20, moonDir: [36, -205], glint: [0.9, 0.95, 0.9], pool: [0.98, 0.86, 0.52], fresMix: 0.60 },
+    rock: { body: [0.07, 0.11, 0.10], top: [0.22, 0.36, 0.20], topSn: [0.30, 0.66] },
+    pine: { trunk: 0x141c14, tier: 0x10281c, cap: 0x1c3a24, tip: 0x2c5232 },
+    reed: { stem: 0x25421f, head: 0x6e8a52 },
+    arch: { base: [0.09, 0.14, 0.12], seam: [0.03, 0.05, 0.05], top: [0.22, 0.34, 0.21], cap: [0.07, 0.11, 0.10], glow: 0xdcefc0 },
     rim: 0xdff4ff,
-    flowers: { count: 1900, seed: 4242, size: 0.18, palette: [[0.957, 0.973, 1.0], [1.0, 0.92, 0.42], [1.0, 0.98, 0.82], [1.0, 0.72, 0.84]] },
+    flowers: { count: 1300, seed: 4242, size: 0.075, palette: [[0.957, 0.973, 1.0], [1.0, 0.92, 0.62], [1.0, 0.98, 0.86]] },
     particles: [
-      { count: 240, boxW: 46, boxH: 16, sizeMin: 0.045, sizeMax: 0.115, opacity: 0.95, spMin: 0.24, spMax: 0.52, color: [1.0, 0.76, 0.86], mode: 'fall', twinkle: 0, wind: 0.36, blend: 'normal', name: 'petal' },
-      { count: 130, boxW: 44, boxH: 14, sizeMin: 0.035, sizeMax: 0.085, opacity: 0.85, spMin: 0.22, spMax: 0.48, color: [0.78, 0.95, 0.66], mode: 'fall', twinkle: 0, wind: 0.30, blend: 'normal', name: 'leaf' },
-      { count: 36, boxW: 36, boxH: 12, sizeMin: 0.18, sizeMax: 0.50, opacity: 0.24, spMin: 0.05, spMax: 0.14, color: [1.0, 0.92, 0.96], mode: 'fall', twinkle: 0, wind: 0.12, name: 'petalBokeh' }
+      { count: 160, boxW: 46, boxH: 16, sizeMin: 0.03, sizeMax: 0.08, opacity: 0.85, spMin: 0.24, spMax: 0.52, color: [1.0, 0.86, 0.90], mode: 'fall', twinkle: 0, wind: 0.36, blend: 'normal', name: 'petal' },
+      { count: 110, boxW: 44, boxH: 14, sizeMin: 0.03, sizeMax: 0.07, opacity: 0.80, spMin: 0.22, spMax: 0.48, color: [0.78, 0.95, 0.66], mode: 'fall', twinkle: 0, wind: 0.30, blend: 'normal', name: 'leaf' },
+      { count: 16, boxW: 36, boxH: 12, sizeMin: 0.05, sizeMax: 0.14, opacity: 0.14, spMin: 0.05, spMax: 0.14, color: [1.0, 0.92, 0.96], mode: 'fall', twinkle: 0, wind: 0.12, name: 'petalBokeh' }
     ],
-    fireBoost: 1.0, props: ['flowers'], resonance: false
+    mountain: { top: [0.03, 0.07, 0.10], bot: [0.015, 0.04, 0.06], amp: 32 }, fireBoost: 1.0, props: ['flowers'], resonance: false,
+    grade: { gamma: 1.75, mul: [0.42, 0.72, 0.62] }
   },
   fire: {
-    bg: '#140a22', exposure: 1.10,
-    fog: { color: 0x7a2f58, density: 0.0026 },
-    light: { hemiSky: 0xff9e6a, hemiGround: 0x3a1c36, hemiInt: 1.85, dirColor: 0xff9a55, dirInt: 2.15, dirPos: [-28, 26, 24], fillColor: 0x9a4a8a, fillInt: 0.6, fillPos: [26, 26, -30], ambColor: 0x4a2a5a, ambInt: 0.62 },
-    sky: { zenith: [0.055, 0.045, 0.185], upper: [0.190, 0.095, 0.380], mid: [0.560, 0.170, 0.340], horizon: [1.0, 0.470, 0.260], below: [0.330, 0.115, 0.230], glow: [1.0, 0.580, 0.300], glowAmt: 0.68, star: 0.62, aurora: 0.0, aurA: [1.0, 0.6, 0.4], aurB: [0.9, 0.5, 0.7], aurC: [0.6, 0.4, 0.9] },
-    orb: { tex: 'sun', color: 0xff7d44, opacity: 0.97, pos: [16, 10, -215], scale: 70 },
-    cloud: { shade: [84, 28, 82], shadeA: 0.58, lit: [255, 150, 112], litA: 0.92, tint: 0xffd8c4, op: 1.05,
-      extra: [[1, -60, 10, -160, 70, 14, 0.55, 3.0], [2, 52, 11, -164, 64, 13, 0.52, 2.7]] },
+    bg: '#06030c', exposure: 1.12,
+    fog: { color: 0x24101c, density: 0.0019 },
+    light: { hemiSky: 0xffb988, hemiGround: 0x1a0c10, hemiInt: 1.2, dirColor: 0xffc68a, dirInt: 2.3, dirPos: [-28, 26, 24], fillColor: 0x7a3a5a, fillInt: 0.35, fillPos: [26, 26, -30], ambColor: 0x2a1622, ambInt: 0.40 },
+    sky: { zenith: [0.012, 0.008, 0.045], upper: [0.05, 0.02, 0.11], mid: [0.20, 0.07, 0.16], horizon: [0.75, 0.32, 0.16], below: [0.149, 0.10, 0.12], glow: [0.98, 0.62, 0.32], glowAmt: 0.55, star: 0.8, aurora: 0.0, aurA: [1.0, 0.6, 0.4], aurB: [0.9, 0.5, 0.7], aurC: [0.6, 0.4, 0.9] },
+    orb: { tex: 'sun', color: 0xff8a4a, opacity: 0.95, pos: [16, 6, -215], scale: 66 },
+    cloud: { shade: [58, 26, 42], shadeA: 0.72, lit: [235, 140, 95], litA: 0.95, tint: 0xffd8c4, op: 1.12, noHero: true,
+      extra: [[0, -46, 44, -128, 116, 40, 0.9, 2.4], [1, 48, 40, -132, 120, 38, 0.9, 2.8], [2, 2, 56, -150, 84, 28, 0.78, 1.8], [1, -98, 32, -140, 92, 26, 0.84, 3.0], [0, 96, 30, -144, 90, 26, 0.84, 3.2], [2, -8, 20, -160, 100, 14, 0.5, 2.2]] },
     rays: { color: 0xffa868, op: 0.95, pos: [16, 22, -130] },
-    mist: { color: 0xffb08a, op: 0.72 },
-    terrain: { bedDeep: [0.045, 0.020, 0.055], bedShallow: [0.24, 0.090, 0.110], base: [0.360, 0.190, 0.150], shade: [0.130, 0.065, 0.115], crest: [0.900, 0.480, 0.230], wet: [0.300, 0.130, 0.130], rock: [0.290, 0.130, 0.140], trail: [0.640, 0.380, 0.220], rim: [0.110, 0.055, 0.150] },
-    water: { deep: [0.070, 0.028, 0.095], shallow: [0.310, 0.120, 0.150], skyA: [0.230, 0.095, 0.270], skyB: [1.0, 0.450, 0.270], flowA: [1.0, 0.55, 0.34], flowB: [0.95, 0.42, 0.62], flowBase: 0.03, flowAmt: 0.10, edge: [1.0, 0.66, 0.42], edgeAmt: 0.32, mistEdge: [0.95, 0.58, 0.42], moon: [1.0, 0.58, 0.30], moonAmt: 0.46, moonDir: [16, -215], glint: [1.0, 0.86, 0.62], pool: [1.0, 0.62, 0.28], fresMix: 0.58 },
-    rock: { body: [0.32, 0.15, 0.17], top: [0.98, 0.60, 0.36], topSn: [0.34, 0.70] },
-    pine: { trunk: 0x24152c, tier: 0x2e1c40, cap: 0xc4603e, tip: 0xf79a64 },
-    reed: { stem: 0xb07a45, head: 0xe0a04e },
-    arch: { base: [0.45, 0.22, 0.22], seam: [0.18, 0.07, 0.09], top: [0.98, 0.58, 0.36], cap: [0.34, 0.16, 0.18], glow: 0xffa868 },
+    mist: { color: 0xffb08a, op: 0.6 },
+    terrain: { bedDeep: [0.01, 0.008, 0.015], bedShallow: [0.04, 0.025, 0.03], base: [0.07, 0.05, 0.065], shade: [0.025, 0.018, 0.028], crest: [0.30, 0.13, 0.09], wet: [0.05, 0.04, 0.05], rock: [0.12, 0.07, 0.06], trail: [0.10, 0.08, 0.09], rim: [0.03, 0.02, 0.035] },
+    water: { deep: [0.03, 0.025, 0.045], shallow: [0.16, 0.07, 0.07], skyA: [0.12, 0.05, 0.09], skyB: [0.55, 0.25, 0.16], flowA: [0.90, 0.50, 0.28], flowB: [0.70, 0.30, 0.40], flowBase: 0.02, flowAmt: 0.06, edge: [0.95, 0.60, 0.36], edgeAmt: 0.30, mistEdge: [0.85, 0.50, 0.34], moon: [1.0, 0.60, 0.30], moonAmt: 0.35, moonDir: [16, -215], glint: [1.0, 0.86, 0.62], pool: [1.0, 0.62, 0.28], fresMix: 0.60 },
+    rock: { body: [0.10, 0.065, 0.06], top: [0.45, 0.22, 0.13], topSn: [0.34, 0.70] },
+    pine: { trunk: 0x120c12, tier: 0x1c1418, cap: 0x3a2220, tip: 0x6a3a2a },
+    reed: { stem: 0x5a3a22, head: 0x9a5a2a },
+    arch: { base: [0.16, 0.09, 0.09], seam: [0.05, 0.025, 0.03], top: [0.45, 0.22, 0.13], cap: [0.10, 0.06, 0.06], glow: 0xffb066 },
     rim: 0xffc09a,
-    flowers: { count: 1000, seed: 9191, size: 0.17, palette: [[1.0, 0.34, 0.28], [1.0, 0.56, 0.34], [1.0, 0.86, 0.55], [1.0, 0.72, 0.52]] },
+    flowers: null,
     particles: [
-      { count: 110, boxW: 44, boxH: 10, sizeMin: 0.07, sizeMax: 0.22, opacity: 0.95, spMin: 0.05, spMax: 0.22, color: [1.0, 0.86, 0.46], mode: 'rise', twinkle: 1, wind: 0.05, name: 'firefly' },
-      { count: 90, boxW: 40, boxH: 11, sizeMin: 0.03, sizeMax: 0.07, opacity: 0.85, spMin: 0.15, spMax: 0.42, color: [1.0, 0.62, 0.3], mode: 'rise', twinkle: 0.6, wind: 0.04, name: 'spark' },
-      { count: 30, boxW: 36, boxH: 10, sizeMin: 0.18, sizeMax: 0.5, opacity: 0.20, spMin: 0.04, spMax: 0.1, color: [1.0, 0.62, 0.36], mode: 'rise', twinkle: 1, wind: 0.02, name: 'fireBokeh' }
+      { count: 90, boxW: 44, boxH: 10, sizeMin: 0.04, sizeMax: 0.13, opacity: 0.9, spMin: 0.05, spMax: 0.22, color: [1.0, 0.82, 0.46], mode: 'rise', twinkle: 1, wind: 0.05, name: 'firefly' },
+      { count: 70, boxW: 40, boxH: 11, sizeMin: 0.02, sizeMax: 0.05, opacity: 0.8, spMin: 0.15, spMax: 0.42, color: [1.0, 0.58, 0.3], mode: 'rise', twinkle: 0.6, wind: 0.04, name: 'spark' },
+      { count: 14, boxW: 36, boxH: 10, sizeMin: 0.05, sizeMax: 0.14, opacity: 0.12, spMin: 0.04, spMax: 0.1, color: [1.0, 0.62, 0.36], mode: 'rise', twinkle: 1, wind: 0.02, name: 'fireBokeh' }
     ],
-    fireBoost: 1.32, props: ['lanterns', 'flowers'], resonance: false
+    mountain: { top: [0.08, 0.035, 0.05], bot: [0.04, 0.018, 0.03], amp: 30 }, fireBoost: 1.32, props: ['lanterns'], resonance: false,
+    grade: { gamma: 1.45, mul: [0.82, 0.55, 0.50] }
   },
   earth: {
-    bg: '#1c1208', exposure: 1.06,
-    fog: { color: 0xc98838, density: 0.0026 },
-    light: { hemiSky: 0xffdfa4, hemiGround: 0x6a4a22, hemiInt: 2.0, dirColor: 0xffc066, dirInt: 2.4, dirPos: [22, 28, 30], fillColor: 0xff9a5a, fillInt: 0.55, fillPos: [-26, 28, -34], ambColor: 0x6a4a26, ambInt: 0.6 },
-    sky: { zenith: [0.070, 0.115, 0.260], upper: [0.280, 0.220, 0.400], mid: [0.800, 0.450, 0.200], horizon: [1.0, 0.800, 0.380], below: [0.380, 0.220, 0.110], glow: [1.0, 0.760, 0.360], glowAmt: 0.66, star: 0.10, aurora: 0.0, aurA: [1, 0.9, 0.6], aurB: [1, 0.8, 0.5], aurC: [1, 0.7, 0.5] },
-    orb: { tex: 'sun', color: 0xffd888, opacity: 0.97, pos: [30, 20, -205], scale: 78 },
-    cloud: { shade: [128, 60, 34], shadeA: 0.56, lit: [255, 228, 176], litA: 0.95, tint: 0xfff0d8, op: 1.05,
-      extra: [[0, -56, 13, -150, 68, 20, 0.9, 2.8], [1, 48, 12, -146, 72, 20, 0.94, 3.1]] },
-    rays: { color: 0xffd888, op: 1.3, pos: [34, 30, -118] },
-    mist: { color: 0xffdca8, op: 0.72 },
-    terrain: { bedDeep: [0.07, 0.035, 0.02], bedShallow: [0.28, 0.14, 0.055], base: [0.600, 0.440, 0.170], shade: [0.220, 0.145, 0.085], crest: [1.0, 0.80, 0.36], wet: [0.42, 0.28, 0.13], rock: [0.42, 0.30, 0.19], trail: [0.86, 0.70, 0.40], rim: [0.210, 0.140, 0.100] },
-    water: { deep: [0.120, 0.060, 0.030], shallow: [0.480, 0.280, 0.090], skyA: [0.420, 0.260, 0.130], skyB: [1.0, 0.800, 0.420], flowA: [1.0, 0.86, 0.52], flowB: [1.0, 0.66, 0.34], flowBase: 0.025, flowAmt: 0.09, edge: [1.0, 0.90, 0.64], edgeAmt: 0.4, mistEdge: [0.95, 0.82, 0.54], moon: [1.0, 0.82, 0.46], moonAmt: 0.42, moonDir: [30, -205], glint: [1.0, 0.95, 0.76], pool: [1.0, 0.72, 0.32], fresMix: 0.55 },
-    rock: { body: [0.44, 0.32, 0.20], top: [0.98, 0.84, 0.52], topSn: [0.32, 0.68] },
-    pine: { trunk: 0x3e2e1a, tier: 0x4a5024, cap: 0xd8bc5c, tip: 0xf4da8c },
-    reed: { stem: 0xc99a44, head: 0xf2cc6a },
-    arch: { base: [0.50, 0.38, 0.22], seam: [0.24, 0.16, 0.08], top: [0.98, 0.84, 0.54], cap: [0.42, 0.30, 0.18], glow: 0xffdc96 },
+    bg: '#070503', exposure: 1.12,
+    fog: { color: 0x2a1c10, density: 0.0019 },
+    light: { hemiSky: 0xffd9a0, hemiGround: 0x1a1208, hemiInt: 1.2, dirColor: 0xffc47a, dirInt: 2.4, dirPos: [22, 28, 30], fillColor: 0x8a5a2a, fillInt: 0.35, fillPos: [-26, 28, -34], ambColor: 0x2e2012, ambInt: 0.42 },
+    sky: { zenith: [0.015, 0.02, 0.06], upper: [0.05, 0.05, 0.12], mid: [0.22, 0.12, 0.10], horizon: [0.85, 0.55, 0.24], below: [0.15, 0.09, 0.05], glow: [1.0, 0.72, 0.34], glowAmt: 0.55, star: 0.55, aurora: 0.0, aurA: [1, 0.9, 0.6], aurB: [1, 0.8, 0.5], aurC: [1, 0.7, 0.5] },
+    orb: { tex: 'sun', color: 0xffe0a0, opacity: 0.97, pos: [-30, 26, -205], scale: 110 }, mountain: { top: [0.16, 0.09, 0.045], bot: [0.08, 0.04, 0.02], amp: 26 },
+    cloud: { shade: [72, 40, 26], shadeA: 0.72, lit: [255, 205, 130], litA: 0.97, tint: 0xfff0d8, op: 1.12, noHero: true,
+      extra: [[0, -44, 48, -128, 118, 44, 0.94, 2.6], [1, 48, 44, -132, 122, 42, 0.94, 3.0], [2, 2, 64, -150, 88, 30, 0.82, 1.8], [1, -100, 34, -140, 96, 28, 0.86, 3.0], [0, 98, 32, -144, 92, 28, 0.86, 3.2]] },
+    rays: { color: 0xffd888, op: 1.2, pos: [-26, 30, -118] },
+    mist: { color: 0xffdca8, op: 0.6 },
+    terrain: { bedDeep: [0.04, 0.02, 0.01], bedShallow: [0.14, 0.08, 0.03], base: [0.20, 0.13, 0.06], shade: [0.06, 0.04, 0.025], crest: [0.42, 0.28, 0.11], wet: [0.14, 0.09, 0.04], rock: [0.14, 0.10, 0.06], trail: [0.30, 0.21, 0.10], rim: [0.06, 0.04, 0.03] },
+    water: { deep: [0.05, 0.025, 0.012], shallow: [0.22, 0.12, 0.04], skyA: [0.14, 0.08, 0.04], skyB: [0.70, 0.45, 0.20], flowA: [0.95, 0.70, 0.40], flowB: [0.80, 0.50, 0.25], flowBase: 0.02, flowAmt: 0.07, edge: [0.95, 0.75, 0.45], edgeAmt: 0.35, mistEdge: [0.85, 0.66, 0.40], moon: [1.0, 0.75, 0.40], moonAmt: 0.40, moonDir: [30, -205], glint: [1.0, 0.92, 0.70], pool: [1.0, 0.75, 0.35], fresMix: 0.60 },
+    rock: { body: [0.14, 0.10, 0.06], top: [0.42, 0.30, 0.14], topSn: [0.34, 0.70] },
+    pine: { trunk: 0x1a120a, tier: 0x2a2410, cap: 0x4a3a18, tip: 0x7a6328 },
+    reed: { stem: 0x6a4a20, head: 0x9a7030 },
+    arch: { base: [0.20, 0.14, 0.075], seam: [0.06, 0.04, 0.02], top: [0.46, 0.32, 0.15], cap: [0.14, 0.10, 0.055], glow: 0xffd890 },
     rim: 0xffe0b0,
-    flowers: { count: 1700, seed: 7373, size: 0.18, palette: [[1.0, 0.90, 0.48], [1.0, 0.76, 0.30], [1.0, 0.98, 0.86], [0.95, 0.80, 0.36]] },
+    flowers: null,
     particles: [
-      { count: 210, boxW: 46, boxH: 12, sizeMin: 0.035, sizeMax: 0.09, opacity: 0.9, spMin: 0.06, spMax: 0.18, color: [1.0, 0.90, 0.58], mode: 'drift', twinkle: 0.35, wind: 0.14, name: 'pollen' },
-      { count: 40, boxW: 36, boxH: 12, sizeMin: 0.16, sizeMax: 0.45, opacity: 0.26, spMin: 0.03, spMax: 0.09, color: [1.0, 0.86, 0.55], mode: 'drift', twinkle: 0.5, wind: 0.08, name: 'pollenBokeh' },
-      { count: 60, boxW: 44, boxH: 14, sizeMin: 0.05, sizeMax: 0.12, opacity: 0.8, spMin: 0.2, spMax: 0.45, color: [1.0, 0.72, 0.32], mode: 'fall', twinkle: 0, wind: 0.26, blend: 'normal', name: 'dryLeaf' }
+      { count: 140, boxW: 46, boxH: 12, sizeMin: 0.03, sizeMax: 0.07, opacity: 0.86, spMin: 0.06, spMax: 0.18, color: [1.0, 0.90, 0.58], mode: 'drift', twinkle: 0.35, wind: 0.14, name: 'pollen' },
+      { count: 16, boxW: 36, boxH: 12, sizeMin: 0.05, sizeMax: 0.14, opacity: 0.14, spMin: 0.03, spMax: 0.09, color: [1.0, 0.86, 0.55], mode: 'drift', twinkle: 0.5, wind: 0.08, name: 'pollenBokeh' },
+      { count: 40, boxW: 44, boxH: 14, sizeMin: 0.04, sizeMax: 0.09, opacity: 0.75, spMin: 0.2, spMax: 0.45, color: [1.0, 0.72, 0.32], mode: 'fall', twinkle: 0, wind: 0.26, blend: 'normal', name: 'dryLeaf' }
     ],
-    fireBoost: 1.0, props: ['flowers'], resonance: false
+    fireBoost: 1.0, props: [], resonance: false,
+    grade: { gamma: 1.6, mul: [0.82, 0.62, 0.40] }
   },
   metal: {
-    bg: '#0c1420', exposure: 1.06,
-    fog: { color: 0x9fc0d8, density: 0.0024 },
-    light: { hemiSky: 0xe6f2ff, hemiGround: 0x44606e, hemiInt: 2.0, dirColor: 0xeef4ff, dirInt: 2.45, dirPos: [12, 46, 30], fillColor: 0xbfd8f0, fillInt: 0.6, fillPos: [-28, 30, -34], ambColor: 0x506478, ambInt: 0.62 },
-    sky: { zenith: [0.045, 0.090, 0.185], upper: [0.115, 0.260, 0.430], mid: [0.360, 0.580, 0.740], horizon: [0.930, 0.900, 0.800], below: [0.150, 0.230, 0.320], glow: [0.980, 0.940, 0.800], glowAmt: 0.52, star: 0.18, aurora: 0.0, aurA: [0.8, 0.9, 1], aurB: [1, 0.95, 0.85], aurC: [0.9, 0.9, 1] },
-    orb: { tex: 'sun', color: 0xf2f5ff, opacity: 0.92, pos: [28, 40, -205], scale: 70 },
-    cloud: { shade: [44, 70, 102], shadeA: 0.55, lit: [240, 247, 255], litA: 0.98, tint: 0xffffff, op: 1.08,
-      extra: [[0, -54, 14, -152, 68, 20, 0.9, 2.8], [2, 50, 13, -150, 64, 18, 0.86, 3.0]] },
-    rays: { color: 0xeaf2ff, op: 1.05, pos: [30, 42, -120] },
-    mist: { color: 0xe2eefc, op: 0.72 },
-    terrain: { bedDeep: [0.030, 0.070, 0.130], bedShallow: [0.120, 0.220, 0.320], base: [0.360, 0.440, 0.430], shade: [0.100, 0.165, 0.230], crest: [0.840, 0.880, 0.860], wet: [0.240, 0.310, 0.380], rock: [0.400, 0.440, 0.500], trail: [0.820, 0.800, 0.690], rim: [0.120, 0.185, 0.270] },
-    water: { deep: [0.030, 0.070, 0.150], shallow: [0.110, 0.220, 0.330], skyA: [0.180, 0.320, 0.470], skyB: [0.850, 0.920, 0.970], flowA: [0.95, 0.97, 1.0], flowB: [1.0, 0.92, 0.74], flowBase: 0.02, flowAmt: 0.07, edge: [0.95, 0.98, 1.0], edgeAmt: 0.48, mistEdge: [0.90, 0.95, 1.0], moon: [0.98, 0.99, 1.0], moonAmt: 0.32, moonDir: [28, -205], glint: [1.0, 1.0, 1.0], pool: [1.0, 0.86, 0.50], fresMix: 0.62 },
-    rock: { body: [0.42, 0.46, 0.52], top: [0.94, 0.96, 0.98], topSn: [0.32, 0.68] },
-    pine: { trunk: 0x2c3640, tier: 0x27495a, cap: 0xcfe0e8, tip: 0xe8f0f4 },
-    reed: { stem: 0xc8cec6, head: 0xf6f2e2 },
-    arch: { base: [0.46, 0.50, 0.58], seam: [0.18, 0.22, 0.30], top: [0.93, 0.95, 0.98], cap: [0.40, 0.44, 0.52], glow: 0xf6f2e0 },
+    bg: '#02060d', exposure: 1.12,
+    fog: { color: 0x16263c, density: 0.0017 },
+    light: { hemiSky: 0xa8c8e8, hemiGround: 0x1a222c, hemiInt: 1.15, dirColor: 0xfff2d8, dirInt: 2.5, dirPos: [12, 46, 30], fillColor: 0x4a6a8a, fillInt: 0.40, fillPos: [-28, 30, -34], ambColor: 0x1e2c3c, ambInt: 0.42 },
+    sky: { zenith: [0.0, 0.004, 0.016], upper: [0.012, 0.05, 0.12], mid: [0.03, 0.11, 0.24], horizon: [0.72, 0.68, 0.56], below: [0.10, 0.13, 0.19], glow: [0.98, 0.90, 0.72], glowAmt: 0.45, star: 0.6, aurora: 0.0, aurA: [0.8, 0.9, 1], aurB: [1, 0.95, 0.85], aurC: [0.9, 0.9, 1] },
+    orb: { tex: 'sun', color: 0xfff2d8, opacity: 0.92, pos: [28, 26, -205], scale: 80 },
+    cloud: { shade: [52, 72, 100], shadeA: 0.70, lit: [225, 235, 245], litA: 0.99, tint: 0xffffff, op: 1.16, noHero: true,
+      extra: [[0, -44, 2, -126, 120, 34, 0.96, 2.6], [1, 44, 0, -130, 124, 34, 0.96, 3.0], [2, 0, -4, -140, 110, 30, 0.9, 2.2], [0, -30, 44, -152, 110, 26, 0.7, 2.8], [1, 36, 40, -154, 106, 24, 0.68, 2.6], [2, -70, 30, -148, 96, 26, 0.8, 3.2], [0, 74, 28, -146, 94, 25, 0.8, 3.0]] },
+    rays: { color: 0xeaf2ff, op: 1.0, pos: [30, 36, -120] },
+    mist: { color: 0xe2eefc, op: 0.62 },
+    terrain: { bedDeep: [0.02, 0.03, 0.06], bedShallow: [0.16, 0.20, 0.28], base: [0.30, 0.33, 0.40], shade: [0.10, 0.12, 0.17], crest: [0.62, 0.68, 0.78], wet: [0.15, 0.18, 0.24], rock: [0.12, 0.14, 0.18], trail: [0.42, 0.46, 0.54], rim: [0.08, 0.10, 0.14] },
+    water: { deep: [0.02, 0.03, 0.07], shallow: [0.08, 0.12, 0.20], skyA: [0.08, 0.14, 0.24], skyB: [0.50, 0.60, 0.72], flowA: [0.80, 0.86, 0.95], flowB: [0.98, 0.90, 0.72], flowBase: 0.015, flowAmt: 0.05, edge: [0.80, 0.88, 0.96], edgeAmt: 0.30, mistEdge: [0.70, 0.78, 0.88], moon: [0.95, 0.95, 0.90], moonAmt: 0.22, moonDir: [28, -205], glint: [1.0, 1.0, 1.0], pool: [1.0, 0.86, 0.50], fresMix: 0.65 },
+    rock: { body: [0.12, 0.14, 0.18], top: [0.50, 0.54, 0.62], topSn: [0.32, 0.68] },
+    pine: { trunk: 0x10141a, tier: 0x1a2430, cap: 0x3a4656, tip: 0x6a7a8c },
+    reed: { stem: 0x6a7078, head: 0xb8b29a },
+    arch: { base: [0.14, 0.16, 0.22], seam: [0.04, 0.05, 0.08], top: [0.50, 0.54, 0.62], cap: [0.12, 0.14, 0.18], glow: 0xf6f2e0 },
     rim: 0xeaf0ff,
-    flowers: { count: 1000, seed: 5151, size: 0.17, palette: [[0.96, 0.98, 1.0], [0.92, 0.94, 0.86], [1.0, 1.0, 0.95], [1.0, 0.92, 0.72]] },
+    flowers: null,
     particles: [
-      { count: 220, boxW: 46, boxH: 16, sizeMin: 0.035, sizeMax: 0.09, opacity: 0.9, spMin: 0.22, spMax: 0.5, color: [0.94, 0.96, 1.0], mode: 'fall', twinkle: 0.3, wind: 0.28, name: 'silverSeed' },
-      { count: 40, boxW: 36, boxH: 12, sizeMin: 0.16, sizeMax: 0.46, opacity: 0.26, spMin: 0.05, spMax: 0.14, color: [0.95, 0.96, 1.0], mode: 'fall', twinkle: 0.4, wind: 0.12, name: 'silverBokeh' },
-      { count: 70, boxW: 44, boxH: 14, sizeMin: 0.05, sizeMax: 0.12, opacity: 0.8, spMin: 0.22, spMax: 0.46, color: [0.92, 0.92, 0.88], mode: 'fall', twinkle: 0, wind: 0.24, blend: 'normal', name: 'silverLeaf' }
+      { count: 120, boxW: 46, boxH: 16, sizeMin: 0.03, sizeMax: 0.075, opacity: 0.86, spMin: 0.22, spMax: 0.5, color: [0.94, 0.96, 1.0], mode: 'fall', twinkle: 0.3, wind: 0.28, name: 'silverSeed' },
+      { count: 16, boxW: 36, boxH: 12, sizeMin: 0.05, sizeMax: 0.14, opacity: 0.14, spMin: 0.05, spMax: 0.14, color: [0.95, 0.96, 1.0], mode: 'fall', twinkle: 0.4, wind: 0.12, name: 'silverBokeh' },
+      { count: 46, boxW: 44, boxH: 14, sizeMin: 0.04, sizeMax: 0.09, opacity: 0.75, spMin: 0.22, spMax: 0.46, color: [0.92, 0.92, 0.88], mode: 'fall', twinkle: 0, wind: 0.24, blend: 'normal', name: 'silverLeaf' }
     ],
-    fireBoost: 1.0, props: ['flowers', 'resonance'], resonance: true
+    mountain: { top: [0.10, 0.14, 0.22], bot: [0.05, 0.07, 0.12], amp: 22 }, fireBoost: 1.0, props: ['resonance'], resonance: true,
+    grade: { gamma: 1.9, mul: [0.55, 0.64, 0.84] }
+  },
+  hub: {
+    bg: '#02060f', exposure: 1.16,
+    fog: { color: 0x0c2148, density: 0.0019 },
+    light: { hemiSky: 0x79bedf, hemiGround: 0x0b1310, hemiInt: 1.28, dirColor: 0xd2eaff, dirInt: 2.6, dirPos: [-26, 50, -66], fillColor: 0x2c4f82, fillInt: 0.42, fillPos: [24, 26, 46], ambColor: 0x16283f, ambInt: 0.5 },
+    sky: { zenith: [0.0, 0.004, 0.010], upper: [0.012, 0.055, 0.165], mid: [0.031, 0.141, 0.353], horizon: [0.10, 0.24, 0.46], below: [0.149, 0.184, 0.314], glow: [0.47, 0.75, 0.87], glowAmt: 0.44, star: 1.0, aurora: 0.0, aurA: [0.4, 0.8, 1.0], aurB: [0.6, 0.85, 1.0], aurC: [0.8, 0.9, 1.0] },
+    orb: { tex: 'crescent', color: 0xe6f1ff, opacity: 0.95, pos: [-42, 64, -205], scale: 36 },
+    cloud: { shade: [46, 96, 152], shadeA: 0.72, lit: [165, 220, 245], litA: 1.0, tint: 0xffffff, op: 1.2, noHero: true,
+      extra: [[0, -44, 70, -126, 126, 58, 1.0, 1.8], [1, 48, 66, -130, 132, 62, 1.0, 2.2], [2, 4, 90, -150, 100, 46, 0.9, 1.5], [1, -104, 56, -138, 108, 50, 0.95, 2.6], [0, 104, 54, -142, 104, 48, 0.95, 2.8], [2, -14, 42, -162, 116, 34, 0.66, 2.0], [0, 26, 36, -170, 100, 26, 0.54, 2.4], [1, -60, 34, -172, 92, 22, 0.46, 2.2], [2, 70, 32, -170, 88, 20, 0.42, 2.6]] },
+    rays: { color: 0xcfeaff, op: 1.15, pos: [26, 46, -112] },
+    mist: { color: 0xbfdcf2, op: 0.55 },
+    terrain: { bedDeep: [0.018, 0.03, 0.07], bedShallow: [0.08, 0.105, 0.20], base: [0.067, 0.118, 0.078], shade: [0.030, 0.055, 0.045], crest: [0.122, 0.184, 0.141], wet: [0.05, 0.08, 0.07], rock: [0.085, 0.11, 0.16], trail: [0.14, 0.17, 0.24], rim: [0.03, 0.05, 0.065], stone: [0.155, 0.195, 0.275], stoneShade: [0.085, 0.11, 0.17] },
+    water: { deep: [0.06, 0.075, 0.155], shallow: [0.149, 0.184, 0.314], skyA: [0.03, 0.085, 0.19], skyB: [0.30, 0.46, 0.66], flowA: [0.30, 0.55, 0.78], flowB: [0.47, 0.75, 0.87], flowBase: 0.02, flowAmt: 0.07, edge: [0.47, 0.75, 0.87], edgeAmt: 0.34, mistEdge: [0.30, 0.48, 0.66], moon: [0.78, 0.88, 1.0], moonAmt: 0.26, moonDir: [-42, -205], glint: [0.85, 0.93, 1.0], pool: [0.98, 0.86, 0.52], fresMix: 0.72 },
+    rock: { body: [0.085, 0.11, 0.16], top: [0.20, 0.27, 0.37], topSn: [0.34, 0.70] },
+    pine: { trunk: 0x0c1210, tier: 0x14261e, cap: 0x1c3226, tip: 0x2a4433 },
+    reed: { stem: 0x2e3f34, head: 0x6d7f62 },
+    arch: { base: [0.11, 0.15, 0.22], seam: [0.035, 0.055, 0.09], top: [0.24, 0.32, 0.44], cap: [0.085, 0.11, 0.16], glow: 0xfbecb1 },
+    rim: 0x9fc6e8,
+    flowers: { count: 1100, seed: 3131, size: 0.07, palette: [[0.95, 0.96, 1.0], [0.90, 0.94, 1.0], [1.0, 0.96, 0.82]] },
+    particles: [
+      { count: 80, boxW: 44, boxH: 12, sizeMin: 0.022, sizeMax: 0.055, opacity: 0.72, spMin: 0.10, spMax: 0.28, color: [1.0, 0.95, 0.78], mode: 'drift', twinkle: 0.9, wind: 0.10, name: 'lightMote' },
+      { count: 14, boxW: 36, boxH: 10, sizeMin: 0.05, sizeMax: 0.16, opacity: 0.12, spMin: 0.03, spMax: 0.08, color: [0.80, 0.90, 1.0], mode: 'drift', twinkle: 0.4, wind: 0.06, name: 'mistBokeh' }
+    ],
+    mountain: { top: [0.030, 0.065, 0.14], bot: [0.015, 0.032, 0.075], amp: 26 },
+    fireBoost: 1.0, props: ['flowers'], resonance: false,
+    grade: { gamma: 1.0, mul: [1.0, 1.0, 1.0] }
   }
 };
+
 const TH = THEMES[EL];
 const _wv = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 (function stampThemeColor() { const mt = document.querySelector('meta[name="theme-color"]'); if (mt) mt.content = TH.bg; })();
 
-/* ------------------------------------------------------------------ */
-/* math helpers                                                        */
-/* ------------------------------------------------------------------ */
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const lerp = (a, b, t) => a + (b - a) * t;
-const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const shortAngle = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
-function mulberry32(a) {
-  return function () {
-    a |= 0; a = (a + 0x6D2B79F5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 const rnd = mulberry32(20261231);
-function hash2(x, z) {
-  const s = Math.sin(x * 127.1 + z * 311.7 + 17.13) * 43758.5453;
-  return s - Math.floor(s);
-}
-function vnoise(x, z) {
-  const xi = Math.floor(x), zi = Math.floor(z);
-  const xf = x - xi, zf = z - zi;
-  const u = xf * xf * (3 - 2 * xf), v = zf * zf * (3 - 2 * zf);
-  const a = hash2(xi, zi), b = hash2(xi + 1, zi), c = hash2(xi, zi + 1), d = hash2(xi + 1, zi + 1);
-  return lerp(lerp(a, b, u), lerp(c, d, u), v);
-}
-function fbm(x, z) {
-  return vnoise(x, z) * 0.55 + vnoise(x * 2.03 + 5.2, z * 2.03 + 1.3) * 0.3 + vnoise(x * 4.1 + 9.7, z * 4.1 + 8.1) * 0.15;
-}
-// periodic value noise for tileable canvas textures
-function pnoise(x, y, per) {
-  const xi = Math.floor(x), yi = Math.floor(y);
-  const xf = x - xi, yf = y - yi;
-  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-  const w = (n, p) => ((n % p) + p) % p;
-  const h = (ix, iy) => hash2(w(ix, per) + 0.137, w(iy, per) + 0.713);
-  return lerp(lerp(h(xi, yi), h(xi + 1, yi), u), lerp(h(xi, yi + 1), h(xi + 1, yi + 1), u), v);
-}
 
 /* ------------------------------------------------------------------ */
-/* map: wide winter-lake basin (radius ~36 m, server clamps ±40)       */
+/* world map adapter — 지형·경계·물은 전부 이 방의 월드 모듈이 소유        */
 /* ------------------------------------------------------------------ */
-const WATER_Y = -0.35;
-const MAP_R = 36.0;
-const LAKE = { cx: 0, cz: -9.5, rx: 19.0, rz: 14.5 };
-const ISLE = { x: 3.6, z: -12.9 };          // arch island (ellipse normalised by 1.32 / 1.14)
-const HILL = { x: 25.4, z: -6.0, h: 7.4 };  // east lookout hill
-const CAMP = { x: 0.0, z: -27.4 };          // north pine clearing
-const START = { x: 0.0, z: 9.4 };
-
-// signed distance to lake ellipse (approx metres, >0 = land). Wobble makes the shore organic.
-function lakeSD(x, z) {
-  const nx = x / LAKE.rx, nz = (z - LAKE.cz) / LAKE.rz;
-  const e = Math.hypot(nx, nz);
-  const a = Math.atan2(nz, nx);
-  const wob = 1.0 + 0.055 * Math.sin(a * 3 + 0.7) + 0.04 * Math.sin(a * 5 - 1.3) + 0.025 * Math.sin(a * 8 + 2.4);
-  return (e - wob) * 17.0;
-}
-function shorePoint(theta, k) {
-  const a = theta;
-  const wob = (1.0 + 0.055 * Math.sin(a * 3 + 0.7) + 0.04 * Math.sin(a * 5 - 1.3) + 0.025 * Math.sin(a * 8 + 2.4)) * (k || 1.0);
-  return { x: LAKE.rx * wob * Math.cos(a), z: LAKE.cz + LAKE.rz * wob * Math.sin(a) };
-}
-function islandId(x, z) {
-  return Math.hypot((x - ISLE.x) / 1.32, (z - ISLE.z) / 1.14);
-}
-function hillId(x, z) {
-  return Math.hypot(x - HILL.x, (z - HILL.z) / 1.25);
-}
-function campD2(x, z) {
-  const dx = x - CAMP.x, dz = z - CAMP.z;
-  return dx * dx + dz * dz;
-}
-
-function terrainBase(x, z) {
-  const sd = lakeSD(x, z);
-  const r = Math.hypot(x, z);
-  let h;
-  if (sd < 0) {
-    // lake bed
-    const depth = smoothstep(0, 5.5, -sd);
-    h = -0.55 - 1.55 * depth * (0.78 + 0.42 * fbm(x * 0.15 + 1.0, z * 0.15 + 2.0));
-  } else {
-    // land: shore → gentle snowfield rising away from the lake
-    const rise = smoothstep(0, 15, sd);
-    h = -0.20 + 0.38 * smoothstep(0, 2.4, sd) + 1.55 * rise * rise * (0.55 + 0.6 * fbm(x * 0.06 + 3.1, z * 0.06 + 7.7));
-    h += 0.22 * (fbm(x * 0.21 + 1.7, z * 0.21 + 4.2) - 0.5) * smoothstep(0.3, 2.4, sd);
-  }
-  // arch island mound
-  const id = islandId(x, z);
-  if (id < 7.0) {
-    h += 3.95 * Math.exp(-Math.pow(id / 3.45, 2.4)) * (0.94 + 0.10 * fbm(x * 0.5 + 2.0, z * 0.5 + 5.0));
-  }
-  // east lookout hill
-  const eh = hillId(x, z);
-  if (eh < 22) {
-    h += HILL.h * Math.exp(-Math.pow(eh / 7.6, 2.2)) * (0.96 + 0.07 * fbm(x * 0.3, z * 0.3 + 3.0));
-  }
-  // outer rim hills enclosing the basin (low rise + soft far hills, horizon stays open)
-  const rim = smoothstep(31.0, 36.5, r);
-  h += rim * rim * (3.6 + 1.6 * fbm(x * 0.06 + 5.0, z * 0.06 + 2.0));
-  const outer = smoothstep(40, 70, r);
-  h += outer * (1.6 + 1.6 * fbm(x * 0.045 + 1.0, z * 0.045 + 6.0));
-  // flat start clearing (south shore)
-  const sp = Math.exp(-((x - START.x) * (x - START.x) + (z - (START.z - 0.4)) * (z - (START.z - 0.4))) / 40.0);
-  h = lerp(h, 0.08, sp * 0.82);
-  // flat north camp clearing
-  const cp = Math.exp(-campD2(x, z) / 17.0);
-  h = lerp(h, 1.05, cp * 0.88);
-  return h;
-}
-
-/* ---- stepping-stone paths across the lake --------------------------------
- *  path 1: south shore → arch island (existing)
- *  path 2: arch island north side → north shore (pine clearing / campfire side)
- *  Together with the lake-ring walking trail this makes one full loop.        */
-const STONE_HALF = 0.86;
-function makeStonePath(A, C, B, N) {
-  const out = [];
-  let acc = 0;
-  for (let i = 0; i <= N; i++) {
-    const t = i / N, u = 1 - t;
-    const x = u * u * A.x + 2 * u * t * C.x + t * t * B.x;
-    const z = u * u * A.z + 2 * u * t * C.z + t * t * B.z;
-    if (i > 0) acc += Math.hypot(x - out[i - 1].x, z - out[i - 1].z);
-    out.push({ x, z, s: acc });
-  }
-  return out;
-}
-const STONE_PATH = makeStonePath({ x: 0.7, z: 5.8 }, { x: 1.35, z: -2.4 }, { x: 3.4, z: -9.6 }, 30);
-const STONE_PATH2 = makeStonePath({ x: 3.3, z: -16.3 }, { x: 3.16, z: -20.5 }, { x: 0.7, z: -24.7 }, 26);
-const STONE_PATHS = [STONE_PATH, STONE_PATH2];
-function stoneInfo(x, z) {
-  let best = 1e9, bs = 0;
-  for (let pi = 0; pi < STONE_PATHS.length; pi++) {
-    const path = STONE_PATHS[pi];
-    for (let i = 0; i < path.length - 1; i++) {
-      const a = path[i], b = path[i + 1];
-      const abx = b.x - a.x, abz = b.z - a.z;
-      const len2 = abx * abx + abz * abz;
-      let t = ((x - a.x) * abx + (z - a.z) * abz) / len2;
-      t = t < 0 ? 0 : t > 1 ? 1 : t;
-      const px = a.x + abx * t, pz = a.z + abz * t;
-      const d = Math.hypot(x - px, z - pz);
-      if (d < best) { best = d; bs = a.s + (b.s - a.s) * t; }
-    }
-  }
-  return { d: best, s: bs };
-}
-function stoneTopY(s) {
-  return WATER_Y + 0.17 + 0.03 * Math.sin(s * 0.85);
-}
-
-/* ---- blockers (large rocks, pillars, campfire) -------------------- */
+const WATER_Y = MAP.waterY;
+const MAP_R = MAP.mapR;
+const START = MAP.start;
+const CAMP = MAP.camp;
+const terrainBase = MAP.terrainBase;
 const blockers = [];
 function isBlocked(x, z) {
   for (let i = 0; i < blockers.length; i++) {
@@ -326,52 +225,49 @@ function isBlocked(x, z) {
   }
   return false;
 }
-
 function groundH(x, z) {
-  const h = terrainBase(x, z);
-  const si = stoneInfo(x, z);
-  if (si.d < STONE_HALF && h < stoneTopY(si.s) + 0.35) return Math.max(h, stoneTopY(si.s));
+  let h = MAP.terrainBase(x, z);
+  if (MAP.groundExtra) { const g = MAP.groundExtra(x, z, h); if (g !== null && g !== undefined) h = g; }
   return h;
 }
 function isWalkable(x, z) {
   if (Math.hypot(x, z) > MAP_R) return false;
-  const si = stoneInfo(x, z);
-  if (si.d < STONE_HALF - 0.04) return true;              // stepping-stone corridor
-  const h = terrainBase(x, z);
-  if (h < WATER_Y + 0.07) return false;                   // deep water
-  const e = 0.55;
+  const ex = MAP.walkExtra ? MAP.walkExtra(x, z) : undefined;
+  if (ex === true) return !isBlocked(x, z);
+  if (ex === false) return false;
+  const h = groundH(x, z);
+  if (h < WATER_Y + 0.07 && !(ex === true)) return false;
+  const e = 0.5;
   const gx = (terrainBase(x + e, z) - terrainBase(x - e, z)) / (2 * e);
   const gz = (terrainBase(x, z + e) - terrainBase(x, z - e)) / (2 * e);
-  if (Math.hypot(gx, gz) > 1.28) return false;            // too steep (small cushion around knolls)
+  if (Math.hypot(gx, gz) > (MAP.maxSlope || 1.25)) return false;
   if (isBlocked(x, z)) return false;
   return true;
 }
-function surfaceAt(x, z) {
-  const si = stoneInfo(x, z);
-  if (si.d < STONE_HALF) return 'stone';
-  if (islandId(x, z) < 3.05) return 'stone';
-  const top = Math.max(HILL.h * Math.exp(-Math.pow(hillId(x, z) / 7.6, 2.2)), 0);
-  if (top > 3.4) return 'stone';                          // lookout hilltop = icy rock
-  return 'snow';
-}
-function isWaterAt(x, z) {
-  return terrainBase(x, z) < WATER_Y - 0.05 && stoneInfo(x, z).d > STONE_HALF && islandId(x, z) > 3.4;
-}
-// nearest open-water point walking from (x,z) toward the lake centre
+function surfaceAt(x, z) { return MAP.surface ? MAP.surface(x, z) : 'stone'; }
+function isWaterAt(x, z) { return MAP.isWaterAt(x, z); }
+// 가장 가까운 물 지점을 고리 모양으로 탐색 (모든 방 공용 — 바다·시내·샘·오아시스·연못)
 function waterPointNear(x, z, extra) {
-  let px = x, pz = z;
-  for (let i = 0; i < 60; i++) {
-    if (isWaterAt(px, pz) && lakeSD(px, pz) < -1.6) break;
-    const dx = LAKE.cx - px, dz = LAKE.cz - pz;
-    const d = Math.hypot(dx, dz) || 1;
-    px += dx / d * 0.6; pz += dz / d * 0.6;
+  let bx = x, bz = z, found = false;
+  for (let r = 0.5; r <= 14; r += 0.5) {
+    const n = Math.max(10, Math.round(r * 6));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      if (isWaterAt(px, pz)) { bx = px; bz = pz; found = true; break; }
+    }
+    if (found) break;
   }
-  if (extra) {
-    const dx = LAKE.cx - px, dz = LAKE.cz - pz;
-    const d = Math.hypot(dx, dz) || 1;
-    px += dx / d * extra; pz += dz / d * extra;
+  if (extra && found) {
+    let dx = bx - x, dz = bz - z; const l = Math.hypot(dx, dz) || 1;
+    dx /= l; dz /= l;
+    for (let k = 0; k < 20; k++) {
+      const nx = bx + dx * 0.4, nz = bz + dz * 0.4;
+      if (!isWaterAt(nx, nz)) break;
+      bx = nx; bz = nz;
+    }
   }
-  return { x: px, z: pz };
+  return { x: bx, z: bz };
 }
 
 /* ------------------------------------------------------------------ */
@@ -416,7 +312,7 @@ const FOG_LIN = FOG_COLOR.clone();
 const FOG_HEX_CSS = '#' + FOG_COLOR.getHexString();
 document.documentElement.style.setProperty('--room-fog', FOG_HEX_CSS);
 
-const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 700);
+const camera = new THREE.PerspectiveCamera(CAM.fov || 60, window.innerWidth / window.innerHeight, 0.1, 700);
 
 /* lighting: per-element soft pastel hemisphere + key + fill (no pitch-black shadow sides) */
 const LT = TH.light;
@@ -549,50 +445,72 @@ function makeSunTexture() {
 
 /* watercolour puffy cloud sprite */
 function makeCloudTexture(seed, shade, shadeA, lit, litA) {
+  // v6 — 겹겹의 동그라미가 아니라, 노이즈로 빚은 매끄러운 적운 실루엣 (SKY · IMG_5345)
   const W = 512, H = 256;
   const c = makeCanvas(W, H);
   const g = c.getContext('2d');
+  const img = g.createImageData(W, H), d = img.data;
   const rr = mulberry32(seed);
-  const puffs = [];
-  const n = 18 + Math.floor(rr() * 8);
-  for (let i = 0; i < n; i++) {
-    const t = i / (n - 1);
-    const env = Math.sin(t * Math.PI);
-    const px = W * 0.16 + t * W * 0.68 + (rr() - 0.5) * W * 0.06;
-    const py = H * 0.64 - env * H * 0.30 * (0.35 + 0.65 * rr()) - H * 0.02;
-    const pr = W * (0.050 + 0.070 * rr()) * (0.55 + 0.65 * env);
-    puffs.push({ px, py, pr });
+  const ox = rr() * 40, oy = rr() * 40;
+  const amp = 0.9 + rr() * 0.2;
+  // tileable-ish value noise (several octaves)
+  const h2 = (ix, iy) => {
+    let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 144665) + 1013904223;
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  };
+  const vn = (x, y) => {
+    const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const a = h2(ix, iy), b = h2(ix + 1, iy), cc = h2(ix, iy + 1), dd = h2(ix + 1, iy + 1);
+    return a + (b - a) * ux + (cc - a) * uy + (a - b - cc + dd) * ux * uy;
+  };
+  const fbm = (x, y) => {
+    let v = 0, a = 0.5, f = 1;
+    for (let o = 0; o < 5; o++) { v += a * vn(x * f + ox + o * 13.1, y * f + oy + o * 7.3); a *= 0.5; f *= 2.07; }
+    return v / 0.96875;
+  };
+  const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const sa = shade || [52, 74, 132], la = lit || [236, 243, 255];
+  const laa = litA === undefined ? 0.92 : litA;
+  for (let y = 0; y < H; y++) {
+    const v = y / H;
+    for (let x = 0; x < W; x++) {
+      const u = x / W;
+      const ex = (u - 0.5) * 2;
+      const bulge = Math.pow(Math.max(0, 1 - ex * ex), 0.55);     // 가운데가 두껍고 가장자리로 잦아드는 반원 돔
+      if (bulge <= 0.001) continue;
+      const big = fbm(u * 3.4, v * 2.4 + 1.7);                    // 큰 덩어리
+      const mid = fbm(u * 7.5 + 3.1, v * 5.4 + 4.2);              // 솟구친 뭉게
+      const fine = fbm(u * 17.0 + 8.3, v * 12.0 + 2.9);           // 잔결
+      const topY = 0.585 - 0.34 * bulge * (0.52 + 0.92 * (big - 0.42)) - 0.10 * bulge * (mid - 0.5) * 1.3;
+      const botY = 0.80 - 0.05 * bulge + 0.03 * (big - 0.5);
+      if (v < topY - 0.03 || v > botY + 0.02) continue;
+      const dv = (v - topY) / Math.max(0.04, botY - topY);       // 0 = 꼭대기, 1 = 아래
+      // 꼭대기 실루엣을 잔결로 흩어지게
+      const edgeSoft = 0.085 + 0.05 * (1 - bulge);
+      let a = sstep(0, edgeSoft, dv) * (1 - sstep(0.86, 1.02, dv));
+      a *= Math.max(0, Math.min(1, 0.30 + 1.35 * (big - 0.30) + 0.55 * (fine - 0.5)));
+      a *= sstep(0.0, 0.14, bulge);
+      if (a <= 0.004) continue;
+      // 빛: 꼭대기는 밝게(림), 아래는 그늘진 몸통
+      const t = 1 - sstep(0.03, 0.78, dv);
+      const rim = (1 - sstep(0.0, 0.075, dv)) * 0.55 * bulge;
+      let r = sa[0] + (la[0] - sa[0]) * t;
+      let gg = sa[1] + (la[1] - sa[1]) * t;
+      let b = sa[2] + (la[2] - sa[2]) * t;
+      const rk = rim * laa;
+      r += (246 - r) * rk; gg += (250 - gg) * rk; b += (255 - b) * rk;
+      // 내부 밝은 볼륨 (뭉게뭉게한 하이라이트)
+      const vol = sstep(0.55, 0.95, mid) * (1 - sstep(0.25, 0.85, dv)) * 0.35;
+      r += (la[0] - r) * vol; gg += (la[1] - gg) * vol; b += (la[2] - b) * vol;
+      const al = Math.min(1, a * (0.82 + 0.18 * t) * laa * (0.86 + 0.14 * bulge));
+      const i = (y * W + x) * 4;
+      d[i] = Math.max(0, Math.min(255, r)); d[i + 1] = Math.max(0, Math.min(255, gg));
+      d[i + 2] = Math.max(0, Math.min(255, b)); d[i + 3] = Math.round(al * 255);
+    }
   }
-  const sa = shade || [52, 74, 132], saa = shadeA === undefined ? 0.50 : shadeA;
-  const la = lit || [236, 243, 255], laa = litA === undefined ? 0.90 : litA;
-  const rgba = (a, k) => `rgba(${a[0]},${a[1]},${a[2]},${(k).toFixed(3)})`;
-  // soft under-shade first
-  for (const p of puffs) {
-    const grd = g.createRadialGradient(p.px, p.py + p.pr * 0.42, p.pr * 0.1, p.px, p.py + p.pr * 0.42, p.pr * 1.05);
-    grd.addColorStop(0, rgba(sa, saa));
-    grd.addColorStop(0.55, rgba(sa, saa * 0.44));
-    grd.addColorStop(1, rgba(sa, 0));
-    g.fillStyle = grd; g.beginPath(); g.arc(p.px, p.py + p.pr * 0.42, p.pr * 1.05, 0, 6.283); g.fill();
-  }
-  // lit tops
-  for (const p of puffs) {
-    const lx = p.px - p.pr * 0.10, ly = p.py - p.pr * 0.14;
-    const grd = g.createRadialGradient(lx, ly, p.pr * 0.04, lx, ly, p.pr * 0.96);
-    grd.addColorStop(0, rgba(la, laa));
-    grd.addColorStop(0.42, rgba(la, laa * 0.58));
-    grd.addColorStop(1, rgba(la, 0));
-    g.fillStyle = grd; g.beginPath(); g.arc(lx, ly, p.pr * 0.96, 0, 6.283); g.fill();
-  }
-  // crisp back-lit rim along the upper edge of each puff
-  for (const p of puffs) {
-    const rx = p.px + p.pr * 0.06, ry = p.py - p.pr * 0.10;
-    const grd = g.createRadialGradient(rx, ry, p.pr * 0.64, rx, ry, p.pr * 1.02);
-    grd.addColorStop(0, rgba(la, 0));
-    grd.addColorStop(0.70, rgba(la, laa * 0.30));
-    grd.addColorStop(0.90, rgba(la, laa * 0.80));
-    grd.addColorStop(1, rgba(la, 0));
-    g.fillStyle = grd; g.beginPath(); g.arc(rx, ry, p.pr * 1.02, 0, 6.283); g.fill();
-  }
+  g.putImageData(img, 0, 0);
   return canvasTex(c);
 }
 
@@ -811,10 +729,11 @@ scene.add(sky);
       return v / 1.08;
     }
   `;
+  const MNT = TH.mountain || { top: [0.065, 0.125, 0.29], bot: [0.05, 0.10, 0.24], amp: 31 };
   const layers = [
-    { R: 300, phase: 0.35, base: 2.0, amp: 10.0, colTop: [0.065, 0.125, 0.29], colBot: [0.05, 0.10, 0.24], fogMix: 0.18 },
-    { R: 312, phase: 1.9, base: 4.0, amp: 21.0, colTop: [0.085, 0.155, 0.34], colBot: [0.065, 0.125, 0.29], fogMix: 0.42 },
-    { R: 324, phase: 3.6, base: 6.0, amp: 31.0, colTop: [0.11, 0.19, 0.40], colBot: [0.085, 0.155, 0.34], fogMix: 0.66 },
+    { R: 300, phase: 0.35, base: 2.0, amp: MNT.amp * 0.34, colTop: MNT.top, colBot: MNT.bot, fogMix: 0.18 },
+    { R: 312, phase: 1.9, base: 4.0, amp: MNT.amp * 0.68, colTop: MNT.top, colBot: MNT.bot, fogMix: 0.42 },
+    { R: 324, phase: 3.6, base: 6.0, amp: MNT.amp, colTop: MNT.top, colBot: MNT.bot, fogMix: 0.66 },
   ];
   for (const L of layers) {
     const geo = new THREE.CylinderGeometry(L.R, L.R, 1, 180, 1, true);
@@ -893,13 +812,15 @@ function addCloud(tex, x, y, z, w, h, opacity, drift) {
   cloudList.push({ sp, x0: x, ph: rnd() * 6.28, amp: drift, drift: 0.008 + rnd() * 0.010 });
 }
 // hero cumulus under which the light shafts pour (upper right of the view)
-addCloud(cloudTexA, 22, 35, -122, 46, 24, 0.96, 2.4);
-addCloud(cloudTexB, -66, 30, -132, 50, 24, 0.88, 3.0);
-addCloud(cloudTexC, -12, 46, -148, 32, 15, 0.66, 2.0);
-// low drifting bank near the horizon (thin and faint so it never reads as hills)
-addCloud(cloudTexB, 72, 16, -152, 54, 9, 0.40, 3.6);
-addCloud(cloudTexA, -22, 14, -162, 58, 8, 0.34, 3.0);
-addCloud(cloudTexC, 8, 12, -168, 44, 6, 0.26, 2.6);
+if (!TH.cloud.noHero) {
+  addCloud(cloudTexA, 22, 35, -122, 46, 24, 0.96, 2.4);
+  addCloud(cloudTexB, -66, 30, -132, 50, 24, 0.88, 3.0);
+  addCloud(cloudTexC, -12, 46, -148, 32, 15, 0.66, 2.0);
+  // low drifting bank near the horizon (thin and faint so it never reads as hills)
+  addCloud(cloudTexB, 72, 16, -152, 54, 9, 0.40, 3.6);
+  addCloud(cloudTexA, -22, 14, -162, 58, 8, 0.34, 3.0);
+  addCloud(cloudTexC, 8, 12, -168, 44, 6, 0.26, 2.6);
+}
 // theme extras (e.g. wood's sea of white cumulus, earth's sunset bank)
 for (const e of (TH.cloud.extra || [])) {
   const tex = e[0] === 0 ? cloudTexA : (e[0] === 1 ? cloudTexB : cloudTexC);
@@ -955,7 +876,7 @@ const mistTex = (() => {
   return canvasTex(c);
 })();
 const mistList = [];
-[[-14, -22.5, 26, 6.5], [10, -23.5, 24, 6], [26, -19, 20, 5.5], [-30, -15, 18, 5], [0, -17.5, 16, 4.5]].forEach(([x, z, w, h], i) => {
+(MAP.mistSpots || []).forEach(([x, z, w, h], i) => {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: mistTex, transparent: true, depthWrite: false, fog: false, opacity: 0.24 * TH.mist.op, color: TH.mist.color }));
   sp.position.set(x, WATER_Y + 0.75 + i * 0.05, z);
   sp.scale.set(w, h, 1);
@@ -971,48 +892,12 @@ function updateMist(t) {
 }
 
 /* ------------------------------------------------------------------ */
-/* terrain mesh (smooth, 176², velvet snow vertex colours)             */
+/* terrain mesh — per-world height + colour                            */
 /* ------------------------------------------------------------------ */
 const _tc = new THREE.Color(), _tc2 = new THREE.Color();
-function terrainColor(x, z, h, out) {
-  const sd = lakeSD(x, z);
-  const r = Math.hypot(x, z);
-  const P = TH.terrain;
-  if (h < WATER_Y - 0.02) {
-    const d = clamp((WATER_Y - h) / 1.7, 0, 1);
-    out.setRGB(lerp(P.bedShallow[0], P.bedDeep[0], d), lerp(P.bedShallow[1], P.bedDeep[1], d), lerp(P.bedShallow[2], P.bedDeep[2], d), THREE.SRGBColorSpace);
-    return;
-  }
-  const patch = fbm(x * 0.15 + 11.3, z * 0.15 + 4.7);
-  const fine = fbm(x * 0.55 + 3.3, z * 0.55 + 8.1);
-  const e = 0.55;
-  const gx = (terrainBase(x + e, z) - terrainBase(x - e, z)) / (2 * e);
-  const gz = (terrainBase(x, z + e) - terrainBase(x, z - e)) / (2 * e);
-  const slope = Math.hypot(gx, gz);
-
-  // element base ↔ shaded hollows
-  _tc.setRGB(P.base[0], P.base[1], P.base[2], THREE.SRGBColorSpace);
-  _tc2.setRGB(P.shade[0], P.shade[1], P.shade[2], THREE.SRGBColorSpace);
-  out.copy(_tc).lerp(_tc2, clamp((0.5 - patch) * 0.95 + (0.5 - fine) * 0.30, 0, 0.66));
-  // brighter lit crests (island & lookout hill tops)
-  const crest = clamp(smoothstep(1.7, 0.4, islandId(x, z)) * 0.8 + smoothstep(3.2, 0.8, hillId(x, z)) * 0.55, 0, 1);
-  if (crest > 0) { _tc2.setRGB(P.crest[0], P.crest[1], P.crest[2], THREE.SRGBColorSpace); out.lerp(_tc2, crest * 0.35); }
-  // wet shore band
-  const wet = smoothstep(0.65, 0.0, sd) * smoothstep(-0.12, 0.14, h);
-  if (wet > 0) { _tc2.setRGB(P.wet[0], P.wet[1], P.wet[2], THREE.SRGBColorSpace); out.lerp(_tc2, wet * 0.62); }
-  // exposed rock on steep slopes
-  const rock = smoothstep(0.62, 1.18, slope);
-  if (rock > 0) { _tc2.setRGB(P.rock[0], P.rock[1], P.rock[2], THREE.SRGBColorSpace); out.lerp(_tc2, rock * 0.86); }
-  // compacted walking trail looping around the lake
-  const trD = Math.abs(Math.hypot(x / 24.6, (z + 9.5) / 19.8) - 1.0) * 21.7;
-  const trM = smoothstep(1.45, 0.35, trD) * smoothstep(0.8, 2.6, sd);
-  if (trM > 0) { _tc2.setRGB(P.trail[0], P.trail[1], P.trail[2], THREE.SRGBColorSpace); out.lerp(_tc2, trM * 0.42); }
-  // outer rim highlands
-  const rim = smoothstep(34.0, 56.0, r);
-  if (rim > 0) { _tc2.setRGB(P.rim[0], P.rim[1], P.rim[2], THREE.SRGBColorSpace); out.lerp(_tc2, rim * 0.55); }
-}
+const _H = { clamp, lerp, smoothstep, fbm, vnoise, hash2, mulberry32 };
 function buildTerrain() {
-  const SIZE = 140, SEG = 128;
+  const SIZE = 140, SEG = 140;
   const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
@@ -1021,14 +906,12 @@ function buildTerrain() {
     const x = pos.getX(i), z = pos.getZ(i);
     const h = terrainBase(x, z);
     pos.setY(i, h);
-    terrainColor(x, z, h, _tc);
+    MAP.terrainColor(x, z, h, _tc, TH.terrain, _H);
     colors[i * 3] = _tc.r; colors[i * 3 + 1] = _tc.g; colors[i * 3 + 2] = _tc.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
-  const mat = new THREE.MeshLambertMaterial({
-    vertexColors: true, map: snowTex
-  });
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: snowTex });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'terrain';
   mesh.frustumCulled = false;
@@ -1091,18 +974,12 @@ const waterMat = new THREE.ShaderMaterial({
     float fbm2(vec2 p) {
       return vnoise(p) * 0.62 + vnoise(p * 2.07 + 5.2) * 0.38;
     }
-    float lakeSD(vec2 p) {
-      vec2 n = vec2(p.x / 19.0, (p.y + 9.5) / 14.5);
-      float e = length(n);
-      float a = atan(n.y, n.x);
-      float wob = 1.0 + 0.055 * sin(a * 3.0 + 0.7) + 0.04 * sin(a * 5.0 - 1.3) + 0.025 * sin(a * 8.0 + 2.4);
-      return (e - wob) * 17.0;
-    }
+    ${MAP.sdGLSL}   // 이 방 전용 물 경계 (양수 = 육지, 음수 = 물속 깊이)
 
     void main() {
       vec2 p = vW.xz;
       float t = uTime;
-      float sd = lakeSD(p);
+      float sd = sdFn(p);
       float n1 = fbm2(p * 0.16 + vec2(t * 0.022, -t * 0.016));
       float n2 = fbm2(p * 0.55 + vec2(-t * 0.048, t * 0.036));
       float n3 = vnoise(p * 1.7 + vec2(t * 0.10, -t * 0.07));
@@ -1120,7 +997,7 @@ const waterMat = new THREE.ShaderMaterial({
       col = mix(col, skyRef, clamp(fres * uFresMix, 0.0, 0.55));
 
       // soft band of reflected sky glow in the far water
-      float farM = smoothstep(-2.0, -19.0, p.y);
+      float farM = smoothstep(9.0, 46.0, dist);
       if (farM > 0.01) {
         float fx = vnoise(vec2(p.x * 0.10 + t * 0.018, p.y * 0.22 + 3.0));
         vec3 aurCol = mix(srgb(uFlowA), srgb(uFlowB), smoothstep(0.35, 0.70, fx));
@@ -1190,10 +1067,10 @@ const waterMat = new THREE.ShaderMaterial({
     }
   `
 });
-const water = new THREE.Mesh(new THREE.PlaneGeometry(66, 56, 1, 1), waterMat);
+const water = new THREE.Mesh(new THREE.PlaneGeometry(MAP.waterPlane.w, MAP.waterPlane.h, 1, 1), waterMat);
 water.name = 'water';
 water.rotation.x = -Math.PI / 2;
-water.position.set(LAKE.cx, WATER_Y, LAKE.cz);
+water.position.set(MAP.waterPlane.x, WATER_Y, MAP.waterPlane.z);
 scene.add(water);
 
 /* ------------------------------------------------------------------ */
@@ -1245,81 +1122,8 @@ function addRockItem(x, z, s, opts = {}) {
   if (opts.block) blockers.push({ x, z, r: Math.max(sx, sz) * 0.72 });
 }
 
-// 1) boundary boulders around the basin edge
-for (let a = 0; a < Math.PI * 2; a += 0.155) {
-  const r = 32.6 + (rnd() - 0.5) * 2.0;
-  const x = Math.sin(a) * r, z = Math.cos(a) * r;
-  if (campD2(x, z) < 16) continue;
-  addRockItem(x, z + 2.0, 1.15 + rnd() * 0.95, { block: true });
-}
-// 2) lake-shore boulders (skip the stepping-stone corridor & the hill skirt)
-for (let i = 0; i < 26; i++) {
-  const th = (i / 26) * Math.PI * 2 + (rnd() - 0.5) * 0.12;
-  const deg = ((th + Math.PI * 2) % (Math.PI * 2));
-  if (deg > 1.25 && deg < 1.95) continue;      // south stepping-stone landing
-  if (deg < 0.42 || deg > 6.05) continue;      // east hill skirt
-  const p = shorePoint(th, 1.035 + rnd() * 0.03);
-  if (stoneInfo(p.x, p.z).d < 2.2) continue;
-  const s = 0.55 + rnd() * 0.75;
-  addRockItem(p.x, p.z, s, { block: s > 0.95, lift: 0.12 });
-  if (rnd() < 0.5) {
-    const p2 = shorePoint(th + 0.06, 1.09 + rnd() * 0.04);
-    addRockItem(p2.x, p2.z, 0.4 + rnd() * 0.5, { lift: 0.14 });
-  }
-}
-// 3) island rocks around the arch
-[[-1.4, -12.2, 0.55], [7.2, -13.8, 0.5], [5.6, -15.6, 0.45], [2.0, -16.0, 0.42], [6.4, -10.9, 0.4], [0.4, -13.8, 0.36], [4.4, -9.6, 0.38]]
-  .forEach(([x, z, s]) => addRockItem(x, z, s, { block: false }));
-// 4) scattered snow boulders on land
-for (let i = 0; i < 54; i++) {
-  const a = rnd() * Math.PI * 2;
-  const r = 9 + rnd() * 22.5;
-  const x = Math.sin(a) * r, z = Math.cos(a) * r;
-  if (campD2(x, z) < 26) continue;
-  if (Math.hypot(x - HILL.x, z - HILL.z) < 3.4) continue;
-  if (Math.hypot(x - START.x, z - START.z) < 3.2) continue;
-  if (Math.hypot(x - START.x, z - (START.z + 4.5)) < 5.5) continue;
-  if (stoneInfo(x, z).d < 2.4) continue;
-  const sd = lakeSD(x, z);
-  if (sd < 0.6) continue;
-  const trD = Math.abs(Math.hypot(x / 24.6, (z + 9.5) / 19.8) - 1.0) * 21.7;
-  if (trD < 1.5) continue;
-  const s = 0.5 + rnd() * 1.05;
-  addRockItem(x, z, s, { block: s > 0.9 });
-}
-// 5) stepping stones across the lake — both paths (south→island, island→north shore)
-function addStonePathStones(path, seedOff) {
-  const total = path[path.length - 1].s;
-  let next = 1.1;
-  for (let i = 0; i < path.length - 1; i++) {
-    const a = path[i], b = path[i + 1];
-    while (next <= b.s) {
-      const tt = (next - a.s) / (b.s - a.s);
-      const x = a.x + (b.x - a.x) * tt, z = a.z + (b.z - a.z) * tt;
-      const dirx = (b.x - a.x), dirz = (b.z - a.z);
-      const dl = Math.hypot(dirx, dirz) || 1;
-      const lat = (((i + Math.round(next) + seedOff) % 2) ? 1 : -1) * (0.05 + rnd() * 0.13);
-      const px = x + (-dirz / dl) * lat, pz = z + (dirx / dl) * lat;
-      const rad = (seedOff ? 0.76 : 0.70) + rnd() * 0.22;
-      const top = stoneTopY(next);
-      addRockItem(px, pz, 1, {
-        variant: (i + Math.round(next) + seedOff) % 3,
-        sx: rad, sy: 0.34 + rnd() * 0.05, sz: rad * (0.86 + rnd() * 0.2),
-        y: top - 0.34 * 0.94 - 0.04, lift: 0, tilt: 0.10
-      });
-      next += 1.24 + rnd() * 0.10;
-    }
-  }
-}
-addStonePathStones(STONE_PATH, 0);
-addStonePathStones(STONE_PATH2, 1);
-// 6) lookout hilltop standing stones (cairn ring left clear around the summit point) + a tiny snow lantern
-[[23.7, -4.9, 0.28, 0.78], [27.3, -6.6, 0.26, 0.62], [25.4, -8.3, 0.22, 0.48]].forEach(([x, z, w, hh]) => {
-  addRockItem(x, z, 1, { sx: w, sy: hh, sz: w * 1.05, lift: 0.45, tilt: 0.12, block: true });
-});
-
 // build instanced meshes for rocks
-{
+function finalizeRocks() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), pp = new THREE.Vector3();
   for (let v = 0; v < 3; v++) {
@@ -1391,30 +1195,18 @@ function makePineGeo() {
   parts.push(colorizeGeo(tip, TH.pine.tip));
   return mergeGeos(parts);
 }
-{
+/* ------------------------------------------------------------------ */
+/* pines — merged, vertex-coloured, instanced (worlds call ctx.pine)   */
+/* ------------------------------------------------------------------ */
+const pineSpots = [];
+function finalizePines() {
+  if (!pineSpots.length) return;
   const pineGeo = makePineGeo();
   const pineMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const spots = [];
-  // ring around north camp clearing — only the land-side (north) arc, on the flat clearing
-  for (let i = 0; i < 9; i++) {
-    const a = Math.PI + (i / 8 - 0.5) * Math.PI * 1.15;
-    const rad = 4.9 + rnd() * 1.3;
-    const x = CAMP.x + Math.sin(a) * rad, z = CAMP.z + Math.cos(a) * rad * 1.0;
-    if (lakeSD(x, z) < 1.4 || Math.hypot(x, z) > 31.5) continue;
-    spots.push([x, z, 0.80 + rnd() * 0.30]);
-  }
-  // west / north-west slopes and rim
-  [[-20, -20, 1.05], [-26, -25, 1.2], [-30, -15, 1.1], [-31, -4, 1.2], [-29, 7, 1.0], [-17, -26, 1.0],
-   [-9, -30, 1.1], [9, -30.5, 1.05], [17, -27, 1.15], [25, -23, 1.1], [31, -13, 1.25], [32, 1, 1.1],
-   [-22, 13, 1.0], [20, 15, 1.0], [-8, 21, 1.05], [7, 23, 1.1], [-14, 16, 0.95], [13, 19, 1.0],
-   [0, -34.5, 1.15], [-13, 6, 0.85], [15, -17, 0.85]].forEach(([x, z, s]) => {
-    if (lakeSD(x, z) < 1.2 || isBlocked(x, z)) return;
-    spots.push([x, z, s]);
-  });
-  const inst = new THREE.InstancedMesh(pineGeo, pineMat, spots.length);
+  const inst = new THREE.InstancedMesh(pineGeo, pineMat, pineSpots.length);
   inst.name = 'pine';
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), pp = new THREE.Vector3();
-  spots.forEach(([x, z, s], i) => {
+  pineSpots.forEach(([x, z, s], i) => {
     const y = terrainBase(x, z);
     e.set(0, rnd() * Math.PI * 2, 0);
     q.setFromEuler(e);
@@ -1430,149 +1222,59 @@ function makePineGeo() {
 }
 
 /* ------------------------------------------------------------------ */
-/* reeds — west wetland & north-west shallows (instanced)              */
+/* 이 방만의 세계 건설 (worlds/<el>.js) — 랜드마크·식생·조명·동적 훅        */
 /* ------------------------------------------------------------------ */
-{
-  const stemGeo = new THREE.CylinderGeometry(0.012, 0.022, 1.55, 5);
-  stemGeo.translate(0, 0.775, 0);
-  const headGeo = new THREE.SphereGeometry(0.045, 6, 8);
-  headGeo.scale(1, 2.6, 1);
-  headGeo.translate(0, 1.42, 0);
-  const stemMat = new THREE.MeshLambertMaterial({ color: TH.reed.stem });
-  const headMat = new THREE.MeshLambertMaterial({ color: TH.reed.head });
-  const spots = [];
-  const ranges = [[2.05, 3.55, 70], [-3.05, -1.95, 34]];
-  for (const [a0, a1, n] of ranges) {
-    for (let i = 0; i < n; i++) {
-      const th = lerp(a0, a1, rnd());
-      const k = 0.955 + rnd() * 0.045;
-      const p = shorePoint(th, k);
-      spots.push([p.x + (rnd() - 0.5) * 0.4, p.z + (rnd() - 0.5) * 0.4]);
-    }
-  }
-  const stems = new THREE.InstancedMesh(stemGeo, stemMat, spots.length);
-  const heads = new THREE.InstancedMesh(headGeo, headMat, spots.length);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), e = new THREE.Euler();
-  spots.forEach(([x, z], i) => {
-    const h = 0.65 + rnd() * 0.75;
-    p.set(x, WATER_Y - 0.12, z);
-    e.set((rnd() - 0.5) * 0.26, rnd() * Math.PI, (rnd() - 0.5) * 0.26);
-    q.setFromEuler(e);
-    s.set(1, h, 1);
-    m.compose(p, q, s);
-    stems.setMatrixAt(i, m);
-    heads.setMatrixAt(i, m);
-  });
-  stems.instanceMatrix.needsUpdate = true;
-  heads.instanceMatrix.needsUpdate = true;
-  stems.frustumCulled = false; heads.frustumCulled = false;
-  scene.add(stems, heads);
+const WORLD_HOOKS = { update: null };
+const propOrbs = [];
+const lanternEls = [];
+function addGlowSprite(x, y, z, w, h, color, op) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: op }));
+  sp.position.set(x, y, z); sp.scale.set(w, h, 1); sp.renderOrder = 2; sp.name = 'glowfx';
+  scene.add(sp); return sp;
 }
-
-/* ------------------------------------------------------------------ */
-/* weathered stone arch on the island (smooth, snow-blanketed)         */
-/* ------------------------------------------------------------------ */
-const ARCH = { x: ISLE.x, z: -12.65, y: terrainBase(ISLE.x, -12.65) };
-{
+function addPointLight(x, y, z, color, intensity, dist) {
+  const L = new THREE.PointLight(color, intensity, dist, 1.8);
+  L.position.set(x, y, z); scene.add(L); return L;
+}
+function addWaterLantern(x, z, opts = {}) {
   const g = new THREE.Group();
-  const stoneMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const n3 = (x, y, z, s) => (Math.sin(x * 2.1 + s) * Math.cos(y * 1.7 + s * 1.3) + Math.sin(y * 2.6 + s * 0.7) * Math.sin(z * 1.9 + s) + Math.sin(z * 2.3 + s * 1.7) * Math.cos(x * 1.5 + s * 0.9)) / 3;
-
-  function paintWeathered(geo, opts) {
-    const p = geo.attributes.position;
-    const col = new Float32Array(p.count * 3);
-    for (let i = 0; i < p.count; i++) {
-      let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      const n = n3(x * 1.3, y * 1.3, z * 1.3, opts.seed || 1);
-      const k = 1 + 0.075 * n + 0.03 * n3(x * 3.1, y * 3.1, z * 3.1, (opts.seed || 1) + 2);
-      x *= k; y *= k; z *= k;
-      p.setXYZ(i, x, y, z);
-      // stone colour with subtle moss/blue variation; snow on upward-facing high parts; block seams
-      const sn = opts.snow ? smoothstep(opts.snowLo !== undefined ? opts.snowLo : 0.35, (opts.snowHi !== undefined ? opts.snowHi : 0.72), y + 0.13 * n) : 0;
-      let seam = 0;
-      if (opts.seams) { for (let k = 0; k < opts.seams.length; k++) seam = Math.max(seam, smoothstep(0.055, 0.0, Math.abs(y - opts.seams[k]))); }
-      _tc.setRGB(TH.arch.base[0] + 0.06 * n, TH.arch.base[1] + 0.06 * n, TH.arch.base[2] + 0.06 * n, THREE.SRGBColorSpace);
-      _tc.lerp(_tc2.setRGB(TH.arch.seam[0], TH.arch.seam[1], TH.arch.seam[2], THREE.SRGBColorSpace), seam * 0.7);
-      _tc2.setRGB(TH.arch.top[0] - 0.03 * n, TH.arch.top[1], TH.arch.top[2], THREE.SRGBColorSpace);
-      _tc.lerp(_tc2, sn);
-      col[i * 3] = _tc.r; col[i * 3 + 1] = _tc.g; col[i * 3 + 2] = _tc.b;
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.computeVertexNormals();
-    return geo;
-  }
-
-  const springY = 2.12;
-  const px = 1.16;
-  // pillars (lathe bulged columns)
-  for (const side of [-1, 1]) {
-    const prof = new THREE.SplineCurve([
-      new THREE.Vector2(0.54, 0.0), new THREE.Vector2(0.50, 0.25), new THREE.Vector2(0.42, 0.8),
-      new THREE.Vector2(0.40, 1.5), new THREE.Vector2(0.46, 2.0), new THREE.Vector2(0.44, springY + 0.02)
-    ]).getPoints(16);
-    const pg = new THREE.LatheGeometry(prof, 26);
-    paintWeathered(pg, { seed: side > 0 ? 3.1 : 7.7, snow: true, snowLo: 1.98, snowHi: 2.12, seams: [0.52, 1.06, 1.58] });
-    const pillar = new THREE.Mesh(pg, stoneMat);
-    pillar.position.set(side * px, 0, 0);
-    g.add(pillar);
-    blockers.push({ x: ARCH.x + side * px * Math.cos(0.16), z: ARCH.z - side * px * Math.sin(0.16), r: 0.62 });
-  }
-  // arch ring (half torus) with snow on its crown
-  {
-    const tg = new THREE.TorusGeometry(1.24, 0.36, 16, 44, Math.PI);
-    const p = tg.attributes.position;
-    const col = new Float32Array(p.count * 3);
-    for (let i = 0; i < p.count; i++) {
-      let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      const n = n3(x * 1.6, y * 1.6, z * 1.6, 5.2);
-      const k = 1 + 0.06 * n + 0.025 * n3(x * 3.6, y * 3.6, z * 3.6, 9.1);
-      x *= k; y *= k; z *= k;
-      p.setXYZ(i, x, y, z);
-      const ang = Math.atan2(y, x);                       // 0..PI along the arc
-      let seam = smoothstep(0.78, 0.97, Math.abs(Math.sin(ang * 6.0)));
-      const rr = Math.hypot(x, y);
-      const ny = (rr > 0.001 ? (y / rr) : 0) * 0.9 + (y - Math.sign(y) * 1.24) * 0.35;
-      const sn = smoothstep(0.46, 0.78, ny + 0.18 * n);
-      _tc.setRGB(TH.arch.base[0] + 0.06 * n, TH.arch.base[1] + 0.06 * n, TH.arch.base[2] + 0.06 * n, THREE.SRGBColorSpace);
-      _tc.lerp(_tc2.setRGB(TH.arch.seam[0], TH.arch.seam[1], TH.arch.seam[2], THREE.SRGBColorSpace), seam * 0.7);
-      _tc2.setRGB(TH.arch.top[0] - 0.03 * n, TH.arch.top[1], TH.arch.top[2], THREE.SRGBColorSpace);
-      _tc.lerp(_tc2, sn);
-      col[i * 3] = _tc.r; col[i * 3 + 1] = _tc.g; col[i * 3 + 2] = _tc.b;
-    }
-    tg.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    tg.computeVertexNormals();
-    const ring = new THREE.Mesh(tg, stoneMat);
-    ring.position.set(0, springY, 0);
-    g.add(ring);
-    // smooth rounded stone collars closing the half-torus ends (seat them into the pillars)
-    for (const side of [-1, 1]) {
-      const capGeo = new THREE.SphereGeometry(0.43, 20, 14);
-      capGeo.scale(1, 0.92, 1);
-      const cp = capGeo.attributes.position;
-      const cc = new Float32Array(cp.count * 3);
-      for (let i = 0; i < cp.count; i++) {
-        _tc.setRGB(TH.arch.cap[0], TH.arch.cap[1], TH.arch.cap[2], THREE.SRGBColorSpace);
-        cc[i * 3] = _tc.r; cc[i * 3 + 1] = _tc.g; cc[i * 3 + 2] = _tc.b;
-      }
-      capGeo.setAttribute('color', new THREE.BufferAttribute(cc, 3));
-      capGeo.computeVertexNormals();
-      const capM = new THREE.Mesh(capGeo, stoneMat);
-      capM.position.set(side * 1.24, springY - 0.02, 0);
-      g.add(capM);
-    }
-  }
-  g.position.set(ARCH.x, ARCH.y, ARCH.z);
-  g.rotation.y = 0.16;
-  scene.add(g);
-
-  // faint pale glow inside the archway
-  const archGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glowTex, color: TH.arch.glow, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.22
+  const lotus = opts.warm === false;
+  const paper = new THREE.Mesh(new THREE.SphereGeometry(lotus ? 0.19 : 0.14, 12, 10), new THREE.MeshLambertMaterial({
+    color: opts.color || 0xffd9a0, emissive: opts.glow || 0xff9a3e, emissiveIntensity: 2.4, transparent: true, opacity: 0.95
   }));
-  archGlow.position.set(ARCH.x, ARCH.y + 1.15, ARCH.z + 0.1);
-  archGlow.scale.set(3.6, 3.6, 1);
-  scene.add(archGlow);
+  paper.scale.set(1, lotus ? 0.5 : 0.78, 1);
+  if (lotus) {
+    const petalMat = new THREE.MeshLambertMaterial({ color: 0xffd6e4, emissive: opts.glow || 0xff9cc0, emissiveIntensity: 0.7, transparent: true, opacity: 0.9 });
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2;
+      const pt = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.3, 5, 1, true), petalMat);
+      pt.position.set(Math.cos(a) * 0.14, 0.05, Math.sin(a) * 0.14);
+      pt.rotation.z = Math.cos(a) * 0.8; pt.rotation.x = -Math.sin(a) * 0.8;
+      g.add(pt);
+    }
+  }
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: opts.glow || 0xffb055, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.85 }));
+  glow.scale.set(lotus ? 2.2 : 2.6, lotus ? 2.2 : 2.6, 1);
+  glow.position.y = 0.14;
+  g.add(paper, glow);
+  g.position.set(x, WATER_Y + 0.08, z);
+  scene.add(g);
+  propOrbs.push({ g, glow, paper, ph: rnd() * 6.28, x0: x, z0: z });
 }
+const kit = createKit();
+const ctx = {
+  scene, THREE, kit, TH, glowTex, cloudTexA,
+  blockers, rnd,
+  helpers: { clamp, lerp, smoothstep, fbm, vnoise, hash2, mulberry32 },
+  groundH, isWaterAt,
+  rock: (x, z, s, o) => addRockItem(x, z, s, o || {}),
+  pine: (x, z, s) => pineSpots.push([x, z, s]),
+  glowSprite: addGlowSprite,
+  light: addPointLight,
+  addWaterLantern,
+  hooks: WORLD_HOOKS,
+};
+MOD.build(ctx);
 
 /* ------------------------------------------------------------------ */
 /* north camp clearing: ember fire ring + small warm ground lanterns   */
@@ -1644,19 +1346,166 @@ let campEmber = null;
     addGlowPool(x, z, 1.35, 0xff9d45, 0.20);
     blockers.push({ x, z, r: 0.34 });
   }
-  // a small warm lantern at the lookout summit too
-  const lx = 26.6, lz = -5.5, ly = groundH(lx, lz);
-  const orb2 = new THREE.Mesh(new THREE.SphereGeometry(0.10, 12, 10), new THREE.MeshLambertMaterial({ color: 0xffd9a0, emissive: 0xff9d3a, emissiveIntensity: 2.6 }));
-  orb2.position.set(lx, ly + 0.28, lz);
-  scene.add(orb2);
-  const gl2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffab4d, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.62 }));
-  gl2.position.copy(orb2.position); gl2.scale.set(1.7, 1.7, 1);
-  scene.add(gl2);
-  addGlowPool(lx, lz, 1.7, 0xff9d45, 0.20);
-  blockers.push({ x: lx, z: lz, r: 0.3 });
-  const base2 = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), new THREE.MeshLambertMaterial({ color: 0x6b7ea6 }));
-  base2.scale.set(1, 0.65, 1); base2.position.set(lx, ly + 0.09, lz);
-  scene.add(base2);
+}
+/* ------------------------------------------------------------------ */
+/* 광장 포털 — 다섯 문(중앙 광장) · 각 오행 월드의 광장 귀환 문          */
+/* ------------------------------------------------------------------ */
+const PORTALS = [];
+(MAP.portals || []).forEach((p) => PORTALS.push(Object.assign({}, p)));
+function findReturnSpot() {
+  const facing = MAP.facing !== undefined ? MAP.facing : Math.PI;
+  const fx = -Math.sin(facing), fz = -Math.cos(facing);   // 등 뒤 (바라보는 방향의 반대)
+  const base = Math.atan2(fx, fz);
+  // 카메라 시선(진행 방향)을 가리지 않도록 '옆~옆뒤'에만 세운다
+  for (let d = 3.0; d <= 5.4; d += 0.6) {
+    for (const da of [1.25, -1.25, 1.6, -1.6, 2.0, -2.0, 2.4, -2.4, 2.85, -2.85, 0.95, -0.95]) {
+      const a = base + da;
+      const x = START.x + Math.sin(a) * d, z = START.z + Math.cos(a) * d;
+      if (Math.hypot(x, z) > MAP_R - 1.5) continue;
+      if (isWalkable(x, z) && Math.hypot(x - START.x, z - START.z) > 2.7) return { x, z, ang: a };
+    }
+  }
+  return null;
+}
+if (EL !== 'hub') {
+  const rs = findReturnSpot();
+  if (rs) {
+    const ry = rs.ang + Math.PI;    // 문 입구가 시작점 쪽을 향한다
+    const gy = groundH(rs.x, rs.z);
+    for (const sd of [-1, 1]) {
+      const px = rs.x + Math.cos(ry) * sd * 1.3, pz = rs.z - Math.sin(ry) * sd * 1.3;
+      kit.box(0.55, 3.1, 0.75, 0x51698c, { x: px, y: gy + 1.55, z: pz, ry: ry, c0: 0x1a2638, c1: 0xb8cfe8 });
+      blockers.push({ x: px, z: pz, r: 0.5 });
+    }
+    kit.box(3.6, 0.55, 0.95, 0x5a7396, { x: rs.x, y: gy + 3.3, z: rs.z, ry: ry, c0: 0x1e2a3c, c1: 0xb8cfe8 });
+    kit.box(2.4, 0.28, 0.7, 0x4b6184, { x: rs.x, y: gy + 3.7, z: rs.z, ry: ry, c0: 0x1c2838, c1: 0xa8c0dc });
+    kit.slit(1.75, 2.35, 0x6a5928, { x: rs.x, y: gy + 1.42, z: rs.z, ry: ry });
+    addGlowSprite(rs.x, gy + 1.55, rs.z, 3.4, 4.4, 0xfbecb1, 0.42);
+    addPointLight(rs.x, gy + 1.9, rs.z, 0xfbecb1, 2.2, 9);
+    PORTALS.push({ el: 'hub', x: rs.x, z: rs.z, r: 1.65, label: '廣 · 중앙 광장', back: true });
+  }
+}
+
+/* ---- 악기: 오행별 상징 악기를 가까이서 터치 → 펜타토닉 화음 ---- */
+const INSTR_LABEL = {
+  water: '얼음 종 울리기', wood: '나무 풍경 울리기', fire: '화로 북 울리기', earth: '돌 종 울리기', metal: '싱잉볼 울리기', hub: '제단 종 울리기'
+};
+const INSTR_POS = { x: 0, z: 0, ok: false };
+let instrGlow = null, instrShown = false, instrPulseT = -99, instrLastT = -99, instrLastIdx = 2;
+const INSTR_SCALE = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.50, 1174.66];
+(function buildInstrument() {
+  if (EL === 'hub') {
+    // 중앙 광장: 제단 앞 작은 종
+    INSTR_POS.x = 2.9; INSTR_POS.z = 3.4; INSTR_POS.ok = true;
+    kit.cyl(0.26, 0.36, 0.9, 8, 0x46587a, { x: INSTR_POS.x, y: groundH(INSTR_POS.x, INSTR_POS.z) + 0.45, z: INSTR_POS.z, c0: 0x18222f, c1: 0x54688a });
+    kit.lathe([[0.0, 0.0], [0.16, 0.02], [0.20, 0.14], [0.18, 0.30], [0.06, 0.36], [0.0, 0.38]], 16, 0xc9b06a, { x: INSTR_POS.x, y: groundH(INSTR_POS.x, INSTR_POS.z) + 0.9, z: INSTR_POS.z });
+    instrGlow = addGlowSprite(INSTR_POS.x, groundH(INSTR_POS.x, INSTR_POS.z) + 1.4, INSTR_POS.z, 1.5, 1.5, 0xfbecb1, 0.22);
+    blockers.push({ x: INSTR_POS.x, z: INSTR_POS.z, r: 0.42 });
+    return;
+  }
+  // 시작점 근처의 걸어갈 수 있는 자리
+  const facing = MAP.facing !== undefined ? MAP.facing : Math.PI;
+  let found = null;
+  // 시선 정면을 막지 않게 옆쪽에만 (PORTALS · 모닥불과 겹치지 않게)
+  for (let d = 2.9; d <= 4.5 && !found; d += 0.4) {
+    for (const da of [1.05, -1.05, 1.45, -1.45, 1.85, -1.85, 2.2, -2.2, 0.85, -0.85]) {
+      const a = facing + da;
+      const x = START.x + Math.sin(a) * d, z = START.z + Math.cos(a) * d;
+      if (!isWalkable(x, z)) continue;
+      if (PORTALS.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 1.7)) continue;
+      if (Math.hypot(CAMP.x - x, CAMP.z - z) < 2.6) continue;
+      if (Math.hypot(x - START.x, z - START.z) < 2.1) continue;
+      found = { x: x, z: z }; break;
+    }
+  }
+  if (!found) return;
+  INSTR_POS.x = found.x; INSTR_POS.z = found.z; INSTR_POS.ok = true;
+  const gy = groundH(found.x, found.z);
+  const bx = found.x, bz = found.z;
+  if (EL === 'water') {
+    kit.box(0.7, 0.3, 0.7, 0x7f9cc4, { x: bx, y: gy + 0.15, z: bz, c0: 0x2c4468, c1: 0xbfd8f2 });
+    [[-0.16, 1.5], [0.0, 1.9], [0.16, 1.35]].forEach(([ox, hh]) => {
+      kit.cyl(0.06, 0.075, hh, 8, 0xcfe2f6, { x: bx + ox, y: gy + 0.3 + hh / 2, z: bz, c0: 0x7ea4d0, c1: 0xf4faff });
+    });
+    instrGlow = addGlowSprite(bx, gy + 1.5, bz, 1.5, 1.8, 0xbfe0ff, 0.20);
+  } else if (EL === 'wood') {
+    kit.cyl(0.08, 0.11, 2.4, 7, 0x3f5a4a, { x: bx, y: gy + 1.2, z: bz, c0: 0x1e2f28, c1: 0x7fa088 });
+    kit.box(1.2, 0.08, 0.08, 0x3f5a4a, { x: bx + 0.5, y: gy + 2.3, z: bz, c0: 0x1e2f28, c1: 0x7fa088 });
+    [0.3, 0.55, 0.8].forEach((ox, i) => { kit.cyl(0.035, 0.035, 0.6 - i * 0.08, 6, 0xcfe0b4, { x: bx + ox, y: gy + 1.95 - i * 0.02, z: bz + 0.03, c0: 0x88a878, c1: 0xeef6dc }); });
+    instrGlow = addGlowSprite(bx + 0.5, gy + 1.9, bz, 1.4, 1.4, 0xdcefc0, 0.18);
+  } else if (EL === 'fire') {
+    kit.cyl(0.42, 0.5, 0.7, 10, 0x3a2028, { x: bx, y: gy + 0.35, z: bz, c0: 0x180c10, c1: 0x6e3840 });
+    kit.cyl(0.36, 0.36, 0.07, 12, 0xffe2b0, { x: bx, y: gy + 0.73, z: bz, c0: 0x8a6a3a, c1: 0xfff0d0 });
+    kit.cyl(0.03, 0.03, 0.5, 6, 0x6a4a3a, { x: bx + 0.5, y: gy + 0.55, z: bz, rz: 0.5, c0: 0x2a1c14, c1: 0xa07a58 });
+    instrGlow = addGlowSprite(bx, gy + 0.95, bz, 1.5, 1.2, 0xffb066, 0.22);
+  } else if (EL === 'earth') {
+    kit.prism(0.5, 0.36, 1.5, 0xb89a6a, { x: bx, y: gy + 0.75, z: bz, c0: 0x5a4424, c1: 0xe8c890 });
+    kit.lathe([[0.0, 0.0], [0.14, 0.02], [0.18, 0.12], [0.16, 0.26], [0.05, 0.32], [0.0, 0.34]], 14, 0xd8b878, { x: bx, y: gy + 1.55, z: bz });
+    instrGlow = addGlowSprite(bx, gy + 2.0, bz, 1.5, 1.5, 0xffc070, 0.20);
+  } else if (EL === 'metal') {
+    kit.cyl(0.42, 0.5, 0.4, 12, 0xc8cfdc, { x: bx, y: gy + 0.2, z: bz, c0: 0x5c6678, c1: 0xeef2f8 });
+    kit.lathe([[0.0, 0.0], [0.30, 0.01], [0.36, 0.12], [0.34, 0.30], [0.30, 0.34], [0.0, 0.35]], 20, 0xe8d49a, { x: bx, y: gy + 0.4, z: bz, c0: 0x8a7844, c1: 0xfff2c8 });
+    instrGlow = addGlowSprite(bx, gy + 0.9, bz, 1.6, 1.4, 0xf6e7b4, 0.22);
+  }
+  blockers.push({ x: bx, z: bz, r: 0.5 });
+})();
+
+kit.finalize(scene);
+finalizeRocks();
+finalizePines();
+
+/* ---------- 정적 지오메트리 색조 보정 (IMG_5345 극단 명암 팔레트) ---------- */
+(function applyStaticGrade() {
+  const G = TH.grade; if (!G) return;
+  const mesh = scene.getObjectByName('static'); if (!mesh) return;
+  const col = mesh.geometry.attributes.color; if (!col) return;
+  const a = col.array, g = G.gamma || 1, mr = G.mul[0], mg = G.mul[1], mb = G.mul[2];
+  for (let i = 0; i < a.length; i += 3) {
+    a[i] = Math.pow(a[i], g) * mr; a[i + 1] = Math.pow(a[i + 1], g) * mg; a[i + 2] = Math.pow(a[i + 2], g) * mb;
+  }
+  col.needsUpdate = true;
+})();
+
+/* ---------- 포털 이름표 (문 가까이 가면 짧은 이름만 뜬다) ---------- */
+function makePortalLabel(text) {
+  const c = makeCanvas(512, 96); const g = c.getContext('2d');
+  g.font = '400 38px "Noto Serif KR","Hahmlet","Nanum Myeongjo",Georgia,serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = 'rgba(2,6,18,.95)'; g.shadowBlur = 16;
+  g.fillStyle = 'rgba(242,238,227,.96)';
+  g.fillText(text, 256, 50);
+  const tex = canvasTex(c);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, opacity: 0 }));
+  sp.scale.set(4.8, 0.9, 1); sp.renderOrder = 5; sp.visible = false;
+  scene.add(sp);
+  return sp;
+}
+PORTALS.forEach((p) => {
+  p.ly = p.back ? 4.35 : 13.6;
+  p.sprite = makePortalLabel(p.label);
+  p.sprite.scale.set(p.back ? 2.9 : 4.4, p.back ? 0.54 : 0.82, 1);
+  p.sprite.position.set(p.x, (p.back ? groundH(p.x, p.z) : terrainBase(p.x, p.z)) + p.ly, p.z);
+});
+let portalFade = false, portalCooldown = 0;
+function updatePortals(dt) {
+  if (portalFade) return;
+  if (portalCooldown > 0) portalCooldown -= dt;
+  for (const p of PORTALS) {
+    const d = Math.hypot(P.x - p.x, P.z - p.z);
+    const vis = Math.max(0, Math.min(1, ((p.back ? 5.2 : 10.5) - d) / (p.back ? 1.6 : 3.6)));
+    p.sprite.material.opacity = vis * 0.95;
+    p.sprite.visible = vis > 0.02;
+    if (d < p.r && portalCooldown <= 0) { enterPortal(p); return; }
+  }
+}
+function enterPortal(p) {
+  portalFade = true;
+  if (fishing.state !== 'idle') cancelFishing(true);
+  const fade = document.getElementById('fade');
+  if (fade) fade.classList.add('on');
+  try { if (navigator.vibrate) navigator.vibrate(24); } catch (_) {}
+  const url = `?el=${p.el}` + (soundMuted ? '' : '&sound=on');
+  setTimeout(() => { location.href = url; }, 640);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1875,11 +1724,11 @@ function updateSnowLayer(L, dt, t, wind) {
 }
 
 /* ------------------------------------------------------------------ */
-/* theme props: flower speckles · glowing lotus · lake lanterns · mist-fall */
+/* theme props: wildflower speckles (per world) · water lanterns       */
 /* ------------------------------------------------------------------ */
 const flowerDotTex = makeSoftDotTexture();
 function buildFlowers() {
-  const cfg = TH.flowers;
+  const cfg = MAP.flowers;
   if (!cfg) return null;
   const N = cfg.count;
   const pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
@@ -1889,18 +1738,20 @@ function buildFlowers() {
     guard++;
     const a = rr() * Math.PI * 2, r = Math.sqrt(rr()) * 33.5;
     const x = Math.sin(a) * r, z = Math.cos(a) * r;
-    const h = terrainBase(x, z);
-    if (h < WATER_Y + 0.22) continue;
-    if (lakeSD(x, z) < 0.9) continue;
-    if (isBlocked(x, z)) continue;
-    if (campD2(x, z) < 6) continue;
-    if (Math.hypot(x - START.x, z - START.z) < 1.3) continue;
-    if (stoneInfo(x, z).d < 1.2) continue;
+    if (cfg.ring && (r < cfg.ring[0] || r > cfg.ring[1])) continue;
+    const h = groundH(x, z);
+    if (h < WATER_Y + 0.25) continue;
+    if (isWaterAt(x, z) || isBlocked(x, z)) continue;
+    if (Math.hypot(x - CAMP.x, z - CAMP.z) < 2.6) continue;
+    if (Math.hypot(x - START.x, z - START.z) < 1.4) continue;
+    const gx = terrainBase(x + 0.5, z) - terrainBase(x - 0.5, z), gz = terrainBase(x, z + 0.5) - terrainBase(x, z - 0.5);
+    if (Math.hypot(gx, gz) > 1.1) continue;
     pos[n * 3] = x; pos[n * 3 + 1] = h + 0.07 + rr() * 0.06; pos[n * 3 + 2] = z;
     const c = cfg.palette[Math.floor(rr() * cfg.palette.length)];
     col[n * 3] = c[0]; col[n * 3 + 1] = c[1]; col[n * 3 + 2] = c[2];
     n++;
   }
+  if (!n) return null;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, n * 3), 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col.subarray(0, n * 3), 3));
@@ -1912,127 +1763,15 @@ function buildFlowers() {
 }
 buildFlowers();
 
-const lotusList = [];
-function buildLotus() {
-  const N = 12;
-  for (let i = 0; i < N; i++) {
-    let x = 0, z = 0, tries = 0;
-    do {
-      const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * 0.68;
-      x = LAKE.cx + Math.cos(a) * LAKE.rx * r; z = LAKE.cz + Math.sin(a) * LAKE.rz * r;
-      tries++;
-    } while ((!isWaterAt(x, z) || lakeSD(x, z) > -1.6) && tries < 60);
-    if (!isWaterAt(x, z)) continue;
-    const g = new THREE.Group();
-    const petalMat = new THREE.MeshLambertMaterial({ color: 0xff9ec4, emissive: 0xff6ea8, emissiveIntensity: 0.9, transparent: true, opacity: 0.95 });
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * Math.PI * 2;
-      const pt = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.26, 5, 1, true), petalMat);
-      pt.position.set(Math.cos(a) * 0.12, 0.09, Math.sin(a) * 0.12);
-      pt.rotation.z = Math.cos(a) * 0.9; pt.rotation.x = -Math.sin(a) * 0.9;
-      g.add(pt);
-    }
-    const core = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff2c8 }));
-    core.position.y = 0.08; g.add(core);
-    const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffc6dc, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.72 }));
-    gl.position.y = 0.12; gl.scale.set(1.5, 1.5, 1); g.add(gl);
-    g.position.set(x, WATER_Y + 0.02, z);
-    scene.add(g);
-    lotusList.push({ g, gl, ph: rnd() * 6.28, x0: x, z0: z });
-  }
-}
-const propOrbs = [];
-function buildLakeLanterns() {
-  const N = 10;
-  for (let i = 0; i < N; i++) {
-    let x = 0, z = 0, tries = 0;
-    do {
-      const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * 0.7;
-      x = LAKE.cx + Math.cos(a) * LAKE.rx * r; z = LAKE.cz + Math.sin(a) * LAKE.rz * r;
-      tries++;
-    } while ((!isWaterAt(x, z) || lakeSD(x, z) > -1.5) && tries < 60);
-    if (!isWaterAt(x, z)) continue;
-    const g = new THREE.Group();
-    const paper = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), new THREE.MeshLambertMaterial({ color: 0xffd9a0, emissive: 0xff9a3e, emissiveIntensity: 2.6, transparent: true, opacity: 0.95 }));
-    paper.scale.set(1, 1.08, 1);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffb055, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.85 }));
-    glow.scale.set(2.4, 2.4, 1);
-    g.add(paper, glow);
-    g.position.set(x, WATER_Y + 0.16, z);
-    scene.add(g);
-    propOrbs.push({ g, glow, paper, ph: rnd() * 6.28, x0: x, z0: z });
-  }
-}
-/* distant tiered mist-fall silhouettes (water) — soft glowing falls between far hills */
-function makeMistfallTexture() {
-  const W = 256, H = 256, c = makeCanvas(W, H), g = c.getContext('2d');
-  // soft rounded hill silhouette
-  const grd = g.createLinearGradient(0, H * 0.35, 0, H);
-  grd.addColorStop(0, 'rgba(56,96,190,0.0)');
-  grd.addColorStop(0.35, 'rgba(46,84,178,0.42)');
-  grd.addColorStop(1, 'rgba(36,66,150,0.62)');
-  g.fillStyle = grd;
-  g.beginPath();
-  g.moveTo(0, H);
-  g.lineTo(0, H * 0.62);
-  g.quadraticCurveTo(W * 0.18, H * 0.36, W * 0.36, H * 0.52);
-  g.quadraticCurveTo(W * 0.5, H * 0.30, W * 0.66, H * 0.48);
-  g.quadraticCurveTo(W * 0.84, H * 0.30, W, H * 0.56);
-  g.lineTo(W, H); g.closePath(); g.fill();
-  // pale cascading mist streaks
-  g.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 7; i++) {
-    const x = W * (0.22 + i * 0.085) + Math.sin(i * 2.1) * 6;
-    const w = 8 + (i % 3) * 5;
-    const sg = g.createLinearGradient(0, H * 0.36, 0, H * 0.92);
-    sg.addColorStop(0, 'rgba(190,225,255,0)');
-    sg.addColorStop(0.25, 'rgba(190,225,255,0.34)');
-    sg.addColorStop(0.8, 'rgba(160,205,255,0.16)');
-    sg.addColorStop(1, 'rgba(150,195,255,0)');
-    g.fillStyle = sg;
-    g.beginPath(); g.ellipse(x, H * 0.64, w * 0.5, H * 0.30, 0, 0, 6.283); g.fill();
-  }
-  return canvasTex(c);
-}
-function buildMistfall() {
-  const tex = makeMistfallTexture();
-  const list = [[-46, 9, -112, 82, 30, 0.72], [16, 11, -124, 96, 36, 0.66], [-6, 6, -104, 56, 22, 0.56], [56, 8, -118, 66, 26, 0.52], [-76, 7, -110, 58, 22, 0.48]];
-  for (const [x, y, z, w, h, op] of list) {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, opacity: op, color: 0xbcd8ff }));
-    sp.position.set(x, y, z); sp.scale.set(w, h, 1); sp.renderOrder = -5; sp.name = 'mistfall';
-    scene.add(sp);
-  }
-}
-
-/* golden resonance rings (metal · when the singing bowl rings) */
-let resonanceEl = null, resonanceLast = 0;
-function pulseResonance() {
-  if (!TH.resonance) return;
-  const now = performance.now();
-  if (now - resonanceLast < 900) return;
-  resonanceLast = now;
-  if (!resonanceEl) resonanceEl = document.getElementById('resonance');
-  if (!resonanceEl) return;
-  resonanceEl.classList.remove('go');
-  void resonanceEl.offsetWidth;
-  resonanceEl.classList.add('go');
-}
 function updateProps(dt, t) {
-  for (const l of lotusList) {
-    l.g.position.y = WATER_Y + 0.02 + Math.sin(t * 1.2 + l.ph) * 0.025;
-    l.gl.material.opacity = 0.55 + 0.25 * Math.sin(t * 1.7 + l.ph);
-    l.g.rotation.y = t * 0.08 + l.ph;
-  }
   for (const o of propOrbs) {
-    o.g.position.y = WATER_Y + 0.16 + Math.sin(t * 1.25 + o.ph) * 0.03;
+    o.g.position.y = WATER_Y + 0.1 + Math.sin(t * 1.25 + o.ph) * 0.03;
     o.g.position.x = o.x0 + Math.sin(t * 0.2 + o.ph) * 0.35;
     o.g.position.z = o.z0 + Math.cos(t * 0.17 + o.ph) * 0.22;
+    o.g.rotation.y = t * 0.1 + o.ph;
     o.glow.material.opacity = 0.72 + 0.16 * Math.sin(t * 2.1 + o.ph);
   }
 }
-if (TH.props.includes('lotus')) buildLotus();
-if (TH.props.includes('lanterns')) buildLakeLanterns();
-if (TH.props.includes('mistfall')) buildMistfall();
 
 /* ------------------------------------------------------------------ */
 /* materials: candlelight rim + cloth sway shader hooks                */
@@ -2079,10 +1818,23 @@ function addSway(mat, uni) {
 }
 
 /* ------------------------------------------------------------------ */
-/* traveler: rounded hooded cloaked walker + hand lantern              */
+/* traveler: 늘씬한 미니멀 실루엣 — 성별(여: 롱 망토 + 단발/묶음 / 남: 미디 케이프 + 짧은 머리)
+   × 일간 오행 자동 색 · 머리 위에 일주(을묘 · 기미 …) 이름표 상시 표시                    */
 /* ------------------------------------------------------------------ */
+const ELEM_LOOK = {
+  '목': { cloak: 0x2c4a3a, trim: 0xcfe0b0, lantern: 0xfff1c4, glow: 0xf6e9b0, hair: 0x18241d, leg: 0x1f2a26 },
+  '화': { cloak: 0x5a1d2a, trim: 0xffb066, lantern: 0xffc078, glow: 0xff9a4a, hair: 0x241614, leg: 0x2a1c1c },
+  '토': { cloak: 0x4d3a26, trim: 0xe8c58a, lantern: 0xffc070, glow: 0xffb055, hair: 0x211a12, leg: 0x2a221a },
+  '금': { cloak: 0x9aa6b8, trim: 0xf2eee3, lantern: 0xf6f8ff, glow: 0xe8f0ff, hair: 0x262b36, leg: 0x2c3342 },
+  '수': { cloak: 0x222b52, trim: 0xcfd9ea, lantern: 0xdfe8ff, glow: 0xa9c4ff, hair: 0x121a2e, leg: 0x1c2238 }
+};
+function lookForElement(el) { return ELEM_LOOK[el] || ELEM_LOOK['수']; }
+
 function makeTraveler(opts = {}) {
-  const capeCol = new THREE.Color(opts.color !== undefined ? opts.color : 0x9a3340);
+  const el = opts.element && ELEM_LOOK[opts.element] ? opts.element : '수';
+  const L = lookForElement(el);
+  const female = (opts.gender || 'f') === 'f';
+  const cloakCol = new THREE.Color(opts.color !== undefined ? opts.color : L.cloak);
   const group = new THREE.Group();
   const root = new THREE.Group();
   group.add(root);
@@ -2090,187 +1842,188 @@ function makeTraveler(opts = {}) {
   const uni = { uTime: { value: 0 }, uSway: { value: 0.10 } };
   const rimC = TH.rim;
   const mk = (c, rim = 0.42) => addRim(new THREE.MeshLambertMaterial({ color: c }), rimC, rim);
-  const capeMat = addRim(new THREE.MeshLambertMaterial({ color: capeCol, side: THREE.DoubleSide }), rimC, 0.5);
-  addSway(capeMat, uni);
-  const skinMat = mk(0xf1d2b4, 0.5);
-  const hairMat = mk(0xf6ead0, 0.55);
-  const tunicMat = mk(0xe9dcc2, 0.4);
-  const scarfMat = mk(0xe2b466, 0.35);
-  const legMat = mk(0x5b423a, 0.25);
-  const bootMat = mk(0x3a2820, 0.22);
-  const darkMat = new THREE.MeshLambertMaterial({ color: 0x241a1a });
+  const cloakMat = addRim(new THREE.MeshLambertMaterial({ color: cloakCol, side: THREE.DoubleSide }), rimC, 0.55);
+  addSway(cloakMat, uni);
+  const skinMat = mk(0xf0d6bc, 0.5);
+  const hairMat = mk(L.hair, 0.65);
+  const tunicMat = mk(0xcac4b4, 0.42);
+  const trimMat = mk(L.trim, 0.5);
+  const legMat = mk(L.leg, 0.25);
+  const bootMat = mk(0x15181f, 0.22);
+  const darkMat = new THREE.MeshLambertMaterial({ color: 0x15151c });
 
-  // --- slim legs (pivot at hip) + little boots
-  const legGeo = new THREE.CapsuleGeometry(0.042, 0.33, 6, 10);
-  const bootGeo = new THREE.CapsuleGeometry(0.054, 0.08, 4, 10);
+  // --- long slim legs (hip pivot y=0.90 · 길이 0.86)
+  const legGeo = new THREE.CapsuleGeometry(0.034, 0.66, 6, 10);
+  const bootGeo = new THREE.CapsuleGeometry(0.045, 0.085, 4, 10);
   function mkLeg(side) {
     const pv = new THREE.Group();
-    pv.position.set(side * 0.082, 0.56, 0);
-    const leg = new THREE.Mesh(legGeo, legMat);
-    leg.position.y = -0.215;
-    pv.add(leg);
-    const boot = new THREE.Mesh(bootGeo, bootMat);
-    boot.rotation.x = Math.PI / 2;
-    boot.position.set(0, -0.465, 0.045);
-    pv.add(boot);
-    root.add(pv);
-    return pv;
+    pv.position.set(side * 0.070, 0.90, 0);
+    const leg = new THREE.Mesh(legGeo, legMat); leg.position.y = -0.39; pv.add(leg);
+    const boot = new THREE.Mesh(bootGeo, bootMat); boot.rotation.x = Math.PI / 2; boot.position.set(0, -0.79, 0.05); pv.add(boot);
+    root.add(pv); return pv;
   }
   const legL = mkLeg(1), legR = mkLeg(-1);
 
-  // --- small torso (cream tunic)
+  // --- slim torso
   {
-    const g = new THREE.CapsuleGeometry(0.125, 0.20, 8, 16);
+    const g = new THREE.CapsuleGeometry(0.088, 0.25, 8, 14);
     const torso = new THREE.Mesh(g, tunicMat);
-    torso.scale.set(1, 1, 0.86);
-    torso.position.y = 0.79;
-    root.add(torso);
+    torso.scale.set(1, 1, 0.78); torso.position.y = 1.11; root.add(torso);
   }
-
-  // --- short cape (shoulders → mid-thigh, open at the front, sways with the wind)
+  // --- cloak (여: 발목까지 롱 망토 / 남: 허벅지 미디 케이프 · 앞 트임)
+  const hemY = female ? 0.27 : 0.70;
   {
+    const topY = 1.365, rTop = 0.115, rHem = female ? 0.295 : 0.245;
     const prof = new THREE.SplineCurve([
-      new THREE.Vector2(0.155, 0.985),
-      new THREE.Vector2(0.200, 0.905),
-      new THREE.Vector2(0.250, 0.800),
-      new THREE.Vector2(0.290, 0.680),
-      new THREE.Vector2(0.318, 0.555),
-      new THREE.Vector2(0.332, 0.455),
+      new THREE.Vector2(rTop, topY),
+      new THREE.Vector2(female ? 0.138 : 0.15, topY - 0.10),
+      new THREE.Vector2(female ? 0.175 : 0.19, topY - 0.28),
+      new THREE.Vector2(female ? 0.225 : 0.222, topY - 0.54),
+      new THREE.Vector2(rHem, hemY + 0.10),
+      new THREE.Vector2(rHem + 0.012, hemY)
     ]).getPoints(22);
-    const gap = 0.60;
-    const geo = new THREE.LatheGeometry(prof, 30, gap, Math.PI * 2 - gap * 2);
+    const gap = female ? 0.50 : 0.46;
+    const geo = new THREE.LatheGeometry(prof, 32, gap, Math.PI * 2 - gap * 2);
     const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) {
-      let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
       const ang = Math.atan2(x, z);
-      const hem = 1.0 - smoothstep(0.46, 0.70, y);
-      const k = 1 + hem * 0.05 * Math.sin(ang * 7.0 + 0.4) + 0.010 * Math.sin(ang * 3.0 + y * 9.0);
+      const hem = 1 - smoothstep(hemY, hemY + 0.55, y);
+      const k = 1 + hem * 0.055 * Math.sin(ang * 8.0 + 0.4) + 0.010 * Math.sin(ang * 3.0 + y * 9.0);
       p.setXYZ(i, x * k, y, z * k);
     }
     geo.computeVertexNormals();
-    const cape = new THREE.Mesh(geo, capeMat);
-    cape.renderOrder = 0;
+    const cape = new THREE.Mesh(geo, cloakMat);
     root.add(cape);
+    // 어깨 망토 고정 띠 (트림 컬러)
+    const clasp = new THREE.Mesh(new THREE.TorusGeometry(0.118, 0.02, 8, 26, Math.PI * 1.5), trimMat);
+    clasp.rotation.x = Math.PI / 2; clasp.rotation.z = Math.PI * 0.25; clasp.position.y = 1.35; root.add(clasp);
   }
-  // warm scarf collar
-  const scarfTail = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.20, 6, 10), scarfMat);
-  scarfTail.position.set(0.10, 0.90, -0.20);
+  // 허리 띠 (여)
+  if (female) {
+    const belt = new THREE.Mesh(new THREE.TorusGeometry(0.118, 0.013, 6, 24), trimMat);
+    belt.rotation.x = Math.PI / 2; belt.position.y = 1.00; root.add(belt);
+  }
+  // 목도리 끝자락 (바람에 흔들)
+  const scarfTail = new THREE.Mesh(new THREE.CapsuleGeometry(0.030, female ? 0.26 : 0.18, 6, 10), trimMat);
+  scarfTail.position.set(0.085, 1.26, -0.135);
   scarfTail.rotation.x = -0.5;
   root.add(scarfTail);
-  {
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.042, 10, 26), scarfMat);
-    collar.rotation.x = Math.PI / 2 + 0.06;
-    collar.position.y = 0.995;
-    root.add(collar);
-  }
 
-  // --- neck + round head + cream short hair + little face
+  // --- neck + head + hair
   {
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.09, 10), skinMat);
-    neck.position.y = 1.045; root.add(neck);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.158, 20, 16), skinMat);
-    head.position.y = 1.175; root.add(head);
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.172, 20, 16), hairMat);
-    hair.scale.set(1.0, 0.94, 1.02);
-    hair.position.set(0, 1.20, -0.024);
-    root.add(hair);
-    const fringe = new THREE.Mesh(new THREE.SphereGeometry(0.132, 14, 12), hairMat);
-    fringe.scale.set(1.0, 0.5, 0.56);
-    fringe.position.set(0, 1.265, 0.085);
-    root.add(fringe);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.042, 0.09, 10), skinMat);
+    neck.position.y = 1.415; root.add(neck);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.112, 20, 16), skinMat);
+    head.position.y = 1.535; root.add(head);
+    if (female) {
+      // 단발 + 낮게 묶은 머리 (뒤)
+      const bob = new THREE.Mesh(new THREE.SphereGeometry(0.126, 20, 16), hairMat);
+      bob.scale.set(1.02, 1.06, 1.02); bob.position.set(0, 1.535, -0.035); root.add(bob);
+      const fringe = new THREE.Mesh(new THREE.SphereGeometry(0.112, 16, 12), hairMat);
+      fringe.scale.set(1.0, 0.46, 0.52); fringe.position.set(0, 1.605, 0.058); root.add(fringe);
+      for (const sd of [-1, 1]) {
+        const tuft = new THREE.Mesh(new THREE.CapsuleGeometry(0.030, 0.12, 6, 10), hairMat);
+        tuft.position.set(sd * 0.108, 1.49, 0.006); tuft.rotation.z = sd * 0.08; root.add(tuft);
+      }
+      const bun = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 12), hairMat);
+      bun.position.set(0, 1.435, -0.135); root.add(bun);
+    } else {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.119, 20, 16), hairMat);
+      cap.scale.set(1.0, 0.92, 1.02); cap.position.set(0, 1.548, -0.012); root.add(cap);
+      const fringe = new THREE.Mesh(new THREE.SphereGeometry(0.104, 14, 12), hairMat);
+      fringe.scale.set(1.0, 0.42, 0.5); fringe.position.set(0, 1.605, 0.062); root.add(fringe);
+    }
     for (const sd of [-1, 1]) {
-      const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 10), hairMat);
-      tuft.scale.set(0.66, 1.25, 0.8);
-      tuft.position.set(sd * 0.138, 1.115, 0.02);
-      root.add(tuft);
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 8), darkMat);
-      eye.position.set(sd * 0.055, 1.17, 0.146);
-      root.add(eye);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0135, 8, 8), darkMat);
+      eye.position.set(sd * 0.040, 1.535, 0.102); root.add(eye);
     }
   }
 
-  // --- arms (pivot at shoulder) with mitten hands; lantern hangs from the right hand
+  // --- slim arms (pivot at shoulder)
   function mkArm(side) {
     const pv = new THREE.Group();
-    pv.position.set(side * 0.158, 0.925, 0);
-    pv.rotation.z = side * 0.22;
-    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.038, 0.17, 6, 10), tunicMat);
-    sleeve.position.y = -0.118;
-    pv.add(sleeve);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.043, 10, 8), skinMat);
-    hand.position.y = -0.238;
-    pv.add(hand);
-    root.add(pv);
-    return pv;
+    pv.position.set(side * 0.118, 1.285, 0);
+    pv.rotation.z = side * 0.16;
+    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.030, 0.27, 6, 10), cloakMat);
+    sleeve.position.y = -0.165; pv.add(sleeve);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), skinMat);
+    hand.position.y = -0.335; pv.add(hand);
+    root.add(pv); return pv;
   }
   const armL = mkArm(1), armR = mkArm(-1);
 
-  // --- hand lantern (pivot at the hand so it swings)
+  // --- hand lantern (오른손)
   const lantern = new THREE.Group();
-  lantern.position.set(0, -0.262, 0.045);
+  lantern.position.set(0, -0.355, 0.04);
   {
-    const bronze = new THREE.MeshLambertMaterial({ color: 0x5a4a30, emissive: 0x271c0c, emissiveIntensity: 0.8 });
-    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.0075, 6, 14, Math.PI), bronze);
-    handle.position.y = -0.005;
-    lantern.add(handle);
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.056, 0.028, 12), bronze);
-    cap.position.y = -0.032; lantern.add(cap);
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.045, 0.024, 12), bronze);
-    base.position.y = -0.205; lantern.add(base);
+    const bronze = new THREE.MeshLambertMaterial({ color: 0x4a4438, emissive: 0x1c1a12, emissiveIntensity: 0.8 });
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.030, 0.0065, 6, 14, Math.PI), bronze);
+    handle.position.y = -0.005; lantern.add(handle);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.048, 0.024, 12), bronze);
+    cap.position.y = -0.028; lantern.add(cap);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.040, 0.022, 12), bronze);
+    base.position.y = -0.175; lantern.add(base);
   }
-  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.072, 16, 12), new THREE.MeshLambertMaterial({
-    color: 0xffd9a0, emissive: 0xff9a3c, emissiveIntensity: 2.3, transparent: true, opacity: 0.92
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.062, 16, 12), new THREE.MeshLambertMaterial({
+    color: L.lantern, emissive: L.glow, emissiveIntensity: 2.2, transparent: true, opacity: 0.92
   }));
-  glass.scale.set(1, 1.16, 1);
-  glass.position.y = -0.122;
-  lantern.add(glass);
-  const core = new THREE.Mesh(new THREE.SphereGeometry(0.031, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff3d0 }));
-  core.position.y = -0.122;
-  lantern.add(core);
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffb157, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.62 }));
-  glow.position.y = -0.122;
-  glow.scale.set(1.3, 1.3, 1);
-  lantern.add(glow);
-  const light = new THREE.PointLight(0xffd2a0, 1.8, 8.0, 2.0);
-  light.position.y = -0.122;
-  lantern.add(light);
+  glass.scale.set(1, 1.16, 1); glass.position.y = -0.105; lantern.add(glass);
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff6dc }));
+  core.position.y = -0.105; lantern.add(core);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: L.glow, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.62 }));
+  glow.position.y = -0.105; glow.scale.set(1.2, 1.2, 1); lantern.add(glow);
+  const light = new THREE.PointLight(L.glow, 1.7, 7.5, 2.0);
+  light.position.y = -0.105; lantern.add(light);
   armR.add(lantern);
 
   // --- faint star-diamond mark on the back of the cape
-  const mark = new THREE.Mesh(new THREE.PlaneGeometry(0.062, 0.062), new THREE.MeshBasicMaterial({
+  const mark = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.05), new THREE.MeshBasicMaterial({
     color: 0xfff0c0, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide
   }));
   mark.rotation.z = Math.PI / 4;
-  mark.position.set(0, 0.74, -0.243);
+  mark.position.set(0, 1.05, -(female ? 0.205 : 0.198));
   root.add(mark);
   const markGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffe49c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.55 }));
-  markGlow.position.set(0, 0.74, -0.235);
-  markGlow.scale.set(0.42, 0.42, 1);
+  markGlow.position.set(0, 1.05, -(female ? 0.20 : 0.19));
+  markGlow.scale.set(0.38, 0.38, 1);
   root.add(markGlow);
 
-  // --- soft grounding shadow blob
-  const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.95), new THREE.MeshBasicMaterial({
-    map: shadowTex, color: 0x030611, transparent: true, opacity: 0.46, depthWrite: false, fog: false
+  // --- poses props: 찻잔 (tea) · 스케치판 (draw)
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.020, 0.05, 10), mk(0xe9e2d2, 0.4));
+  cup.position.set(0, -0.36, 0.05); cup.visible = false; armL.add(cup);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.52), new THREE.MeshBasicMaterial({
+    color: 0xdfe6ee, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false, fog: false
   }));
-  blob.rotation.x = -Math.PI / 2;
-  blob.position.y = 0.03;
+  board.position.set(0, 0.78, 0.46); board.rotation.x = -0.25; board.visible = false; root.add(board);
+
+  // --- soft grounding shadow blob
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.78), new THREE.MeshBasicMaterial({
+    map: shadowTex, color: 0x02040c, transparent: true, opacity: 0.5, depthWrite: false, fog: false
+  }));
+  blob.rotation.x = -Math.PI / 2; blob.position.y = 0.025;
   group.add(blob);
 
   let orb = null, orbGlow = null;
   if (opts.orb) {
-    orb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffe6b0 }));
-    orb.position.y = 1.80; root.add(orb);
-    orbGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffc070, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.85 }));
-    orbGlow.position.y = 1.80; orbGlow.scale.set(1.15, 1.15, 1); root.add(orbGlow);
+    orb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffe6b0 }));
+    orb.position.y = 2.05; root.add(orb);
+    orbGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffc070, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.8 }));
+    orbGlow.position.y = 2.05; orbGlow.scale.set(1.0, 1.0, 1); root.add(orbGlow);
   }
 
-  return {
+  const tr = {
     group, root, lantern, light, glow, glass, scarfTail, orb, orbGlow,
-    legL, legR, armL, armR, mark, markGlow,
-    cloakUni: uni,
+    legL, legR, armL, armR, mark, markGlow, cup, board, blob,
+    cloakUni: uni, element: el, gender: female ? 'f' : 'm',
     walkPhase: rnd() * 6.28, seed: rnd() * 6.28,
-    status: '', statusSprite: null, statusCanvas: null
+    status: '', statusSprite: null, statusCanvas: null,
+    name: '', nameSprite: null, nameCanvas: null,
+    chatSprite: null, chatCanvas: null, chatUntil: 0, chatText: '',
+    pose: '', poseLift: 0, poseRotX: 0
   };
+  if (opts.name) setName(tr, opts.name);
+  return tr;
 }
 function disposeTraveler(tr) {
   tr.group.traverse(o => {
@@ -2283,34 +2036,129 @@ function disposeTraveler(tr) {
     }
   });
 }
+/* 머리 위에 작고 얇은 아이보리 텍스트로 일주(을묘 · 기미 …) 상시 표시 */
+function setName(tr, text) {
+  text = String(text || '').slice(0, 4);
+  if (text === tr.name) return;
+  tr.name = text;
+  if (!text) { if (tr.nameSprite) tr.nameSprite.visible = false; return; }
+  if (!tr.nameSprite) {
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false }));
+    sp.scale.set(1.34, 0.335, 1); sp.position.set(0, 1.98, 0);
+    sp.renderOrder = 6;
+    tr.root.add(sp);
+    tr.nameSprite = sp; tr.nameCanvas = cv;
+  }
+  const ctx = tr.nameCanvas.getContext('2d');
+  ctx.clearRect(0, 0, 256, 64);
+  ctx.font = '300 44px "Hahmlet","Noto Serif KR","Nanum Myeongjo",Georgia,serif';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(2, 6, 18, 0.95)'; ctx.shadowBlur = 12;
+  ctx.fillStyle = 'rgba(242, 238, 227, 0.95)';
+  // 자간을 살짝 넓혀 얇게
+  let x = 128 - (text.length * 26) / 2;
+  for (const ch of text) { ctx.fillText(ch, x, 34); x += 26; }
+  tr.nameSprite.material.map.needsUpdate = true;
+  tr.nameSprite.visible = true;
+}
+/* 머리 위 한 줄 말풍선 (반투명 · 6초 뒤 사라짐) */
+function setChat(tr, text, dur) {
+  text = String(text || '').slice(0, 40).trim();
+  if (!text) return;
+  if (!tr.chatSprite) {
+    const cv = document.createElement('canvas'); cv.width = 640; cv.height = 144;
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false }));
+    sp.position.set(0, 2.70, 0); sp.renderOrder = 7;
+    sp.scale.set(3.6, 0.81, 1);   // 640×144 캔버스 비율 그대로
+    tr.root.add(sp);
+    tr.chatSprite = sp; tr.chatCanvas = cv;
+  }
+  const cv = tr.chatCanvas, ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, 640, 144);
+  ctx.font = '400 34px "Apple SD Gothic Neo","Noto Sans KR",sans-serif';
+  const w = Math.min(600, Math.max(150, ctx.measureText(text).width + 76));
+  const x0 = 320 - w / 2;
+  ctx.fillStyle = 'rgba(6, 13, 28, 0.56)';
+  ctx.strokeStyle = 'rgba(242, 238, 227, 0.28)';
+  ctx.lineWidth = 2;
+  const r = 36;
+  ctx.beginPath();
+  ctx.moveTo(x0 + r, 14); ctx.lineTo(x0 + w - r, 14); ctx.arcTo(x0 + w, 14, x0 + w, 14 + r, r);
+  ctx.lineTo(x0 + w, 96 - r); ctx.arcTo(x0 + w, 96, x0 + w - r, 96, r);
+  ctx.lineTo(x0 + w - r, 96); ctx.lineTo(320 + 12, 118); ctx.lineTo(320 - 12, 96);
+  ctx.lineTo(x0 + r, 96); ctx.arcTo(x0, 96, x0, 96 - r, r);
+  ctx.lineTo(x0, 14 + r); ctx.arcTo(x0, 14, x0 + r, 14, r);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(242, 238, 227, 0.97)';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  let shown = text;
+  while (ctx.measureText(shown).width > 560 && shown.length > 2) shown = shown.slice(0, -2);
+  ctx.fillText(shown, 320, 56);
+  tr.chatSprite.material.map.needsUpdate = true;
+  tr.chatSprite.visible = true;
+  tr.chatText = text;
+  tr.chatUntil = elapsed + (dur || 6.0);
+}
 function animateTraveler(tr, dt, t, movingF, breathing) {
   const ph = tr.walkPhase;
-  tr.root.position.y = Math.abs(Math.sin(ph)) * 0.045 * movingF;
+  const pose = movingF > 0.25 ? '' : (tr.pose || '');
+  // 포즈 보간 (앉기 · 눕기 · 차 · 그리기)
+  const wantLift = pose === 'sit' || pose === 'stargaze' ? -0.56 : (pose === 'lie' ? 0.16 : 0);
+  const wantRotX = pose === 'lie' ? (-Math.PI / 2 + 0.05) : (pose === 'stargaze' ? -0.22 : 0);
+  tr.poseLift += (wantLift - tr.poseLift) * Math.min(1, dt * 8);
+  tr.poseRotX += (wantRotX - tr.poseRotX) * Math.min(1, dt * 6);
+  tr.root.position.y = Math.abs(Math.sin(ph)) * 0.045 * movingF + tr.poseLift;
+  tr.root.rotation.x = 0.07 * movingF + tr.poseRotX;
   tr.root.rotation.z = Math.sin(ph) * 0.045 * movingF;
-  tr.root.rotation.x = 0.07 * movingF;
   tr.cloakUni.uTime.value = t;
   tr.cloakUni.uSway.value = 0.08 + 0.26 * movingF + (breathing ? 0.05 * Math.sin(t * 1.1) : 0);
   const br = breathing ? Math.sin(t * 1.1) : Math.sin(t * 1.25 + tr.seed) * 0.28;
   tr.root.scale.set(1 + 0.008 * br, 1 + 0.016 * br, 1 + 0.008 * br);
   tr.scarfTail.rotation.x = -0.5 + Math.sin(t * 2.3 + tr.seed) * 0.10 + 0.25 * movingF;
   tr.scarfTail.rotation.z = Math.sin(t * 1.9 + tr.seed * 1.3) * 0.12 + 0.14 * movingF;
-  // alternating legs + arm swing
-  tr.legL.rotation.x = -Math.sin(ph) * 0.66 * movingF;
-  tr.legR.rotation.x = Math.sin(ph) * 0.66 * movingF;
-  tr.armL.rotation.x = Math.sin(ph) * 0.55 * movingF;
-  tr.armR.rotation.x = -Math.sin(ph) * 0.42 * movingF;
+  // legs / arms
+  const sitting = pose === 'sit' || pose === 'stargaze' || pose === 'tea' || pose === 'draw';
+  if (pose === 'lie') {
+    tr.legL.rotation.x = 0; tr.legR.rotation.x = 0.05;
+    tr.armL.rotation.x = 0; tr.armR.rotation.x = 0.1;
+  } else if (sitting) {
+    tr.legL.rotation.x = -1.42; tr.legR.rotation.x = -1.34;
+    tr.armL.rotation.x = pose === 'tea' ? -1.35 : (pose === 'draw' ? -1.15 : Math.sin(ph) * 0.2 * movingF);
+    tr.armR.rotation.x = -0.18;
+  } else {
+    tr.legL.rotation.x = -Math.sin(ph) * 0.72 * movingF;
+    tr.legR.rotation.x = Math.sin(ph) * 0.72 * movingF;
+    tr.armL.rotation.x = Math.sin(ph) * 0.55 * movingF;
+    tr.armR.rotation.x = -Math.sin(ph) * 0.42 * movingF;
+  }
+  tr.cup.visible = pose === 'tea';
+  tr.board.visible = pose === 'draw';
   tr.lantern.rotation.z = 0.03 + Math.sin(t * 2.0 + tr.seed + Math.sin(ph) * 0.7) * (0.10 + 0.16 * movingF);
   tr.lantern.rotation.x = -0.06 * movingF + Math.sin(ph * 2.0) * 0.05 * movingF;
   const fl = 0.88 + 0.09 * Math.sin(t * 7.3 + tr.seed) + 0.03 * Math.sin(t * 13.1 + tr.seed * 2.0);
-  tr.light.intensity = (breathing ? 2.4 : 1.8) * fl;
-  tr.glow.material.opacity = (0.60 + (breathing ? 0.12 : 0.0)) * fl;
-  tr.glass.material.emissiveIntensity = 2.2 * fl;
+  tr.light.intensity = (breathing ? 2.3 : 1.7) * fl;
+  tr.glow.material.opacity = (0.58 + (breathing ? 0.12 : 0.0)) * fl;
+  tr.glass.material.emissiveIntensity = 2.1 * fl;
   if (tr.mark) { tr.mark.material.opacity = 0.62 + 0.28 * Math.sin(t * 1.7 + tr.seed); tr.markGlow.material.opacity = 0.40 + 0.22 * Math.sin(t * 1.7 + tr.seed); }
   if (tr.orb) {
-    const oy = 1.80 + Math.sin(t * 1.5 + tr.seed) * 0.05;
+    const oy = 2.05 + Math.sin(t * 1.5 + tr.seed) * 0.05;
     tr.orb.position.y = oy; tr.orbGlow.position.y = oy;
-    tr.orbGlow.material.opacity = breathing ? 1.0 : 0.78 + Math.sin(t * 2.4 + tr.seed) * 0.1;
+    tr.orbGlow.material.opacity = breathing ? 1.0 : 0.76 + Math.sin(t * 2.4 + tr.seed) * 0.1;
   }
+  // chat bubble fade (마지막 0.8초)
+  if (tr.chatSprite && tr.chatSprite.visible) {
+    const left = tr.chatUntil - elapsed;
+    if (left <= 0) { tr.chatSprite.visible = false; }
+    else {
+      const k = Math.min(1, left / 0.8);
+      tr.chatSprite.material.opacity = k;
+      tr.chatSprite.position.y = 2.70 + (1 - k) * 0.12;
+    }
+  }
+  if (tr.nameSprite) tr.nameSprite.material.opacity = (pose === 'lie' ? 0.55 : 0.95);
 }
 function setStatus(tr, text) {
   text = String(text || '').slice(0, 16).trim();
@@ -2321,19 +2169,33 @@ function setStatus(tr, text) {
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false }));
-    sp.scale.set(2.6, 0.65, 1); sp.position.set(0, 2.02, 0);
+    sp.scale.set(2.4, 0.6, 1); sp.position.set(0, 2.26, 0);
     tr.root.add(sp);
     tr.statusSprite = sp; tr.statusCanvas = cv;
   }
   const ctx = tr.statusCanvas.getContext('2d');
   ctx.clearRect(0, 0, 256, 64);
-  ctx.font = '500 34px -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+  ctx.font = '500 32px -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.shadowColor = 'rgba(4, 8, 24, 0.9)'; ctx.shadowBlur = 10;
   ctx.fillStyle = 'rgba(243, 237, 222, 0.96)';
   ctx.fillText(text, 128, 34);
   tr.statusSprite.material.map.needsUpdate = true;
   tr.statusSprite.visible = true;
+}
+
+/* golden resonance rings (metal · when the singing bowl rings) */
+let resonanceEl = null, resonanceLast = 0;
+function pulseResonance() {
+  if (!TH.resonance) return;
+  const now = performance.now();
+  if (now - resonanceLast < 900) return;
+  resonanceLast = now;
+  if (!resonanceEl) resonanceEl = document.getElementById('resonance');
+  if (!resonanceEl) return;
+  resonanceEl.classList.remove('go');
+  void resonanceEl.offsetWidth;
+  resonanceEl.classList.add('go');
 }
 
 /* ------------------------------------------------------------------ */
@@ -2466,7 +2328,17 @@ function buildAmbient() {
   function wetSend(g, w) { const s = ctx.createGain(); s.gain.value = w; g.connect(s); s.connect(wet); track(s); }
   audio.windGain = null; audio.lapGain = null;
 
-  if (EL === 'wood') {
+  if (EL === 'hub') {
+    // 廣 · 중앙 광장 — 잔잔한 바람 + 물결 스침 + 아주 먼 종 울림(예약)
+    const w1 = loopNoise(0.8); const b1 = bq('bandpass', 460, 0.42); const g1 = gn(0.16);
+    w1.connect(b1); b1.connect(g1); g1.connect(out); lfo(0.06, 0.05, g1.gain); wetSend(g1, 0.3);
+    const lp = loopNoise(0.9); const lb = bq('bandpass', 720, 0.7); const lg2 = gn(0.06);
+    lp.connect(lb); lb.connect(lg2); lg2.connect(out); lfo(0.11, 0.028, lg2.gain); wetSend(lg2, 0.35);
+    const sub = loopNoise(0.7); const sl = bq('lowpass', 110, 0.5); const sg0 = gn(0.03);
+    sub.connect(sl); sl.connect(sg0); sg0.connect(out);
+    const hi = loopNoise(1.1, white); const hb = bq('bandpass', 5200, 1.1); const hg = gn(0.012);
+    hi.connect(hb); hb.connect(hg); hg.connect(out); lfo(0.09, 0.005, hg.gain);
+  } else if (EL === 'wood') {
     // 木 · 봄 숲 — 나뭇잎 사각거림(중고역) + 맑은 시냇물 + 새 지저귐(예약). 저역 거의 없음
     const r1 = loopNoise(1.0, white); const b1 = bq('bandpass', 2200, 0.55); const g1 = gn(0.105);
     r1.connect(b1); b1.connect(g1); g1.connect(out); lfo(0.13, 0.04, g1.gain); wetSend(g1, 0.25);
@@ -2602,7 +2474,10 @@ function playRainDrop() {
 function ambientTick(t) {
   if (!audio.on || !audio.ctx) return;
   const nx = audio.ambNext;
-  if (EL === 'wood') {
+  if (EL === 'hub') {
+    if (t >= nx.a) { nx.a = t + 6.5 + Math.random() * 7.5; playCeladonBell(); }
+    if (t >= nx.b) { nx.b = t + 18 + Math.random() * 14; playGlassHarpNote(); }
+  } else if (EL === 'wood') {
     if (t >= nx.a) { nx.a = t + 1.5 + Math.random() * 2.8; playBirdCall(); }
   } else if (EL === 'fire') {
     if (t >= nx.a) { nx.a = t + 0.16 + Math.random() * 0.38; playFireCrackleBurst(); }
@@ -2799,10 +2674,17 @@ function chimeTick(t) {
 /* ------------------------------------------------------------------ */
 /* local player + camera                                               */
 /* ------------------------------------------------------------------ */
-const me = makeTraveler({ orb: false, color: 0xa0353f });
+const MY_PROFILE = (function () { try { return NookSaju.getProfile(); } catch (e) { return null; } })();
+const MY_RES = MY_PROFILE ? NookSaju.sajuFromProfile(MY_PROFILE) : null;
+const MY_DAYSTEM = MY_RES ? MY_RES.pillars[2].p.stem : 0;
+const MY_DAYBRANCH = MY_RES ? MY_RES.pillars[2].p.branch : 0;
+const MY_EL = NookSaju.STEM_ELEM[MY_DAYSTEM];
+const MY_ILJU = NookSaju.STEM_KO[MY_DAYSTEM] + NookSaju.BRANCH_KO[MY_DAYBRANCH];
+const MY_GENDER = (MY_PROFILE && MY_PROFILE.g === 'm') ? 'm' : 'f';
+const me = makeTraveler({ orb: false, element: MY_EL, gender: MY_GENDER, name: MY_ILJU });
 me.group.name = 'traveler';
 scene.add(me.group);
-const P = { x: START.x, z: START.z, y: groundH(START.x, START.z), dir: Math.PI, speed: 0, breath: false, lastStep: -1 };
+const P = { x: START.x, z: START.z, y: groundH(START.x, START.z), dir: MAP.facing !== undefined ? MAP.facing : Math.PI, speed: 0, breath: false, lastStep: -1, pose: '', ds: MY_DAYSTEM, db: MY_DAYBRANCH, g: MY_GENDER };
 me.root.rotation.y = P.dir;
 me.group.position.set(P.x, P.y, P.z);
 
@@ -2875,22 +2757,24 @@ function rodTipWorld() {
   return _tipV.clone();
 }
 function waterReach(x, z) {
-  let px = x, pz = z;
-  for (let i = 0; i < 60; i++) {
-    if (isWaterAt(px, pz) && lakeSD(px, pz) < -0.8) return Math.hypot(px - x, pz - z);
-    const dx = LAKE.cx - px, dz = LAKE.cz - pz, dd = Math.hypot(dx, dz) || 1;
-    px += dx / dd * 0.32; pz += dz / dd * 0.32;
+  for (let r = 0.4; r <= 4.4; r += 0.35) {
+    const n = Math.max(10, Math.round(r * 7));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      if (isWaterAt(px, pz) && MAP.depthOK(px, pz)) return r;
+    }
   }
   return 99;
 }
 function canFishHere() {
-  return stoneInfo(P.x, P.z).d < STONE_HALF || waterReach(P.x, P.z) < 3.1;
+  return waterReach(P.x, P.z) < 3.2;
 }
 function fishCastTarget() {
-  const w = waterPointNear(P.x, P.z, 2.3);
-  const a = Math.random() * 6.283, r = Math.random() * 0.5;
+  const w = waterPointNear(P.x, P.z, 1.4);
+  const a = Math.random() * 6.283, r = Math.random() * 0.4;
   let tx = w.x + Math.cos(a) * r, tz = w.z + Math.sin(a) * r;
-  if (!isWaterAt(tx, tz) || lakeSD(tx, tz) > -0.7) { tx = w.x; tz = w.z; }
+  if (!isWaterAt(tx, tz) || !MAP.depthOK(tx, tz)) { tx = w.x; tz = w.z; }
   return { x: tx, z: tz };
 }
 function setFishBtnMode(mode) {
@@ -2911,7 +2795,7 @@ function startFishing() {
   bobber.position.set(tgt.x, WATER_Y + 0.04, tgt.z);
   setFishBtnMode('wait');
   updateFishBtnVisibility();
-  showPulse('찌를 호수에 던졌어…');
+  showPulse('찌를 물에 던졌어…');
 }
 function cancelFishing(silent) {
   if (fishing.state === 'idle') return;
@@ -2999,34 +2883,41 @@ function updateFishing(dt, t) {
   }
 }
 
-let camYaw = 0.0;
-let camPitch = 0.17;
-let camDist = 7.0;
-let camLift = 2.5;
+let camYaw = CAM.yaw;
+let camPitch = CAM.pitch;
+let camDist = CAM.dist;
+let camLift = CAM.lift;
+let starLift = 0;
+let camHeight = CAM.height;
 let calm = false;
 let camShake = 0;
 const camPos = new THREE.Vector3();
 const camTarget = new THREE.Vector3();
 
 // keep the traveller visible: raise the camera so the sight-line from the camera to the
-// traveller's chest clears the terrain between them (island lip, hill shoulders, boulders)
+// traveller's upper body clears the terrain between them
 function camClearY(tx, ty, tz, cx, cz) {
-  let need = Math.max(terrainBase(cx, cz), WATER_Y) + 0.95;
+  let need = groundH(cx, cz) + 0.95;
   const N = 9;
   for (let i = 2; i <= N; i++) {
     const t = i / N;
     const x = tx + (cx - tx) * t, z = tz + (cz - tz) * t;
-    const gh = Math.max(groundH(x, z), WATER_Y);
+    const gh = groundH(x, z);
     const req = ty + (gh + 0.85 - ty) / t;
     if (req > need) need = req;
   }
-  return Math.min(need, ty + 10.0);
+  return Math.min(need, ty + 8.0);
 }
 function updateCamera(dt, snap) {
-  if (calm) camYaw += dt * 0.065;
-  const tx = P.x, ty = P.y + camLift, tz = P.z;
-  const ch = Math.cos(camPitch) * camDist, sv = Math.sin(camPitch) * camDist;
-  let cx = tx + Math.sin(camYaw) * ch, cy = ty + sv, cz = tz + Math.cos(camYaw) * ch;
+  if (calm) camYaw += dt * 0.05;
+  // 낮고 넓게, 시선은 머리 위로 — 캐릭터는 화면 아래 작게, 하늘·거대 건축이 70%를 채운다
+  starLift += ((P.pose === 'stargaze' ? 5.2 : 0) - starLift) * (1 - Math.exp(-2.2 * dt));
+  const tx = P.x, ty = P.y + camLift + starLift, tz = P.z;
+  const ch = Math.cos(camPitch) * camDist;
+  let cx = tx + Math.sin(camYaw) * ch, cz = tz + Math.cos(camYaw) * ch;
+  let cy = P.y + camHeight + Math.sin(camPitch) * camDist;
+  const minGround = groundH(cx, cz) + 0.8;
+  if (cy < minGround) cy = minGround;
   const minY = camClearY(tx, ty, tz, cx, cz);
   if (cy < minY) cy = minY;
   const k = snap ? 1 : 1 - Math.exp(-6.5 * dt);
@@ -3047,6 +2938,8 @@ function updateCamera(dt, snap) {
 /* ------------------------------------------------------------------ */
 const keys = new Set();
 window.addEventListener('keydown', (e) => {
+  const tg = e.target;
+  if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   keys.add(e.code);
 });
@@ -3092,7 +2985,7 @@ canvas.addEventListener('pointermove', (e) => {
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   drag.x = e.clientX; drag.y = e.clientY;
   camYaw -= dx * 0.0052;
-  camPitch = clamp(camPitch + dy * 0.0032, 0.04, 0.72);
+  camPitch = clamp(camPitch + dy * 0.0032, -0.14, 0.60);
 });
 canvas.addEventListener('pointerup', (e) => { if (drag && e.pointerId === drag.id) drag = null; });
 canvas.addEventListener('pointercancel', (e) => { if (drag && e.pointerId === drag.id) drag = null; });
@@ -3127,20 +3020,33 @@ function postJSON(path, body) {
 const players = new Map();
 let registered = false;
 function createRemote(o) {
-  const tr = makeTraveler({ orb: true, color: 0x7a3f5a });
+  let el = '수', ilju = '';
+  if (typeof o.ds === 'number' && o.ds >= 0 && o.ds <= 9) {
+    el = NookSaju.STEM_ELEM[o.ds];
+    ilju = NookSaju.STEM_KO[o.ds] + ((typeof o.db === 'number' && o.db >= 0 && o.db <= 11) ? NookSaju.BRANCH_KO[o.db] : '');
+  }
+  const g = o.g === 'm' ? 'm' : 'f';
+  const tr = makeTraveler({ orb: false, element: el, gender: g, name: ilju || '···' });
+  tr.sid = o.id; tr.ds = o.ds; tr.db = o.db; tr.g = o.g || '';
   tr.x = Number.isFinite(o.x) ? o.x : 0;
   tr.z = Number.isFinite(o.z) ? o.z : 4;
   tr.dir = Number.isFinite(o.dir) ? o.dir : 0;
   tr.tx = tr.x; tr.tz = tr.z; tr.tdir = tr.dir;
   tr.y = groundH(tr.x, tr.z);
   tr.hasPos = true; tr.breath = false; tr.nearCool = 0;
+  tr.pose = o.pose || '';
   tr.group.position.set(tr.x, tr.y, tr.z);
   tr.root.rotation.y = tr.dir;
   scene.add(tr.group);
   return tr;
 }
 function onState(d) {
+  const first = !registered;
   registered = true;
+  if (first) {
+    // 공개 표식(일주·성별)만 서버로 — 생년월일 원본은 보내지 않는다
+    postJSON(`/api/room/${EL}/profile`, { sid, ds: MY_DAYSTEM, db: MY_DAYBRANCH, g: MY_GENDER });
+  }
   if (typeof d.count === 'number') countEl.textContent = String(d.count);
   const seen = new Set();
   (d.occupants || []).forEach((o) => {
@@ -3153,9 +3059,12 @@ function onState(d) {
       return;
     }
     let rp = players.get(o.id);
+    const changed = rp && (rp.ds !== o.ds || rp.g !== (o.g || '') || rp.db !== o.db);
+    if (rp && changed) { scene.remove(rp.group); disposeTraveler(rp); players.delete(o.id); rp = null; }
     if (!rp) { rp = createRemote(o); players.set(o.id, rp); }
     rp.tx = o.x; rp.tz = o.z; rp.tdir = o.dir;
     rp.breath = !!o.breath;
+    rp.pose = o.pose || '';
     setStatus(rp, o.status);
   });
   for (const [id, rp] of players) {
@@ -3187,6 +3096,9 @@ function connect() {
   es.addEventListener('lantern', (e) => { try { onLantern(JSON.parse(e.data)); } catch (_) {} });
   es.addEventListener('ripple', (e) => { try { onRipple(JSON.parse(e.data)); } catch (_) {} });
   es.addEventListener('campfire', (e) => { try { onCampfire(JSON.parse(e.data)); } catch (_) {} });
+  es.addEventListener('chat', (e) => { try { onChatEvent(JSON.parse(e.data)); } catch (_) {} });
+  es.addEventListener('lantern_touch', (e) => { try { onTouchEvent(JSON.parse(e.data)); } catch (_) {} });
+  es.addEventListener('instr', (e) => { try { onInstrEvent(JSON.parse(e.data)); } catch (_) {} });
   es.onopen = () => { document.body.dataset.net = 'on'; };
   es.onerror = () => { registered = false; document.body.dataset.net = 'reconnecting'; };
 }
@@ -3223,6 +3135,7 @@ function updatePlayer(dt, t, nowMs) {
   let movingF = 0;
   if (vlen > 0.06) {
     if (fishing.state === 'casting' || fishing.state === 'waiting' || fishing.state === 'bite') cancelFishing(true);
+    if (P.pose) setPose('');
     vx /= vlen; vz /= vlen;
     P.speed = lerp(P.speed, SPEED * Math.min(1, vlen), 1 - Math.exp(-6 * dt));
     const nx = P.x + vx * P.speed * dt;
@@ -3376,6 +3289,200 @@ function updateWaterLights() {
 }
 
 /* ------------------------------------------------------------------ */
+/* v6 소셜 — 한 줄 말풍선 대화 · 등불 맞대기(구름 점수) · 악기 합주 · 포즈   */
+/* ------------------------------------------------------------------ */
+const CHAT_FORBIDDEN = ['기운', '쉬어 가', '비어 있는', '공기', '축', 'http', 'www.', '.com', '.net', '.kr', '카톡', '오픈채팅', '대출', '광고', '판매', '구매', '링크', '@'];
+const CHAT_AD_RE = /\d[\d\-\s]{5,}\d/;
+function chatAllowed(t) {
+  if (!t || t.length > 40) return false;
+  const low = t.toLowerCase();
+  for (let i = 0; i < CHAT_FORBIDDEN.length; i++) if (low.indexOf(CHAT_FORBIDDEN[i]) >= 0) return false;
+  if (CHAT_AD_RE.test(t)) return false;
+  return true;
+}
+function onChatEvent(d) {
+  if (d.from === sid) { setChat(me, d.text, 6.0); return; }
+  const rp = players.get(d.from);
+  if (rp) setChat(rp, d.text, 6.0);
+}
+function showChatBar() {
+  const bar = document.getElementById('chatBar'); if (!bar) return;
+  if (calm) setCalm(false);
+  bar.hidden = false;
+  const inp = document.getElementById('chatInput');
+  if (inp) { inp.value = ''; setTimeout(() => { try { inp.focus(); } catch (_) {} }, 30); }
+}
+function hideChatBar() { const bar = document.getElementById('chatBar'); if (bar) bar.hidden = true; try { document.activeElement && document.activeElement.blur(); } catch (_) {} }
+function sendChat() {
+  const inp = document.getElementById('chatInput'); if (!inp) return;
+  const t = String(inp.value || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (!t) return;
+  if (!chatAllowed(t)) { showPulse('그 말은 보낼 수 없습니다. 다른 말로 해 볼까요?'); return; }
+  if (!registered) { showPulse('연결 중…'); return; }
+  fetch(`/api/room/${EL}/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, text: t }) })
+    .then((r) => r.json())
+    .then((d) => { if (d && d.ok) { inp.value = ''; hideChatBar(); } else { showPulse(d && d.error === 'slow down' ? '조금 천천히 보내 주세요' : '그 말은 보낼 수 없습니다'); } })
+    .catch(() => { showPulse('연결이 잠시 끊겼어요'); });
+}
+
+/* ---- 등불 맞대기: 머리 위 반투명 빛 구름에 점수 숫자만 ---- */
+const puffs = [];
+let cloudFxEl = null;
+function spawnPuff(sidOrNull, score) {
+  if (!cloudFxEl) cloudFxEl = document.getElementById('cloudFx');
+  if (!cloudFxEl) return;
+  const el = document.createElement('div');
+  el.className = 'cloud-puff';
+  const num = document.createElement('span'); num.className = 'cp-num'; num.textContent = String(score);
+  el.appendChild(num);
+  cloudFxEl.appendChild(el);
+  // 애니메이션 재시작
+  void el.offsetWidth;
+  el.classList.add('show');
+  puffs.push({ el: el, sid: sidOrNull, until: elapsed + 5.0 });
+}
+const _proj = new THREE.Vector3();
+function headScreenPos(worldPos, out) {
+  _proj.set(worldPos.x, worldPos.y + 2.18, worldPos.z).project(camera);
+  out.x = (_proj.x * 0.5 + 0.5) * window.innerWidth;
+  out.y = (-_proj.y * 0.5 + 0.5) * window.innerHeight;
+  out.ok = _proj.z < 1 && out.x > -80 && out.x < window.innerWidth + 80 && out.y > -60 && out.y < window.innerHeight + 60;
+  return out;
+}
+function updatePuffs() {
+  for (let i = puffs.length - 1; i >= 0; i--) {
+    const pf = puffs[i];
+    if (elapsed > pf.until) { if (pf.el.parentNode) pf.el.parentNode.removeChild(pf.el); puffs.splice(i, 1); continue; }
+    let pos = null;
+    if (pf.sid === null) pos = me.group.position;
+    else { const rp = players.get(pf.sid); if (rp) pos = rp.group.position; }
+    if (!pos) { pf.el.style.opacity = '0'; continue; }
+    const sp = headScreenPos(pos, pf.scr || (pf.scr = {}));
+    if (!sp.ok) { pf.el.style.opacity = '0'; continue; }
+    pf.el.style.left = sp.x.toFixed(1) + 'px';
+    pf.el.style.top = sp.y.toFixed(1) + 'px';
+  }
+}
+/* 등불 맞대기 빛 줄기 */
+const beams = [];
+const _b1 = new THREE.Vector3(), _b2 = new THREE.Vector3();
+function spawnBeam(a, b) {
+  a.lantern.getWorldPosition(_b1); b.lantern.getWorldPosition(_b2);
+  const geo = new THREE.BufferGeometry().setFromPoints([_b1.clone(), _b2.clone()]);
+  const mat = new THREE.LineBasicMaterial({ color: 0xfbecb1, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const line = new THREE.Line(geo, mat); line.frustumCulled = false; line.renderOrder = 6;
+  scene.add(line);
+  const mid = _b1.clone().add(_b2).multiplyScalar(0.5);
+  const gl = addGlowSprite(mid.x, mid.y, mid.z, 1.6, 1.6, 0xfbecb1, 0.85);
+  beams.push({ line: line, gl: gl, age: 0, life: 1.9 });
+}
+function updateBeams(dt) {
+  for (let i = beams.length - 1; i >= 0; i--) {
+    const b = beams[i]; b.age += dt;
+    const k = 1 - b.age / b.life;
+    if (k <= 0) { scene.remove(b.line); b.line.geometry.dispose(); b.line.material.dispose(); scene.remove(b.gl); beams.splice(i, 1); continue; }
+    b.line.material.opacity = 0.95 * k;
+    b.gl.material.opacity = 0.9 * k;
+    b.gl.scale.setScalar(1.6 + (1 - k) * 2.6);
+  }
+}
+let nearRemote = null, touchShown = false, touchCool = 0;
+function doTouch() {
+  const rp = nearRemote; if (!rp || !rp.sid || elapsed < touchCool) return;
+  if (!(rp.ds >= 0 && rp.db >= 0)) { showPulse('아직 상대의 일주를 읽는 중이에요'); return; }
+  const r2 = NookSaju.dayPairScore(MY_DAYSTEM, MY_DAYBRANCH, rp.ds, rp.db);
+  touchCool = elapsed + 1.2;
+  postJSON(`/api/room/${EL}/touch`, { sid, to: rp.sid, score: r2.score, tag: r2.tag, line: r2.line });
+}
+function playTouchChime() {
+  if (!audio.on || !audio.ctx) return;
+  softBell(880.0, 0, 0.07, 3.2, 'sine');
+  softBell(1318.51, 0.12, 0.05, 3.6, 'sine');
+  softBell(659.25, 0.24, 0.035, 3.2, 'triangle');
+}
+function onTouchEvent(d) {
+  const aIsMe = d.from === sid, bIsMe = d.to === sid;
+  const aTr = aIsMe ? me : players.get(d.from);
+  const bTr = bIsMe ? me : players.get(d.to);
+  if (aTr) spawnPuff(aIsMe ? null : d.from, d.score);
+  if (bTr) spawnPuff(bIsMe ? null : d.to, d.score);
+  if (aTr && bTr) spawnBeam(aTr, bTr);
+  if (aIsMe || bIsMe) { showPulse('등불을 맞댔어 · 궁합 ' + d.score + '점' + (d.tag ? ' · ' + d.tag : '')); playTouchChime(); }
+  else if (audio.on && audio.ctx) softBell(1174.66, 0, 0.02, 2.6, 'sine');
+}
+
+/* ---- 포즈 (서기 · 앉기 · 눕기 · 차 마시기 · 그리기 · 별 보기) ---- */
+let camPitchBeforeStar = null;
+function setPose(p) {
+  if (p === P.pose) return;
+  if (p === 'stargaze') { camPitchBeforeStar = camPitch; camPitch = -0.14; }
+  else if (P.pose === 'stargaze' && camPitchBeforeStar !== null) { camPitch = camPitchBeforeStar; camPitchBeforeStar = null; }
+  P.pose = p; me.pose = p;
+  const row = document.getElementById('poseRow');
+  if (row) {
+    row.querySelectorAll('.pose-btn').forEach((b) => b.classList.toggle('on', (b.dataset.pose || '') === p));
+    if (p) row.hidden = true;
+  }
+  if (registered) postJSON(`/api/room/${EL}/pose`, { sid, pose: p });
+  const msg = { '': '일어섰습니다', sit: '조용히 앉았습니다', lie: '별을 보며 누웠습니다', tea: '차를 한 모금', draw: '그림을 그리는 중', stargaze: '나란히 별을 보는 중' };
+  if (p) showPulse(msg[p] || '');
+}
+
+function instrSound(note, vol) {
+  if (!audio.on || !audio.ctx) return;
+  const f = INSTR_SCALE[Math.max(0, Math.min(6, note | 0))];
+  if (EL === 'metal' || EL === 'hub') { softBell(f, 0, 0.10 * vol, 5.0, 'sine'); softBell(f * 2.71, 0.02, 0.028 * vol, 2.4, 'sine'); pulseResonance(); }
+  else if (EL === 'water') { softBell(f, 0, 0.07 * vol, 3.8, 'sine'); softBell(f * 2.004, 0.03, 0.02 * vol, 2.2, 'triangle'); }
+  else if (EL === 'wood') { softBell(f, 0, 0.065 * vol, 2.4, 'triangle'); noiseBurst(0.08, 'bandpass', f * 2.2, 2.0, 0.03 * vol, 0.4); }
+  else if (EL === 'fire') { softBell(f * 0.5, 0, 0.10 * vol, 3.0, 'sine'); noiseBurst(0.16, 'lowpass', 260, 0.8, 0.06 * vol, 0.3); }
+  else { softBell(f * 0.75, 0, 0.085 * vol, 4.2, 'sine'); softBell(f * 1.5, 0.02, 0.03 * vol, 2.8, 'triangle'); }
+}
+function doInstrument() {
+  if (!INSTR_POS.ok) return;
+  let idx;
+  if (elapsed - instrLastT < 2.8) idx = (instrLastIdx + 2 + Math.floor(Math.random() * 3)) % 7;   // 화음(3도·4도·5도)
+  else idx = [0, 2, 4, 3, 5][Math.floor(Math.random() * 5)];
+  instrLastT = elapsed; instrLastIdx = idx; instrPulseT = elapsed;
+  instrSound(idx, 1.0);
+  if (registered) postJSON(`/api/room/${EL}/instr`, { sid, note: idx });
+}
+function onInstrEvent(d) {
+  if (d.from === sid) return;
+  instrSound(d.note, 0.42);
+  showPulse('누군가 악기를 울렸습니다');
+}
+
+function updateSocial(dt, t) {
+  // 가장 가까운 상대 → 등불 맞대기 버튼
+  let best = null, bd = 3.5;
+  for (const rp of players.values()) {
+    const d = Math.hypot(rp.x - P.x, rp.z - P.z);
+    if (d < bd) { bd = d; best = rp; }
+  }
+  nearRemote = best;
+  const btnTouch = document.getElementById('btnTouch');
+  if (btnTouch) {
+    const show = !!best;
+    if (show !== touchShown) { btnTouch.hidden = !show; touchShown = show; }
+    if (show) { const txt = document.getElementById('btnTouchTxt'); if (txt) txt.textContent = '등불 맞대기'; }
+  }
+  // 악기 근접
+  const btnInstr = document.getElementById('btnInstr');
+  if (btnInstr && INSTR_POS.ok) {
+    const d = Math.hypot(P.x - INSTR_POS.x, P.z - INSTR_POS.z);
+    const show = d < 3.0;
+    if (show !== instrShown) { btnInstr.hidden = !show; instrShown = show; }
+    if (instrGlow) {
+      const k = Math.exp(-Math.pow(t - instrPulseT, 2) * 2.2);
+      instrGlow.material.opacity = 0.16 + 0.5 * k;
+      instrGlow.scale.setScalar(1.5 * (1 + 0.45 * k));
+    }
+  }
+  updatePuffs();
+  updateBeams(dt);
+}
+
+/* ------------------------------------------------------------------ */
 /* HUD buttons / pulse / calm / sound                                  */
 /* ------------------------------------------------------------------ */
 let pulseTimer = 0;
@@ -3495,6 +3602,27 @@ document.getElementById('btnLantern').addEventListener('click', () => {
   if (!registered) { showPulse('연결 중…'); return; }
   postJSON(`/api/room/${EL}/lantern`, { sid });
 });
+(function bindSocialUI() {
+  const btnChat = document.getElementById('btnChat');
+  if (btnChat) btnChat.addEventListener('click', () => { const bar = document.getElementById('chatBar'); if (bar && !bar.hidden) hideChatBar(); else showChatBar(); });
+  const chatSend = document.getElementById('chatSend');
+  if (chatSend) chatSend.addEventListener('click', sendChat);
+  const chatClose = document.getElementById('chatClose');
+  if (chatClose) chatClose.addEventListener('click', hideChatBar);
+  const chatInput = document.getElementById('chatInput');
+  if (chatInput) chatInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); sendChat(); } });
+  if (chatInput) chatInput.addEventListener('keyup', (e) => e.stopPropagation());
+  const btnPose = document.getElementById('btnPose');
+  const poseRow = document.getElementById('poseRow');
+  if (btnPose && poseRow) btnPose.addEventListener('click', () => { poseRow.hidden = !poseRow.hidden; });
+  if (poseRow) poseRow.querySelectorAll('.pose-btn').forEach((b) => b.addEventListener('click', () => setPose(b.dataset.pose || '')));
+  const btnInstr = document.getElementById('btnInstr');
+  if (btnInstr) btnInstr.addEventListener('click', doInstrument);
+  const btnInstrTxt = document.getElementById('btnInstrTxt');
+  if (btnInstrTxt) btnInstrTxt.textContent = INSTR_LABEL[EL] || '울리기';
+  const btnTouch = document.getElementById('btnTouch');
+  if (btnTouch) btnTouch.addEventListener('click', doTouch);
+})();
 document.getElementById('btnRipple').addEventListener('click', () => {
   if (!registered) { showPulse('연결 중…'); return; }
   postJSON(`/api/room/${EL}/ripple`, { sid });
@@ -3610,6 +3738,9 @@ function frame(nowMs) {
   updateLanterns(dt, elapsed);
   updateRipples(dt);
   updateCampfire(dt, elapsed);
+  updatePortals(dt);
+  updateSocial(dt, elapsed);
+  if (WORLD_HOOKS.update) WORLD_HOOKS.update(dt, elapsed);
   updateFishing(dt, elapsed);
   updateSplashes(dt);
   ambientTick(elapsed);
@@ -3648,8 +3779,18 @@ if (DEBUG) window.__nook = {
   get nearFire() { return nearFireSpot(); },
   get campfire() { return { level: +campfire.level.toFixed(2), target: campfire.target, cd: +fireCooldownRemain().toFixed(1) }; },
   get sajuOpen() { return !!(window.NookSajuUI && window.NookSajuUI.isOpen()); },
+  get portals() { return PORTALS.map(p => ({ el: p.el, x: +p.x.toFixed(2), z: +p.z.toFixed(2), r: p.r, back: !!p.back })); },
+  get pose() { return P.pose; },
+  get ilju() { return MY_ILJU; },
+  get gender() { return MY_GENDER; },
+  get nearRemote() { return nearRemote ? nearRemote.sid : null; },
+  get instr() { return { x: +INSTR_POS.x.toFixed(2), z: +INSTR_POS.z.toFixed(2), ok: INSTR_POS.ok }; },
+  chat(text) { const tr = text; setChat(me, tr, 6.0); },
+  touch() { doTouch(); },
+  setPose(p) { setPose(p); },
+  playInstr() { doInstrument(); },
   get el() { return EL; },
-  get theme() { return { el: EL, han: HAN[EL], sub: ROOM_SUB[EL], fog: TH.fog.color, exposure: TH.exposure, particles: particleLayers.length, flowers: !!TH.flowers, props: TH.props.slice() }; },
+  get theme() { return { el: EL, han: HAN[EL], sub: ROOM_SUB[EL], fog: TH.fog.color, exposure: TH.exposure, particles: particleLayers.length, flowers: !!TH.flowers, props: (TH.props || []).slice() }; },
   openEl() { openElSheet(); },
   closeEl() { closeElSheet(); },
   setJoy(x, y) { joy.x = x; joy.y = y; },
@@ -3663,13 +3804,25 @@ if (DEBUG) window.__nook = {
     if (o.pitch !== undefined) camPitch = o.pitch;
     if (o.dist !== undefined) camDist = o.dist;
     if (o.ty !== undefined) camLift = o.ty;
+    if (o.h !== undefined) camHeight = o.h;
     updateCamera(0, true);
   },
   walkable(x, z) { return isWalkable(x, z); },
   ground(x, z) { return +groundH(x, z).toFixed(2); },
   surface(x, z) { return surfaceAt(x, z); },
-  lakeSD(x, z) { return +lakeSD(x, z).toFixed(2); },
-  islandId(x, z) { return +islandId(x, z).toFixed(2); },
+  mapAt(x, z) { return { h: +groundH(x, z).toFixed(2), water: isWaterAt(x, z), walk: isWalkable(x, z), surf: surfaceAt(x, z) }; },
+  get camp() { return { x: CAMPFIRE.x, z: CAMPFIRE.z }; },
+  findFish() {
+    let best = null;
+    for (let r = 2; r <= 30 && !best; r += 1) {
+      for (let a = 0; a < 48; a++) {
+        const th = (a / 48) * Math.PI * 2;
+        const x = Math.cos(th) * r, z = Math.sin(th) * r;
+        if (isWalkable(x, z) && waterReach(x, z) < 2.7) { best = { x: +x.toFixed(2), z: +z.toFixed(2), reach: +waterReach(x, z).toFixed(2) }; break; }
+      }
+    }
+    return best;
+  },
   audio() { return { on: audio.on, muted: soundMuted, state: audio.ctx ? audio.ctx.state : 'none', initialized: !!audio.ctx, bgm: !!audio.bgm }; },
   bgmVolume(v) { if (audio.bgm) audio.bgm.setVolume(v); return v; },
   audioIsolate() {   // verification only: cut the ambience beds and hold scheduled voices
