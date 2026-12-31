@@ -27,7 +27,7 @@ PUBLIC = os.path.join(ROOT, "public")
 PORT = int(os.environ.get("PORT", "8787"))
 HOST = os.environ.get("HOST", "0.0.0.0")
 
-ROOMS = ("water", "wood", "fire", "earth", "metal")
+ROOMS = ("hub", "water", "wood", "fire", "earth", "metal")
 ANCHORS = 8  # anchor slots per room (front-end maps slot -> scene position)
 
 # Short one-line status presets only (no free text -> no spam / abuse).
@@ -45,6 +45,34 @@ STATUS_PRESETS = (
 )
 MAX_STATUS_LEN = 16
 SID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+
+# ---- 근접 한 줄 대화 / 등불 맞대기 / 합주 ---------------------------------- #
+MAX_CHAT_LEN = 40
+CHAT_COOLDOWN = 1.5
+TOUCH_COOLDOWN = 2.5
+TOUCH_RANGE = 6.0
+INSTR_COOLDOWN = 0.12
+CHAT_BANNED = ("기운", "쉬어 가", "비어 있는", "공기", "축", "http", "www.", ".com", ".net", ".kr",
+               "카톡", "오픈채팅", "텔레그램", "대출", "광고", "판매", "구매", "링크", "@")
+CHAT_AD_RE = re.compile(r"(\d[\d\-\s]{5,}\d)")
+POSES = ("", "sit", "lie", "tea", "draw", "stargaze")
+
+
+def clean_chat(text):
+    """Return a trimmed one-line message (<= MAX_CHAT_LEN) or None when it is not allowed."""
+    if not isinstance(text, str):
+        return None
+    t = " ".join(text.replace("\n", " ").replace("\r", " ").replace("\t", " ").split())
+    t = "".join(ch for ch in t if ch >= " " and ch != "\x7f")
+    if not t or len(t) > MAX_CHAT_LEN:
+        return None
+    low = t.lower()
+    for b in CHAT_BANNED:
+        if b in low:
+            return None
+    if CHAT_AD_RE.search(t):
+        return None
+    return t
 
 STARTED = time.time()
 LOCK = threading.RLock()
@@ -73,6 +101,11 @@ def snapshot(el):
                 "x": o.get("x", 0.0),
                 "z": o.get("z", 0.0),
                 "dir": o.get("dir", 0.0),
+                # 공개 표식: 일주(일간 0~9 · 일지 0~11)와 성별 (생년월일 원본은 서버로 보내지 않는다)
+                "ds": o.get("ds", -1),
+                "db": o.get("db", -1),
+                "g": o.get("g", ""),
+                "pose": o.get("pose", ""),
             }
             for o in occupants
         ],
@@ -122,6 +155,13 @@ def register(el, sid):
         "x": 0.0,
         "z": 0.0,
         "dir": 0.0,
+        "ds": -1,
+        "db": -1,
+        "g": "",
+        "pose": "",
+        "last_chat": 0.0,
+        "last_touch": 0.0,
+        "last_instr": 0.0,
         "queue": q,
         "gen": 1,
         "last_seen": time.time(),
@@ -310,7 +350,7 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._json(200, {"ok": True})
             return self._json(200, {"ok": True, "known": False})
 
-        m = re.match(r"^/api/room/([a-z]+)/(lantern|ripple|campfire|breath|status|leave|move)$", path)
+        m = re.match(r"^/api/room/([a-z]+)/(lantern|ripple|campfire|breath|status|leave|move|profile|chat|touch|instr|pose)$", path)
         if not m or m.group(1) not in ROOMS:
             return self._json(404, {"ok": False, "error": "not found"})
         el, action = m.group(1), m.group(2)
@@ -370,6 +410,99 @@ class Handler(SimpleHTTPRequestHandler):
                     for other in list(occ.values()):
                         if other["sid"] != sid:
                             _offer(other, ev)
+                    return self._json(200, {"ok": True})
+                elif action == "profile":
+                    # 공개 표식만: 일주(일간·일지 인덱스)와 성별. 생년월일 원본은 절대 받지 않는다.
+                    try:
+                        ds = int(body.get("ds", -1))
+                        db = int(body.get("db", -1))
+                    except (TypeError, ValueError):
+                        return self._json(400, {"ok": False, "error": "bad profile"})
+                    g_ = body.get("g") if body.get("g") in ("m", "f") else ""
+                    if not (0 <= ds <= 9 and 0 <= db <= 11):
+                        return self._json(400, {"ok": False, "error": "bad profile"})
+                    o["ds"] = ds
+                    o["db"] = db
+                    o["g"] = g_
+                elif action == "pose":
+                    pose = body.get("pose") if body.get("pose") in POSES else ""
+                    o["pose"] = pose
+                elif action == "chat":
+                    txt = clean_chat(body.get("text"))
+                    if not txt:
+                        return self._json(400, {"ok": False, "error": "not allowed"})
+                    now_ = time.time()
+                    if now_ - o.get("last_chat", 0.0) < CHAT_COOLDOWN:
+                        return self._json(429, {"ok": False, "error": "slow down"})
+                    if o.get("status") == txt:
+                        return self._json(400, {"ok": False, "error": "repeat"})
+                    o["last_chat"] = now_
+                    ev = {
+                        "type": "chat",
+                        "room": el,
+                        "from": sid,
+                        "text": txt,
+                        "x": o.get("x", 0.0),
+                        "z": o.get("z", 0.0),
+                        "ts": now_,
+                    }
+                    broadcast_event(el, ev)
+                    return self._json(200, {"ok": True, "text": txt})
+                elif action == "touch":
+                    # 등불 맞대기: 근처(6m)에 있는 같은 방 상대에게만. 점수·한 줄은 미리 계산해 실어 보낸다.
+                    to = str(body.get("to") or "")
+                    tgt = occ.get(to)
+                    if not tgt or to == sid:
+                        return self._json(404, {"ok": False, "error": "not near"})
+                    dx_ = float(o.get("x", 0.0)) - float(tgt.get("x", 0.0))
+                    dz_ = float(o.get("z", 0.0)) - float(tgt.get("z", 0.0))
+                    if math.hypot(dx_, dz_) > TOUCH_RANGE:
+                        return self._json(409, {"ok": False, "error": "too far"})
+                    now_ = time.time()
+                    if now_ - o.get("last_touch", 0.0) < TOUCH_COOLDOWN:
+                        return self._json(429, {"ok": False, "error": "slow down"})
+                    o["last_touch"] = now_
+                    try:
+                        score = int(body.get("score"))
+                    except (TypeError, ValueError):
+                        score = 0
+                    score = max(0, min(100, score))
+                    line = body.get("line") if isinstance(body.get("line"), str) else ""
+                    line = " ".join(line.split())[:80]
+                    tag = body.get("tag") if isinstance(body.get("tag"), str) else ""
+                    tag = " ".join(tag.split())[:40]
+                    ev = {
+                        "type": "lantern_touch",
+                        "room": el,
+                        "from": sid,
+                        "to": to,
+                        "score": score,
+                        "line": line,
+                        "tag": tag,
+                        "ts": now_,
+                    }
+                    broadcast_event(el, ev)
+                    return self._json(200, {"ok": True})
+                elif action == "instr":
+                    try:
+                        note = int(body.get("note", 0))
+                    except (TypeError, ValueError):
+                        note = 0
+                    note = max(0, min(6, note))
+                    now_ = time.time()
+                    if now_ - o.get("last_instr", 0.0) < INSTR_COOLDOWN:
+                        return self._json(429, {"ok": False, "error": "slow down"})
+                    o["last_instr"] = now_
+                    ev = {
+                        "type": "instr",
+                        "room": el,
+                        "from": sid,
+                        "note": note,
+                        "x": o.get("x", 0.0),
+                        "z": o.get("z", 0.0),
+                        "ts": now_,
+                    }
+                    broadcast_event(el, ev)
                     return self._json(200, {"ok": True})
                 elif action in ("lantern", "ripple", "campfire"):
                     ev = {
