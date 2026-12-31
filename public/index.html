@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b1424">
-<meta name="description" content="Nook">
+<meta name="theme-color" content="#030814">
+<meta name="description" content="Nook — 다섯 계절의 중앙 광장">
 <title>Nook</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="saju-ui.css">
 </head>
-<body data-screen="entry" data-el="water">
+<body data-screen="entry">
 
-<!-- ============================ 첫 입장 ============================ -->
+<!-- ============================ 첫 입장 (생년월일 · 성별 · 시진 → 오늘의 운세 → 중앙 광장) ============================ -->
 <main id="entryScreen" class="entry" data-step="1">
   <div class="entry-bg" id="entryBg" aria-hidden="true"></div>
-  <div class="entry-bg entry-bg-next" id="entryBgNext" aria-hidden="true"></div>
   <canvas id="entryFx" aria-hidden="true"></canvas>
   <div class="entry-veil" aria-hidden="true"></div>
   <div class="entry-inner">
@@ -23,12 +23,20 @@
     <section class="entry-step step1" id="step1" aria-label="접속">
       <header class="entry-head">
         <h1>Nook</h1>
+        <p class="entry-sub">다섯 계절의 중앙 광장</p>
       </header>
       <p class="entry-inv" id="entryInvite" role="status" hidden></p>
       <form id="entryForm" class="entry-form" novalidate>
         <label class="uf" for="bdate"><span>생년월일</span>
           <input type="date" id="bdate" min="1900-01-01" max="2100-12-31" value="1987-01-10" required>
         </label>
+        <div class="uf uf-gender" role="radiogroup" aria-label="성별">
+          <span>성별</span>
+          <div class="gender-opts">
+            <button type="button" class="gender-opt" data-g="f" role="radio" aria-checked="true" aria-label="여성">여</button>
+            <button type="button" class="gender-opt" data-g="m" role="radio" aria-checked="false" aria-label="남성">남</button>
+          </div>
+        </div>
         <label class="uf" for="bsijin"><span>태어난 시진 <small>선택</small></span>
           <select id="bsijin">
             <option value="">모름</option>
@@ -52,14 +60,14 @@
         </button>
         <span class="play-label">접속하기</span>
       </form>
-      <p class="entry-note">Asia/Seoul 12시진 · 절입일 ±1일 간이 만세력 · 음력은 양력으로 · 글자 수만 세어 본 참고용</p>
+      <p class="entry-note">한국 시계 시각 정시 경계 12시진 · 절입일 ±1일 간이 만세력 · 음력은 양력으로 · 참고용</p>
     </section>
 
-    <!-- 2단계: 오늘의 운세 — SKY 타이틀 구도 (세로: 위 오픈 배경 + 아래 반투명 패널 / 가로: 좌측 패널 + 우측 오픈 배경) -->
+    <!-- 2단계: 오늘의 운세 — 빛나는 ▷ 포털 → 중앙 광장 -->
     <section class="entry-step step2" id="step2" aria-label="오늘의 운세" hidden>
       <div class="s2-scene" aria-hidden="true">
         <div class="portal-motes" id="portalMotes"></div>
-        <button type="button" class="portal-btn" id="btnEnter" aria-label="입장">
+        <button type="button" class="portal-btn" id="btnEnter" aria-label="중앙 광장 입장">
           <span class="portal-ring"></span>
           <svg class="portal-tri" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 5.2v13.6L19 12z"/></svg>
         </button>
@@ -81,202 +89,22 @@
           <button type="button" class="s2-ico s2-redo" id="btnBack" aria-label="생년월일 다시 입력">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12a6.5 6.5 0 1 0 1.9-4.6"/><path d="M5 4.8v3.9h3.9"/></svg>
           </button>
-          <button type="button" class="s2-ico s2-door" id="btnOtherRooms" aria-expanded="false" aria-label="다른 방 선택">
+          <button type="button" class="s2-ico s2-door" id="btnOtherRooms" aria-expanded="false" aria-label="다른 문으로 바로 가기">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 20V8.4a5.8 5.8 0 0 1 11.6 0V20"/><path d="M4.6 20h14.8"/><path d="M12 20v-9.2"/></svg>
           </button>
         </div>
+        <div class="alt-chips" id="altChips" role="group" aria-label="다른 문으로 바로 가기" hidden></div>
         <div class="s2-share" id="shareSheet" role="group" aria-label="공유 · 초대" hidden>
-          <button type="button" class="saju-mini-btn" id="shareNative">공유하기</button>
-          <button type="button" class="saju-mini-btn" id="shareSms">문자로 초대</button>
-          <button type="button" class="saju-mini-btn" id="shareCopy">링크 복사</button>
+          <button type="button" class="s2-link" id="shareNative">공유하기</button>
+          <button type="button" class="s2-link" id="shareSms">문자로 초대</button>
+          <button type="button" class="s2-link" id="shareCopy">링크 복사</button>
         </div>
-        <div class="alt-chips" id="altChips" role="group" aria-label="다른 쉼터 둘러보기" hidden></div>
       </div>
     </section>
 
   </div>
 </main>
 
-<!-- ============================ 쉼터 방 ============================ -->
-<main id="roomScreen" class="room" hidden>
-  <div id="scene" aria-hidden="true">
-    <div class="art" id="art"></div>
-    <div id="tint"></div>
-    <canvas id="fx"></canvas>
-    <div id="others"></div>
-    <div class="mist m1"></div>
-    <div class="mist m2"></div>
-    <div class="vignette"></div>
-  </div>
-
-  <div id="roomTitle" aria-hidden="true"></div>
-  <div id="breathRing" aria-hidden="true">
-    <div class="br-circle"></div>
-    <span id="breathTxt">들이쉬어…</span>
-  </div>
-  <div id="breathBanner" role="status" hidden></div>
-  <div id="pulseNote" role="status" aria-live="polite"></div>
-
-  <button id="calmTap" type="button" aria-label="감상 모드 끝내기 (화면 탭)"></button>
-  <div class="calm-hint" id="calmHint" role="status">화면을 탭하면 돌아와</div>
-
-  <div class="shell" id="shell">
-    <!-- 상단 중앙: 오행 심볼 · 실제 동접 숫자 -->
-    <div class="hud-topcenter">
-      <span id="giunHan" class="tc-han">水</span><span class="tc-sep">·</span><span id="countText" class="tc-count" role="status" aria-live="polite">0</span>
-      <i class="dot" id="countDot" aria-hidden="true"></i>
-    </div>
-    <div class="hud-sijin" id="sijinLine" aria-hidden="true"><span id="sijinHanja">辰</span><span id="sijinKo">진시</span><span id="sijinRange">07:00 – 09:00</span></div>
-
-    <nav class="hud-topright" aria-label="쉼터 메뉴">
-      <a class="ico-btn ico-txt" id="btn3d" href="world/world.html?el=water" aria-label="3D 월드로 보기">3D</a>
-      <button class="ico-btn" id="btnSaju" type="button" aria-label="사주 · 운세">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M12 3.8c-2.6 2.4-4 5-4 8.2s1.4 5.8 4 8.2M12 3.8c2.6 2.4 4 5 4 8.2s-1.4 5.8-4 8.2"/></svg>
-      </button>
-      <button class="ico-btn" id="btnSound" type="button" aria-label="소리 켜짐 — 누르면 음소거" aria-pressed="true">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.4h3l3.9-3.2v11.6l-3.9-3.2h-3z"/><path class="snd-on" d="M14.6 9.4a3.8 3.8 0 0 1 0 5.2"/><path class="snd-on" d="M17.2 6.9a7.4 7.4 0 0 1 0 10.2"/><path class="snd-slash" d="M5 5l14 14"/></svg>
-      </button>
-      <button class="ico-btn" id="btnCalm" type="button" aria-label="감상 모드 (모든 UI 숨기기)">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.4h3.2l1.6-2h6.4l1.6 2H20v10.2H4z"/><circle cx="12" cy="13.2" r="3.1"/></svg>
-      </button>
-    </nav>
-
-    <div class="hud-bottomleft">
-      <div class="timer-block" aria-label="집중 타이머">
-        <span class="phase" id="phase"><i aria-hidden="true"></i><span id="phaseTxt">집중</span></span>
-        <div class="timer" id="timer" role="timer" aria-label="남은 시간 25분 00초"><span class="dg">2</span><span class="dg">5</span><span class="cl">:</span><span class="dg">0</span><span class="dg">0</span></div>
-        <div class="t-ctl">
-          <button class="mini-btn" id="btnStart" type="button" aria-label="타이머 시작">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 5.6v12.8l10-6.4z"/></svg><span id="btnStartTxt" class="sr-only">시작</span>
-          </button>
-          <button class="mini-btn" id="btnReset" type="button" aria-label="타이머 리셋">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.6 12a6.4 6.4 0 1 0 1.8-4.4"/><path d="M5.2 5v3.6h3.6"/></svg>
-          </button>
-          <div class="modes" role="group" aria-label="타이머 방식">
-            <button class="mode-chip" type="button" data-mode="25" aria-pressed="true">25/5</button>
-            <button class="mode-chip" type="button" data-mode="50" aria-pressed="false">50/10</button>
-            <button class="mode-chip" type="button" data-mode="free" aria-pressed="false">자유</button>
-          </div>
-        </div>
-        <span class="today" id="todayRec">오늘 0회 · 0분</span>
-      </div>
-      <div class="me-status" id="myStatusBubble" hidden></div>
-      <button class="ico-btn" id="btnStatus" type="button" aria-label="상태 한 줄">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.6 6.4h14.8v9.4h-8.2l-3.4 3v-3H4.6z"/></svg>
-      </button>
-    </div>
-
-    <div class="hud-bottomright" role="group" aria-label="말 없이 함께하기">
-      <button class="ico-btn act" id="btnBreath" type="button" aria-label="숨 고르기" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.6"/><circle cx="12" cy="12" r="2.6"/></svg>
-      </button>
-      <button class="ico-btn act" id="btnRipple" type="button" aria-label="파동 보내기">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.2"/><path d="M8.1 8.1a5.5 5.5 0 0 0 0 7.8M15.9 8.1a5.5 5.5 0 0 1 0 7.8M5.4 5.4a9.4 9.4 0 0 0 0 13.2M18.6 5.4a9.4 9.4 0 0 1 0 13.2"/></svg>
-      </button>
-      <button class="ico-btn act act-main" id="btnLantern" type="button" aria-label="등불 띄우기">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.4c2.3 2.1 3.5 4.7 3.5 7.6 0 3.6-1.5 6.5-3.5 8.4-2-1.9-3.5-4.8-3.5-8.4 0-2.9 1.2-5.5 3.5-7.6z"/><path d="M12 19.4v1.8"/></svg>
-      </button>
-    </div>
-  </div>
-</main>
-
-<div class="scrim" id="scrim"></div>
-
-<!-- ============================ 오행 · 쉼터 시트 ============================ -->
-<section class="sheet" id="sheetSaju" role="dialog" aria-modal="true" aria-labelledby="sajuTitle" aria-hidden="true">
-  <div class="sheet-handle" aria-hidden="true"></div>
-  <div class="sheet-head">
-    <h2 id="sajuTitle">오행 · 쉼터</h2>
-    <button class="sheet-x" type="button" data-close aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  </div>
-  <p class="sheet-sub">생일과 태어난 시간으로 간지 네 기둥을 세고, 오행(木火土金水) 글자 수를 세어.</p>
-  <div class="saju-form">
-    <div class="ef-row">
-      <label class="ef-field" for="sdate"><span>생년월일 · 양력</span>
-        <input type="date" id="sdate" min="1900-01-01" max="2100-12-31">
-      </label>
-      <label class="ef-field" for="ssijin"><span>태어난 시진</span>
-        <select id="ssijin">
-          <option value="">모름</option>
-          <option value="0">자시 子</option>
-          <option value="2">축시 丑</option>
-          <option value="4">인시 寅</option>
-          <option value="6">묘시 卯</option>
-          <option value="8">진시 辰</option>
-          <option value="10">사시 巳</option>
-          <option value="12">오시 午</option>
-          <option value="14">미시 未</option>
-          <option value="16">신시 申</option>
-          <option value="18">유시 酉</option>
-          <option value="20">술시 戌</option>
-          <option value="22">해시 亥</option>
-        </select>
-      </label>
-    </div>
-    <p class="saju-err" id="sajuErr" role="alert"></p>
-    <button class="line-btn" id="btnSajuGo" type="button">오행 다시 보기</button>
-  </div>
-  <div class="saju-out" id="sajuOut" hidden>
-    <div class="pillars" id="sPillars"></div>
-    <div class="elem-bars" id="sElemBars"></div>
-    <p class="saju-read" id="sajuRead"></p>
-  </div>
-  <h3 class="sheet-h3">다섯 쉼터</h3>
-  <ul class="rooms" id="roomList" aria-label="다섯 오행 쉼터"></ul>
-  <p class="foot-note">같은 오행을 보완하면 좋은 사람끼리 모이는 방이야. 방을 옮기면 그 방의 실제 접속자 수로 바로 바뀌어.</p>
-  <button class="link-btn" id="btnOpenMixer" type="button">소리 믹서 열기</button>
-</section>
-
-<!-- ============================ 소리 시트 ============================ -->
-<section class="sheet" id="sheetSound" role="dialog" aria-modal="true" aria-labelledby="soundTitle" aria-hidden="true">
-  <div class="sheet-handle" aria-hidden="true"></div>
-  <div class="sheet-head">
-    <h2 id="soundTitle">소리</h2>
-    <button class="sheet-x" type="button" data-close aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  </div>
-  <p class="sheet-sub">바깥 음원 없이, 이 기기에서 바로 합성해 내는 잔잔한 소리들이야.</p>
-  <button class="line-btn sound-toggle" id="btnSoundOn" type="button" aria-pressed="false">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.4h3l3.9-3.2v11.6l-3.9-3.2h-3z"/><path d="M15 9.5a3.8 3.8 0 0 1 0 5"/></svg>
-    <span id="soundOnTxt">소리 켜기</span>
-  </button>
-  <div class="mix-list">
-    <div class="mix-row">
-      <label for="vBase"><span id="lblBase">빗소리</span><span class="sub" id="subBase">수면에 내려앉는 부드러운 비</span></label>
-      <output for="vBase" id="oBase">65</output>
-      <input type="range" id="vBase" min="0" max="100" step="1" value="65">
-    </div>
-    <div class="mix-row">
-      <label for="vAux"><span id="lblAux">먼 천둥 · 울림</span><span class="sub" id="subAux">멀리서 낮게 번지는 잔향</span></label>
-      <output for="vAux" id="oAux">28</output>
-      <input type="range" id="vAux" min="0" max="100" step="1" value="28">
-    </div>
-    <div class="mix-row">
-      <label for="vPad">로파이 화음<span class="sub">따뜻한 지속 화음이 천천히 이어져</span></label>
-      <output for="vPad" id="oPad">35</output>
-      <input type="range" id="vPad" min="0" max="100" step="1" value="35">
-    </div>
-    <div class="mix-row">
-      <label for="vMaster">마스터 볼륨<span class="sub">전체 소리 크기</span></label>
-      <output for="vMaster" id="oMaster">80</output>
-      <input type="range" id="vMaster" min="0" max="100" step="1" value="80">
-    </div>
-  </div>
-  <p class="mix-note" id="audioNote">소리를 끄면 모든 소리가 한꺼번에 멈춰. 볼륨은 이 기기에만 저장돼.</p>
-</section>
-
-<!-- ============================ 상태 한 줄 시트 ============================ -->
-<section class="sheet" id="sheetStatus" role="dialog" aria-modal="true" aria-labelledby="statusTitle" aria-hidden="true">
-  <div class="sheet-handle" aria-hidden="true"></div>
-  <div class="sheet-head">
-    <h2 id="statusTitle">상태 한 줄</h2>
-    <button class="sheet-x" type="button" data-close aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  </div>
-  <p class="sheet-sub">짧게, 골라서. 자유 입력은 없어. 고른 사람만 머리 위에 작은 말풍선이 뜬다.</p>
-  <div class="status-chips" id="statusChips" role="group" aria-label="상태 한 줄 (프리셋)"></div>
-  <p class="foot-note">한 번 더 누르면 상태를 지워.</p>
-</section>
-
-<script src="nook-bgm.js"></script>
 <script src="saju-data.js"></script>
 <script src="saju-ui.js"></script>
 <script src="app.js"></script>
