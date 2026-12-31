@@ -73,7 +73,7 @@
         '<div class="saju-handle" aria-hidden="true"></div>' +
         '<div class="saju-top">' +
           '<h2 id="sajuUiTitle">사주</h2>' +
-          '<span class="saju-pts" id="sajuPts" aria-label="내 포인트">⭐ 0P</span>' +
+          '<span class="saju-pts" id="sajuPts" aria-label="내 포인트">' + NS.getPoints() + ' P</span>' +
           '<button class="saju-close" type="button" data-act="close" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' +
         '</div>' +
         '<div id="sajuProfile"></div>' +
@@ -136,13 +136,13 @@
   function isOpen() { return st.open; }
   function refreshPoints() {
     var el = $('sajuPts');
-    if (el) el.textContent = '⭐ ' + NS.getPoints() + 'P';
+    if (el) el.textContent = NS.getPoints() + ' P';
     // 잠금 버튼 라벨도 갱신
     var btns = doc.querySelectorAll('[data-act="unlock-points"]');
     for (var i = 0; i < btns.length; i++) {
       var key = btns[i].getAttribute('data-key');
       var pts = NS.getPoints();
-      btns[i].textContent = '⭐ ' + NS.LOCK_PRICE + 'P로 열기 (보유 ' + pts + 'P)';
+      btns[i].textContent = NS.LOCK_PRICE + 'P로 열기 (보유 ' + pts + 'P)';
       btns[i].disabled = false;
       btns[i].setAttribute('aria-disabled', pts < NS.LOCK_PRICE ? 'true' : 'false');
       if (pts < NS.LOCK_PRICE) btns[i].style.opacity = '.55';
@@ -163,7 +163,7 @@
     TABS.forEach(function (t) {
       var locked = (t.key !== 'compat') && !NS.isUnlocked(t.key);
       h += '<button class="saju-tab" type="button" role="tab" data-act="tab" data-tab="' + t.key + '" aria-selected="' + (st.tab === t.key ? 'true' : 'false') + '">' +
-        (t.key === 'compat' ? '💞 ' : '') + esc(t.label) + (locked ? ' <span class="lock" aria-label="잠김">🔒</span>' : '') + '</button>';
+        esc(t.label) + (locked ? ' <span class="lock" aria-label="잠김"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="10.5" width="13" height="9" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></span>' : '') + '</button>';
     });
     el.innerHTML = h;
     var act = el.querySelector('[aria-selected="true"]');
@@ -220,7 +220,7 @@
     }
     var data = getResAndTexts();
     if (!data) {
-      h += '<div class="saju-lock"><span class="lk-ico">🔮</span><h3>생년월일이 필요해</h3><p>위 칸에 생년월일과 태어난 시진을 넣고 <b>적용</b>을 눌러 줘. 넣는 즉시 네 사주로 풀어 줄게.</p></div>';
+      h += '<div class="saju-lock"><h3>생년월일이 필요해</h3><p>위 칸에 생년월일과 태어난 시진을 넣고 <b>적용</b>을 눌러 줘. 넣는 즉시 네 사주로 풀어 줄게.</p></div>';
       el.innerHTML = h;
       return;
     }
@@ -272,12 +272,11 @@
   function renderLockHTML(key, label, res) {
     var pts = NS.getPoints();
     var h = '<div class="saju-lock">' +
-      '<span class="lk-ico" aria-hidden="true">🔒</span>' +
       '<h3>' + esc(label) + '</h3>' +
       '<p>이 운세는 아직 잠겨 있어. 호숫가에서 물고기를 낚아 모은 포인트 <b>' + NS.LOCK_PRICE + 'P</b>로 바로 열거나, 친구에게 사주 링크를 한 번 보내면 열려. 친구가 링크로 들어와 생년월일을 넣으면 친구에게도 <b>+30P</b>가 지급돼.</p>' +
       '<div class="saju-lock-btns">' +
-        '<button class="saju-btn gold" type="button" data-act="unlock-points" data-key="' + key + '"' + (pts < NS.LOCK_PRICE ? ' aria-disabled="true" style="opacity:.55"' : '') + '>⭐ ' + NS.LOCK_PRICE + 'P로 열기 (보유 ' + pts + 'P)</button>' +
-        '<button class="saju-btn" type="button" data-act="show-invite" data-key="' + key + '">💌 친구 초대하고 열기</button>' +
+        '<button class="saju-btn gold" type="button" data-act="unlock-points" data-key="' + key + '"' + (pts < NS.LOCK_PRICE ? ' aria-disabled="true" style="opacity:.55"' : '') + '>' + NS.LOCK_PRICE + 'P로 열기 (보유 ' + pts + 'P)</button>' +
+        '<button class="saju-btn" type="button" data-act="show-invite" data-key="' + key + '">친구 초대하고 열기</button>' +
       '</div>' +
       '<p class="saju-lock-msg" id="sajuLockMsg" role="status"></p>';
     if (st.inviteKey === key) {
@@ -286,9 +285,9 @@
       h += '<div class="saju-invite" id="sajuInviteBox">' +
         '<p>내 사주 링크를 보내면 <b>' + esc(label) + '</b>이 바로 열려. 친구가 링크로 들어와 생년월일을 넣으면 친구에게도 <b>+30P</b> 보너스가 지급돼.</p>' +
         '<div class="saju-inv-row">' +
-          '<button type="button" data-act="invite" data-method="share" data-key="' + key + '">📤 공유하기</button>' +
-          '<button type="button" data-act="invite" data-method="sms" data-key="' + key + '">💬 문자로 초대</button>' +
-          '<button type="button" data-act="invite" data-method="copy" data-key="' + key + '">🔗 링크 복사</button>' +
+          '<button type="button" data-act="invite" data-method="share" data-key="' + key + '">공유하기</button>' +
+          '<button type="button" data-act="invite" data-method="sms" data-key="' + key + '">문자로 초대</button>' +
+          '<button type="button" data-act="invite" data-method="copy" data-key="' + key + '">링크 복사</button>' +
         '</div>' +
         '<input class="saju-inv-url" id="sajuInvUrl" type="text" readonly aria-label="초대 링크" value="' + esc(inv.url) + '">' +
       '</div>';
@@ -308,7 +307,7 @@
     }
     NS.addPoints(-NS.LOCK_PRICE);
     NS.unlock(key);
-    st.notice = '⭐ ' + NS.LOCK_PRICE + 'P를 내고 잠금을 열었어!';
+    st.notice = '포인트 ' + NS.LOCK_PRICE + 'P를 내고 잠금을 열었어.';
     st.inviteKey = null;
     refreshPoints();
     renderTabs();
@@ -337,7 +336,7 @@
     NS.unlock(key);
     NS.reserveInviteCategory(key);
     var cat = NS.CATS.filter(function (c) { return c.key === key; })[0];
-    st.notice = '💌 초대 링크를 보냈어! ' + (cat ? '[' + cat.label + '] ' : '') + '잠금이 풀렸어. 친구가 링크로 들어와 생년월일을 넣으면 친구에게도 +30P!';
+    st.notice = '초대 링크를 보냈어. ' + (cat ? '[' + cat.label + '] ' : '') + '잠금이 풀렸어. 친구가 링크로 들어와 생년월일을 넣으면 친구에게도 +30P.';
     st.inviteKey = null;
     renderTabs();
     renderBody();
@@ -391,7 +390,7 @@
           '<label>친구 생년월일<input type="date" id="compatDate" min="1900-01-01" max="2100-12-31"></label>' +
         '</div>' +
         '<label>친구 태어난 시진' + sjSelect('compatSijin', true) + '</label>' +
-        '<button class="saju-btn gold" type="button" data-act="compat-go">💞 궁합 보기</button>' +
+        '<button class="saju-btn gold" type="button" data-act="compat-go">궁합 보기</button>' +
         '<p class="saju-lock-msg" id="compatErr" role="alert">' + esc(st.compatError || '') + '</p>' +
       '</div>';
     return h;
@@ -414,30 +413,37 @@
     var body = $('sajuBody'); if (body) body.scrollTop = 0;
   }
 
-  function elemColHTML(title, counts, weak, total) {
-    var h = '<div class="compat-elem-col"><h4>' + esc(title) + '</h4>';
+  function butterflyHTML(c) {
+    var mine = c.a.counts, theirs = c.b.counts;
+    var maxA = 1, maxB = 1;
+    NS.ELEMS.forEach(function (e) { if (mine[e] > maxA) maxA = mine[e]; if (theirs[e] > maxB) maxB = theirs[e]; });
+    var h = '<div class="compat-bfly" role="img" aria-label="오행 분포 비교">' +
+      '<div class="bfly-head"><span>' + esc(c.a.dayKo) + '</span><span class="bfly-mid">오행</span><span>' + esc(c.bName) + '</span></div>';
     NS.ELEMS.forEach(function (e) {
-      var c = counts[e], pct = Math.round(c / total * 100);
-      h += '<div class="ce-row' + (weak.indexOf(e) >= 0 ? ' weak' : '') + '">' +
-        '<span>' + NS.ELEM_HAN[e] + '</span>' +
-        '<span class="b"><i class="' + ELEM_C[e] + '" style="width:' + Math.max(pct, 5) + '%"></i></span>' +
-        '<span>' + c + '</span></div>';
+      var a = mine[e], b = theirs[e];
+      var aw = a ? Math.max(Math.round(a / maxA * 100), 8) : 0;
+      var bw = b ? Math.max(Math.round(b / maxB * 100), 8) : 0;
+      h += '<div class="bfly-row">' +
+        '<span class="bfly-n bfly-n-l">' + a + '</span>' +
+        '<span class="bfly-bar bfly-bar-l"><i class="bf-' + e + '" style="width:' + aw + '%"></i></span>' +
+        '<span class="bfly-el bf-' + e + '">' + NS.ELEM_HAN[e] + '</span>' +
+        '<span class="bfly-bar bfly-bar-r"><i class="bf-' + e + '" style="width:' + bw + '%"></i></span>' +
+        '<span class="bfly-n bfly-n-r">' + b + '</span>' +
+        '</div>';
     });
     h += '</div>';
     return h;
   }
   function compatHTML(c) {
     var h = '';
-    h += '<div class="compat-head">' +
-      '<div class="compat-score" aria-label="궁합 점수 ' + c.score + '점"><span><b>' + c.score + '</b><span>점</span></span></div>' +
-      '<div class="compat-type"><span class="compat-badge">' + esc(c.badge) + '</span><h3>' + esc(c.label) + '</h3></div>' +
+    var badgeTxt = String(c.badge || '').replace(/^[^\uAC00-\uD7A3A-Za-z0-9]+/, '').trim();
+    h += '<div class="compat-hero">' +
+      '<div class="compat-score" aria-label="궁합 점수 ' + c.score + '점"><b>' + c.score + '</b><i>/ 100</i></div>' +
+      '<div class="compat-type"><span class="compat-badge">' + esc(badgeTxt) + '</span><h3>' + esc(c.label) + '</h3></div>' +
       '</div>';
-    h += '<p class="compat-lead">“' + esc(c.headline) + '”</p>';
-    h += '<div class="compat-chart"><b>나</b> ' + esc(c.a.dayKo) + ' · ' + esc(c.chartA) + '<br><b>' + esc(c.bName) + '</b> ' + esc(c.b.dayKo) + ' · ' + esc(c.chartB) + '</div>';
-    h += '<div class="compat-elems">' +
-      elemColHTML('나 · ' + c.a.dayKo, c.a.counts, NS.analyze(NS.sajuFromProfile(st.profile)).weak, 8) +
-      elemColHTML(c.bName + ' · ' + c.b.dayKo, c.b.counts, [c.b.primary], 8) +
-      '</div>';
+    h += '<blockquote class="compat-lead">' + esc(c.headline) + '</blockquote>';
+    h += '<div class="compat-chart"><span><b>나</b>' + esc(c.a.dayKo) + ' · ' + esc(c.chartA) + '</span><span><b>' + esc(c.bName) + '</b>' + esc(c.b.dayKo) + ' · ' + esc(c.chartB) + '</span></div>';
+    h += butterflyHTML(c);
     if (c.facts && c.facts.length) {
       h += '<ul class="compat-facts">';
       c.facts.slice(0, 4).forEach(function (f) { h += '<li>' + esc(f) + '</li>'; });
@@ -446,7 +452,7 @@
     c.sections.forEach(function (s) {
       h += '<section class="compat-sec"><h5>' + esc(s.title) + '</h5><p>' + esc(s.text) + '</p></section>';
     });
-    h += '<div class="compat-foot"><button class="saju-btn small ghost" type="button" data-act="compat-again">다른 친구랑 보기</button></div>';
+    h += '<div class="compat-foot"><button class="saju-btn small ghost" type="button" data-act="compat-again">다른 친구와 보기</button></div>';
     return h;
   }
 

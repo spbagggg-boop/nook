@@ -86,16 +86,16 @@
 
   var currentEl = null;
   var cfg = ROOMS.water;
-  // 수(水) 쉼터는 3D 호수 월드(/world/world.html)가 기본. ?classic=1 이면 예전 2D 방으로 연다.
+  // 다섯 오행(목·화·토·금·수) 쉼터 모두 3D 월드(/world/world.html?el=…)가 기본. ?classic=1 이면 예전 2D 방으로 연다.
   var CLASSIC = /[?&]classic=1(?:&|$)/.test(location.search);
-  var WORLD_URL = 'world/world.html?el=water';
   // 친구 초대 링크(?inv=base64url(JSON {d,h,n})) — DB 없이 URL에만 담는다
   var PENDING_INVITE = NS.parseInvite(location.search);
   var INVITE_OPENED = false;
 
-  function worldUrl() {
+  function worldUrl(key) {
     // 2D → 3D 이동: 음소거 상태가 아니면 소리 자동 활성화(?sound=on)로 이어 간다
-    return WORLD_URL + (ls.get('nook_muted') === '1' ? '' : '&sound=on');
+    var el = ROOMS[key] ? key : 'water';
+    return 'world/world.html?el=' + el + (ls.get('nook_muted') === '1' ? '' : '&sound=on');
   }
   function openSajuUI(tab, compatOpts) {
     if (!window.NookSajuUI) return;
@@ -1413,7 +1413,7 @@
       .catch(function () {});
   }
 
-  // 오늘의 운세 — public/saju-data.js 의 공용 엔진(일간 × 오늘 일진 십성/상생·상극 + 비어 있는 오행) 사용
+  // 오늘의 운세 — public/saju-data.js 의 공용 엔진(일간 × 오늘 일진 십성/상생·상극) + 팔자 원국의 보완 오행(res.weak)
   var computeFortune = NS.computeFortune;
   function readHourFromSelect(sel) {
     if (!sel) return null;
@@ -1439,16 +1439,23 @@
     var cnt = roomCounts[primRoom] || 0;
     var pKo = res.primary + '(' + ELEM_HAN[res.primary] + ')';
 
-    // 2단계 빌드 — 오늘의 점수 · 운세 · 부족한 오행
+    // 2단계 빌드 — 오늘의 점수 · 운세 · 보완할 오행(타고난 팔자 원국만으로 계산, 일진 미포함)
     $('scoreNum').textContent = fortune.score;
     var arc = $('scoreArc');
-    var C = 2 * Math.PI * 60;
-    arc.style.strokeDasharray = C.toFixed(1);
-    arc.style.strokeDashoffset = C.toFixed(1);
-    setTimeout(function () { arc.style.strokeDashoffset = (C * (1 - fortune.score / 100)).toFixed(1); }, 80);
+    if (arc) {
+      var C = 2 * Math.PI * 60;
+      arc.style.strokeDasharray = C.toFixed(1);
+      arc.style.strokeDashoffset = C.toFixed(1);
+      setTimeout(function () { arc.style.strokeDashoffset = (C * (1 - fortune.score / 100)).toFixed(1); }, 80);
+    }
+    if ($('todayDate')) {
+      var sn = seoulNow();
+      var wd = ['일', '월', '화', '수', '목', '금', '토'][new Date(Date.UTC(sn.y, sn.m - 1, sn.d)).getUTCDay()];
+      $('todayDate').textContent = sn.y + '년 ' + sn.m + '월 ' + sn.d + '일 ' + wd + '요일';
+    }
     $('fortuneLine').textContent = fortune.text;
-    $('weakLine').innerHTML = '오늘 비어 있는 오행은 <b>' + esc(weakTxt(res)) + '</b> · 지금 실제 <b id="diagCount">' + cnt + '</b>명 머무는 중';
-    $('enterHan').textContent = r.han;
+    $('weakLine').innerHTML = '내 팔자에 보완해야 하는 오행은 <b>' + esc(weakTxt(res)) + '</b> · 지금 실제 <b id="diagCount">' + cnt + '</b>명 머무는 중';
+    if ($('enterHan')) $('enterHan').textContent = r.han;
     if ($('enterLabel')) $('enterLabel').textContent = '';
     $('btnEnter').setAttribute('aria-label', pKo + ' ' + r.season + ' 입장');
     $('btnEnter').dataset.room = primRoom;
@@ -1518,7 +1525,7 @@
   function enterRoom(key) {
     if (Sound.isOn()) Sound.unlock();
     if (!ROOMS[key]) key = 'water';
-    if (key === 'water' && !CLASSIC) { window.location.href = worldUrl(); return; }
+    if (!CLASSIC) { window.location.href = worldUrl(key); return; }
     var old = currentEl;
     if (old === key) return;
     currentEl = key; cfg = ROOMS[key];    document.body.dataset.screen = 'room';
@@ -1526,7 +1533,7 @@
     document.documentElement.style.setProperty('--focusY', (cfg.focusY * 100).toFixed(1) + '%');
     $('entryScreen').hidden = true;
     $('roomScreen').hidden = false;
-    var b3 = $('btn3d'); if (b3) { b3.hidden = (key !== 'water'); b3.href = worldUrl(); }
+    var b3 = $('btn3d'); if (b3) { b3.hidden = false; b3.href = worldUrl(key); }
     $('art').style.backgroundImage = 'url("' + cfg.art + '")';
     $('giunHan').textContent = cfg.han;
     showRoomTitle(cfg.ko + '(' + cfg.han + ') · ' + cfg.room);
@@ -1661,13 +1668,75 @@
      이벤트 배선
      ========================================================= */
   $('entryForm').addEventListener('submit', function (e) { e.preventDefault(); runDiagnose(); });
-  $('btnEnter').addEventListener('click', function () { enterRoom(this.dataset.room || 'water'); });
+  $('btnEnter').addEventListener('click', function () {
+    var room = this.dataset.room || 'water';
+    var sec = $('step2');
+    if (sec && !sec.classList.contains('entering')) {
+      sec.classList.add('entering');
+      setTimeout(function () { enterRoom(room); }, 480);
+      setTimeout(function () { sec.classList.remove('entering'); }, 2400);
+    } else if (!sec) { enterRoom(room); }
+  });
   $('btnOtherRooms').addEventListener('click', function () {
     var box = $('altChips');
+    if ($('shareSheet')) $('shareSheet').hidden = true;
     box.hidden = !box.hidden;
     this.setAttribute('aria-expanded', box.hidden ? 'false' : 'true');
   });
   $('btnBack').addEventListener('click', backToStep1);
+  if ($('btnScore')) $('btnScore').addEventListener('click', function () { openSajuUI('tendency'); });
+  (function wireShare() {
+    var sheet = $('shareSheet');
+    if (!sheet) return;
+    $('btnShare').addEventListener('click', function () {
+      var box = $('altChips'); if (box) { box.hidden = true; $('btnOtherRooms').setAttribute('aria-expanded', 'false'); }
+      sheet.hidden = !sheet.hidden;
+    });
+    function invText() {
+      var inv = NS.makeInviteLink(NS.getProfile());
+      var nm = (NS.getProfile() && NS.getProfile().n) || '나';
+      return { url: inv.url, msg: '[Nook] ' + nm + '의 사주 링크야. 링크로 들어가서 생년월일 넣으면 우리 궁합 5유형 풀이랑 +30P 보너스가 열려 ' + inv.url };
+    }
+    $('shareNative').addEventListener('click', function () {
+      var t = invText();
+      if (navigator.share) { try { navigator.share({ title: 'Nook 사주 궁합', text: t.msg, url: t.url }).catch(function () {}); } catch (e) { copyPlain(t.url); } }
+      else copyPlain(t.url);
+      sheet.hidden = true;
+    });
+    $('shareSms').addEventListener('click', function () {
+      var t = invText();
+      try { location.href = 'sms:?&body=' + encodeURIComponent(t.msg); } catch (e) {}
+      sheet.hidden = true;
+    });
+    $('shareCopy').addEventListener('click', function () {
+      var t = invText(); copyPlain(t.url); sheet.hidden = true;
+      if (typeof showPulse === 'function') showPulse('초대 링크를 복사했어');
+    });
+  })();
+  function copyPlain(text) {
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).catch(function () {}); return true; } } catch (e) {}
+    try {
+      var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); return true;
+    } catch (e2) { return false; }
+  }
+  (function buildPortalMotes() {
+    var host = $('portalMotes');
+    if (!host) return;
+    for (var i = 0; i < 18; i++) {
+      var s = document.createElement('span');
+      s.className = 'mote';
+      var ang = (i / 18) * Math.PI * 2 + (i % 3) * 0.4;
+      var rad = 42 + (i * 37 % 46);
+      s.style.setProperty('--mx', (Math.cos(ang) * rad).toFixed(1) + 'px');
+      s.style.setProperty('--my', (Math.sin(ang) * rad * 0.82 + 24).toFixed(1) + 'px');
+      s.style.left = '0px'; s.style.top = '0px';
+      s.style.animationDuration = (4.8 + (i * 0.73) % 4.2).toFixed(2) + 's';
+      s.style.animationDelay = (-(i * 0.61) % 6).toFixed(2) + 's';
+      s.style.width = s.style.height = (2.2 + (i % 4) * 0.9).toFixed(1) + 'px';
+      host.appendChild(s);
+    }
+  })();
 
   $('btnStatus').addEventListener('click', function () {
     openSheet('sheetStatus');

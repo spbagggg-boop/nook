@@ -55,25 +55,43 @@
       <p class="entry-note">Asia/Seoul 12시진 · 절입일 ±1일 간이 만세력 · 음력은 양력으로 · 글자 수만 세어 본 참고용</p>
     </section>
 
-    <!-- 2단계: 오늘의 운세 · 점수 · 부족한 오행 (미니멀 SKY — 원형 水 버튼 하나) -->
+    <!-- 2단계: 오늘의 운세 — SKY 타이틀 구도 (세로: 위 오픈 배경 + 아래 반투명 패널 / 가로: 좌측 패널 + 우측 오픈 배경) -->
     <section class="entry-step step2" id="step2" aria-label="오늘의 운세" hidden>
-      <p class="s2-kicker">오늘의 운세</p>
-      <div class="score-wrap" aria-label="오늘의 점수">
-        <svg class="score-ring" viewBox="0 0 140 140" aria-hidden="true">
-          <circle class="sr-bg" cx="70" cy="70" r="60"/>
-          <circle class="sr-fg" id="scoreArc" cx="70" cy="70" r="60" stroke-dasharray="377" stroke-dashoffset="377"/>
-        </svg>
-        <span class="score-num" id="scoreNum">--</span>
+      <div class="s2-scene" aria-hidden="true">
+        <div class="portal-motes" id="portalMotes"></div>
+        <button type="button" class="portal-btn" id="btnEnter" aria-label="입장">
+          <span class="portal-ring"></span>
+          <svg class="portal-tri" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 5.2v13.6L19 12z"/></svg>
+        </button>
       </div>
-      <p class="s2-fortune" id="fortuneLine"></p>
-      <p class="s2-weak" id="weakLine"></p>
-      <button type="button" class="play-btn enter-btn" id="btnEnter" aria-label="입장">
-        <span class="enter-han" id="enterHan">水</span>
-        <span class="enter-sub" aria-hidden="true">입장</span>
-      </button>
-      <div class="alt-chips" id="altChips" role="group" aria-label="다른 쉼터 둘러보기" hidden></div>
-      <button type="button" class="link-btn s2-corner s2-corner-l" id="btnBack">다시 입력</button>
-      <button type="button" class="link-btn s2-corner s2-corner-r" id="btnOtherRooms" aria-expanded="false">다른 방</button>
+      <div class="s2-panel">
+        <div class="s2-head">
+          <h2 class="s2-title">Nook</h2>
+          <p class="s2-date" id="todayDate"></p>
+        </div>
+        <p class="s2-fortune" id="fortuneLine"></p>
+        <p class="s2-weak" id="weakLine"></p>
+        <div class="s2-icons" role="group" aria-label="바로가기">
+          <button type="button" class="s2-ico s2-kakao" id="btnShare" aria-label="카카오톡으로 공유·초대">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.2c-4.6 0-8.3 2.9-8.3 6.5 0 2.3 1.5 4.3 3.8 5.5-.2.8-.7 2.6-.8 3-.1.5.2.5.4.3.2-.1 2.4-1.6 3.4-2.3.5.1 1 .1 1.5.1 4.6 0 8.3-2.9 8.3-6.5S16.6 4.2 12 4.2z"/></svg>
+          </button>
+          <button type="button" class="s2-ico s2-score" id="btnScore" aria-label="오늘의 운세 점수 · 사주 보기">
+            <span id="scoreNum">--</span>
+          </button>
+          <button type="button" class="s2-ico s2-redo" id="btnBack" aria-label="생년월일 다시 입력">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12a6.5 6.5 0 1 0 1.9-4.6"/><path d="M5 4.8v3.9h3.9"/></svg>
+          </button>
+          <button type="button" class="s2-ico s2-door" id="btnOtherRooms" aria-expanded="false" aria-label="다른 방 선택">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 20V8.4a5.8 5.8 0 0 1 11.6 0V20"/><path d="M4.6 20h14.8"/><path d="M12 20v-9.2"/></svg>
+          </button>
+        </div>
+        <div class="s2-share" id="shareSheet" role="group" aria-label="공유 · 초대" hidden>
+          <button type="button" class="saju-mini-btn" id="shareNative">공유하기</button>
+          <button type="button" class="saju-mini-btn" id="shareSms">문자로 초대</button>
+          <button type="button" class="saju-mini-btn" id="shareCopy">링크 복사</button>
+        </div>
+        <div class="alt-chips" id="altChips" role="group" aria-label="다른 쉼터 둘러보기" hidden></div>
+      </div>
     </section>
 
   </div>
@@ -111,7 +129,7 @@
     <div class="hud-sijin" id="sijinLine" aria-hidden="true"><span id="sijinHanja">辰</span><span id="sijinKo">진시</span><span id="sijinRange">07:00 – 09:00</span></div>
 
     <nav class="hud-topright" aria-label="쉼터 메뉴">
-      <a class="ico-btn ico-txt" id="btn3d" href="world/world.html?el=water" aria-label="3D 호수로 보기" hidden>3D</a>
+      <a class="ico-btn ico-txt" id="btn3d" href="world/world.html?el=water" aria-label="3D 월드로 보기">3D</a>
       <button class="ico-btn" id="btnSaju" type="button" aria-label="사주 · 운세">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M12 3.8c-2.6 2.4-4 5-4 8.2s1.4 5.8 4 8.2M12 3.8c2.6 2.4 4 5 4 8.2s-1.4 5.8-4 8.2"/></svg>
       </button>
@@ -205,7 +223,7 @@
   </div>
   <h3 class="sheet-h3">다섯 쉼터</h3>
   <ul class="rooms" id="roomList" aria-label="다섯 오행 쉼터"></ul>
-  <p class="foot-note">같은 오행이 비어 있는 사람끼리 모이는 방이야. 방을 옮기면 그 방의 실제 접속자 수로 바로 바뀌어.</p>
+  <p class="foot-note">같은 오행을 보완하면 좋은 사람끼리 모이는 방이야. 방을 옮기면 그 방의 실제 접속자 수로 바로 바뀌어.</p>
   <button class="link-btn" id="btnOpenMixer" type="button">소리 믹서 열기</button>
 </section>
 
