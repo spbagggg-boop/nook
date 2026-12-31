@@ -10,6 +10,7 @@ Standard-library only (no pip installs, no API keys).
 Run:  PORT=8787 python3 server.py
 """
 import json
+import math
 import os
 import queue
 import re
@@ -68,6 +69,10 @@ def snapshot(el):
                 "slot": o["slot"],
                 "status": o["status"],
                 "breath": o["breath"],
+                # 3D world (public/world) free-walk position; 2D room ignores these
+                "x": o.get("x", 0.0),
+                "z": o.get("z", 0.0),
+                "dir": o.get("dir", 0.0),
             }
             for o in occupants
         ],
@@ -114,6 +119,9 @@ def register(el, sid):
         "slot": slot,
         "status": "",
         "breath": False,
+        "x": 0.0,
+        "z": 0.0,
+        "dir": 0.0,
         "queue": q,
         "gen": 1,
         "last_seen": time.time(),
@@ -302,7 +310,7 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._json(200, {"ok": True})
             return self._json(200, {"ok": True, "known": False})
 
-        m = re.match(r"^/api/room/([a-z]+)/(lantern|ripple|breath|status|leave)$", path)
+        m = re.match(r"^/api/room/([a-z]+)/(lantern|ripple|breath|status|leave|move)$", path)
         if not m or m.group(1) not in ROOMS:
             return self._json(404, {"ok": False, "error": "not found"})
         el, action = m.group(1), m.group(2)
@@ -336,12 +344,41 @@ class Handler(SimpleHTTPRequestHandler):
                     if len(st) > MAX_STATUS_LEN:
                         return self._json(400, {"ok": False, "error": "too long"})
                     o["status"] = st
+                elif action == "move":
+                    # 3D free-walk position update (world.html). Bounded, no history.
+                    try:
+                        x = float(body.get("x"))
+                        z = float(body.get("z"))
+                        d_ = float(body.get("dir", 0.0))
+                    except (TypeError, ValueError):
+                        return self._json(400, {"ok": False, "error": "bad move"})
+                    if not (math.isfinite(x) and math.isfinite(z) and math.isfinite(d_)):
+                        return self._json(400, {"ok": False, "error": "bad move"})
+                    o["x"] = round(max(-40.0, min(40.0, x)), 2)
+                    o["z"] = round(max(-40.0, min(40.0, z)), 2)
+                    o["dir"] = round(max(-7.0, min(7.0, d_)), 3)
+                    ev = {
+                        "type": "move",
+                        "room": el,
+                        "id": sid,
+                        "x": o["x"],
+                        "z": o["z"],
+                        "dir": o["dir"],
+                        "ts": time.time(),
+                    }
+                    # only other occupants need it; sender already knows its own position
+                    for other in list(occ.values()):
+                        if other["sid"] != sid:
+                            _offer(other, ev)
+                    return self._json(200, {"ok": True})
                 elif action in ("lantern", "ripple"):
                     ev = {
                         "type": action,
                         "room": el,
                         "from": sid,
                         "slot": o["slot"],
+                        "x": o.get("x", 0.0),
+                        "z": o.get("z", 0.0),
                         "ts": time.time(),
                     }
                     broadcast_event(el, ev)
