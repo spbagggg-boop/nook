@@ -13,11 +13,154 @@ const DEBUG = qs.has('debug');   // verification handle (window.__nook) only wit
 const ELS = ['water', 'wood', 'fire', 'earth', 'metal'];
 const EL = ELS.includes(qs.get('el')) ? qs.get('el') : 'water';
 const HAN = { water: '水', wood: '木', fire: '火', earth: '土', metal: '金' };
-const ROOM_SUB = { water: '겨울 밤 호수', wood: '봄 숲', fire: '노을 언덕', earth: '가을 들녘', metal: '달빛 바위' };
+const ROOM_KO = { water: '수', wood: '목', fire: '화', earth: '토', metal: '금' };
+const ROOM_SUB = { water: '겨울 밤 호수', wood: '봄 숲', fire: '여름 밤', earth: '황금 들판', metal: '가을 갈대밭' };
+const EL_ORDER = ['wood', 'fire', 'earth', 'metal', 'water'];
 document.getElementById('han').textContent = HAN[EL];
 document.getElementById('introHan').textContent = HAN[EL];
 document.getElementById('introSub').textContent = ROOM_SUB[EL];
 document.title = `Nook — ${HAN[EL]} · ${ROOM_SUB[EL]}`;
+document.body.dataset.el = EL;
+(function stampRoom() {
+  const ld = document.querySelector('#loader span'); if (ld) ld.textContent = HAN[EL];
+  const cvs = document.getElementById('stage'); if (cvs) cvs.setAttribute('aria-label', `${HAN[EL]} · ${ROOM_SUB[EL]}`);
+  const b2d = document.getElementById('btn2d'); if (b2d) b2d.href = `../?classic=1&room=${EL}`;
+  const gl2d = document.getElementById('gl2d'); if (gl2d) gl2d.href = `../?classic=1&room=${EL}`;
+  const md = document.querySelector('meta[name="description"]'); if (md) md.content = `Nook — ${HAN[EL]} · ${ROOM_SUB[EL]}`;
+})();
+
+/* ------------------------------------------------------------------ */
+/* 오행별 3D 테마 — 같은 지형·엔진 위에서 다섯 계절을 완전히 다른 빛으로      */
+/* ------------------------------------------------------------------ */
+const THEMES = {
+  water: {
+    bg: '#070d22', exposure: 1.12,
+    fog: { color: 0x2f5aa8, density: 0.0036 },
+    light: { hemiSky: 0xa9c2ff, hemiGround: 0x3d5290, hemiInt: 2.15, dirColor: 0xdbe6ff, dirInt: 2.35, dirPos: [-26, 62, -70], fillColor: 0x9db8ff, fillInt: 0.85, fillPos: [22, 34, 46], ambColor: 0x4a63a8, ambInt: 0.85 },
+    sky: { zenith: [0.008, 0.020, 0.070], upper: [0.030, 0.070, 0.205], mid: [0.070, 0.155, 0.385], horizon: [0.215, 0.365, 0.66], below: [0.075, 0.14, 0.34], glow: [0.22, 0.40, 0.72], glowAmt: 0.38, star: 1.0, aurora: 0.80, aurA: [0.10, 0.92, 0.64], aurB: [0.24, 0.78, 1.0], aurC: [0.58, 0.40, 1.0] },
+    orb: { tex: 'crescent', color: 0xffffff, opacity: 0.97, pos: [-30, 72, -210], scale: 52 },
+    cloud: { shade: [36, 60, 120], shadeA: 0.55, lit: [214, 236, 255], litA: 0.96, tint: 0xffffff, op: 1.08,
+      extra: [[1, -52, 12, -168, 66, 12, 0.46, 3.2], [2, 46, 13, -172, 60, 11, 0.40, 2.8]] },
+    rays: { color: 0xcfe0ff, op: 1.0, pos: [33, 34, -118] },
+    mist: { color: 0xcfe1ff, op: 0.95 },
+    terrain: { bedDeep: [0.02, 0.07, 0.22], bedShallow: [0.08, 0.20, 0.44], base: [0.74, 0.84, 0.99], shade: [0.30, 0.44, 0.80], crest: [0.88, 0.93, 1.0], wet: [0.26, 0.40, 0.70], rock: [0.20, 0.27, 0.48], trail: [0.56, 0.70, 0.95], rim: [0.22, 0.34, 0.64] },
+    water: { deep: [0.015, 0.050, 0.19], shallow: [0.050, 0.155, 0.40], skyA: [0.060, 0.13, 0.32], skyB: [0.17, 0.30, 0.60], flowA: [0.30, 0.66, 1.0], flowB: [0.36, 0.92, 0.74], flowBase: 0.03, flowAmt: 0.09, edge: [0.55, 0.72, 0.96], edgeAmt: 0.34, mistEdge: [0.35, 0.52, 0.84], moon: [0.56, 0.72, 1.0], moonAmt: 0.20, moonDir: [-30, -210], glint: [0.86, 0.93, 1.0], pool: [1.0, 0.62, 0.24], fresMix: 0.55 },
+    rock: { body: [0.20, 0.27, 0.50], top: [0.84, 0.91, 1.0], topSn: [0.28, 0.64] },
+    pine: { trunk: 0x18203c, tier: 0x16365a, cap: 0xd6e6ff, tip: 0xe6efff },
+    reed: { stem: 0xa89272, head: 0x7e6a4c },
+    arch: { base: [0.36, 0.45, 0.68], seam: [0.12, 0.17, 0.36], top: [0.93, 0.96, 1.0], cap: [0.32, 0.40, 0.64], glow: 0xbfd6ff },
+    rim: 0x8fb6ff,
+    flowers: null,
+    particles: [
+      { count: 380, boxW: 46, boxH: 16, sizeMin: 0.028, sizeMax: 0.070, opacity: 0.95, spMin: 0.30, spMax: 0.62, color: [0.80, 0.88, 1.0], mode: 'fall', twinkle: 0, wind: 0.12, name: 'snowFine' },
+      { count: 44, boxW: 34, boxH: 12, sizeMin: 0.16, sizeMax: 0.46, opacity: 0.30, spMin: 0.06, spMax: 0.16, color: [0.80, 0.88, 1.0], mode: 'fall', twinkle: 0, wind: 0.06, name: 'snowBokeh' }
+    ],
+    fireBoost: 1.0, props: ['lotus', 'mistfall'], resonance: false
+  },
+  wood: {
+    bg: '#08243f', exposure: 1.05,
+    fog: { color: 0x63b8e0, density: 0.0024 },
+    light: { hemiSky: 0xcdefff, hemiGround: 0x1f5a52, hemiInt: 1.95, dirColor: 0xfff3cf, dirInt: 2.55, dirPos: [20, 56, 26], fillColor: 0x8fd8ff, fillInt: 0.55, fillPos: [-26, 30, -36], ambColor: 0x2f6470, ambInt: 0.62 },
+    sky: { zenith: [0.030, 0.105, 0.220], upper: [0.055, 0.235, 0.480], mid: [0.150, 0.470, 0.760], horizon: [0.580, 0.880, 0.970], below: [0.110, 0.330, 0.420], glow: [0.640, 0.930, 1.0], glowAmt: 0.58, star: 0.04, aurora: 0.0, aurA: [0.5, 0.95, 0.9], aurB: [0.7, 0.9, 1.0], aurC: [1.0, 0.9, 0.7] },
+    orb: { tex: 'sun', color: 0xfff8dc, opacity: 0.95, pos: [36, 60, -205], scale: 86 },
+    cloud: { shade: [34, 110, 172], shadeA: 0.55, lit: [236, 252, 255], litA: 0.99, tint: 0xffffff, op: 1.18,
+      extra: [[0, -58, 15, -148, 72, 24, 0.98, 2.8], [1, 44, 12, -140, 80, 25, 1.0, 3.2], [2, -8, 19, -162, 56, 18, 0.86, 2.4], [0, 96, 16, -152, 64, 22, 0.94, 3.0], [1, -104, 16, -150, 62, 21, 0.92, 2.6]] },
+    rays: { color: 0xe2f6ff, op: 1.42, pos: [26, 42, -122] },
+    mist: { color: 0xdff6ff, op: 0.72 },
+    terrain: { bedDeep: [0.02, 0.10, 0.16], bedShallow: [0.05, 0.30, 0.34], base: [0.145, 0.375, 0.315], shade: [0.050, 0.175, 0.215], crest: [0.36, 0.68, 0.44], wet: [0.24, 0.48, 0.36], rock: [0.21, 0.33, 0.34], trail: [0.58, 0.80, 0.62], rim: [0.06, 0.26, 0.32] },
+    water: { deep: [0.012, 0.16, 0.24], shallow: [0.045, 0.46, 0.52], skyA: [0.08, 0.36, 0.56], skyB: [0.58, 0.90, 0.98], flowA: [0.80, 1.0, 0.92], flowB: [1.0, 0.96, 0.78], flowBase: 0.02, flowAmt: 0.07, edge: [0.93, 0.99, 1.0], edgeAmt: 0.55, mistEdge: [0.80, 0.96, 1.0], moon: [1.0, 0.95, 0.74], moonAmt: 0.28, moonDir: [36, -205], glint: [1.0, 1.0, 0.92], pool: [1.0, 0.86, 0.48], fresMix: 0.58 },
+    rock: { body: [0.24, 0.36, 0.34], top: [0.56, 0.84, 0.52], topSn: [0.30, 0.66] },
+    pine: { trunk: 0x4a3a26, tier: 0x1c6a4c, cap: 0xffc2da, tip: 0xffe0ec },
+    reed: { stem: 0x4f9a58, head: 0xbfe884 },
+    arch: { base: [0.30, 0.44, 0.40], seam: [0.10, 0.20, 0.18], top: [0.60, 0.86, 0.52], cap: [0.24, 0.38, 0.34], glow: 0xe8fbff },
+    rim: 0xdff4ff,
+    flowers: { count: 1900, seed: 4242, size: 0.18, palette: [[0.957, 0.973, 1.0], [1.0, 0.92, 0.42], [1.0, 0.98, 0.82], [1.0, 0.72, 0.84]] },
+    particles: [
+      { count: 240, boxW: 46, boxH: 16, sizeMin: 0.045, sizeMax: 0.115, opacity: 0.95, spMin: 0.24, spMax: 0.52, color: [1.0, 0.76, 0.86], mode: 'fall', twinkle: 0, wind: 0.36, blend: 'normal', name: 'petal' },
+      { count: 130, boxW: 44, boxH: 14, sizeMin: 0.035, sizeMax: 0.085, opacity: 0.85, spMin: 0.22, spMax: 0.48, color: [0.78, 0.95, 0.66], mode: 'fall', twinkle: 0, wind: 0.30, blend: 'normal', name: 'leaf' },
+      { count: 36, boxW: 36, boxH: 12, sizeMin: 0.18, sizeMax: 0.50, opacity: 0.24, spMin: 0.05, spMax: 0.14, color: [1.0, 0.92, 0.96], mode: 'fall', twinkle: 0, wind: 0.12, name: 'petalBokeh' }
+    ],
+    fireBoost: 1.0, props: ['flowers'], resonance: false
+  },
+  fire: {
+    bg: '#140a22', exposure: 1.10,
+    fog: { color: 0x7a2f58, density: 0.0026 },
+    light: { hemiSky: 0xff9e6a, hemiGround: 0x3a1c36, hemiInt: 1.85, dirColor: 0xff9a55, dirInt: 2.15, dirPos: [-28, 26, 24], fillColor: 0x9a4a8a, fillInt: 0.6, fillPos: [26, 26, -30], ambColor: 0x4a2a5a, ambInt: 0.62 },
+    sky: { zenith: [0.055, 0.045, 0.185], upper: [0.190, 0.095, 0.380], mid: [0.560, 0.170, 0.340], horizon: [1.0, 0.470, 0.260], below: [0.330, 0.115, 0.230], glow: [1.0, 0.580, 0.300], glowAmt: 0.68, star: 0.62, aurora: 0.0, aurA: [1.0, 0.6, 0.4], aurB: [0.9, 0.5, 0.7], aurC: [0.6, 0.4, 0.9] },
+    orb: { tex: 'sun', color: 0xff7d44, opacity: 0.97, pos: [16, 10, -215], scale: 70 },
+    cloud: { shade: [84, 28, 82], shadeA: 0.58, lit: [255, 150, 112], litA: 0.92, tint: 0xffd8c4, op: 1.05,
+      extra: [[1, -60, 10, -160, 70, 14, 0.55, 3.0], [2, 52, 11, -164, 64, 13, 0.52, 2.7]] },
+    rays: { color: 0xffa868, op: 0.95, pos: [16, 22, -130] },
+    mist: { color: 0xffb08a, op: 0.72 },
+    terrain: { bedDeep: [0.045, 0.020, 0.055], bedShallow: [0.24, 0.090, 0.110], base: [0.360, 0.190, 0.150], shade: [0.130, 0.065, 0.115], crest: [0.900, 0.480, 0.230], wet: [0.300, 0.130, 0.130], rock: [0.290, 0.130, 0.140], trail: [0.640, 0.380, 0.220], rim: [0.110, 0.055, 0.150] },
+    water: { deep: [0.070, 0.028, 0.095], shallow: [0.310, 0.120, 0.150], skyA: [0.230, 0.095, 0.270], skyB: [1.0, 0.450, 0.270], flowA: [1.0, 0.55, 0.34], flowB: [0.95, 0.42, 0.62], flowBase: 0.03, flowAmt: 0.10, edge: [1.0, 0.66, 0.42], edgeAmt: 0.32, mistEdge: [0.95, 0.58, 0.42], moon: [1.0, 0.58, 0.30], moonAmt: 0.46, moonDir: [16, -215], glint: [1.0, 0.86, 0.62], pool: [1.0, 0.62, 0.28], fresMix: 0.58 },
+    rock: { body: [0.32, 0.15, 0.17], top: [0.98, 0.60, 0.36], topSn: [0.34, 0.70] },
+    pine: { trunk: 0x24152c, tier: 0x2e1c40, cap: 0xc4603e, tip: 0xf79a64 },
+    reed: { stem: 0xb07a45, head: 0xe0a04e },
+    arch: { base: [0.45, 0.22, 0.22], seam: [0.18, 0.07, 0.09], top: [0.98, 0.58, 0.36], cap: [0.34, 0.16, 0.18], glow: 0xffa868 },
+    rim: 0xffc09a,
+    flowers: { count: 1000, seed: 9191, size: 0.17, palette: [[1.0, 0.34, 0.28], [1.0, 0.56, 0.34], [1.0, 0.86, 0.55], [1.0, 0.72, 0.52]] },
+    particles: [
+      { count: 110, boxW: 44, boxH: 10, sizeMin: 0.07, sizeMax: 0.22, opacity: 0.95, spMin: 0.05, spMax: 0.22, color: [1.0, 0.86, 0.46], mode: 'rise', twinkle: 1, wind: 0.05, name: 'firefly' },
+      { count: 90, boxW: 40, boxH: 11, sizeMin: 0.03, sizeMax: 0.07, opacity: 0.85, spMin: 0.15, spMax: 0.42, color: [1.0, 0.62, 0.3], mode: 'rise', twinkle: 0.6, wind: 0.04, name: 'spark' },
+      { count: 30, boxW: 36, boxH: 10, sizeMin: 0.18, sizeMax: 0.5, opacity: 0.20, spMin: 0.04, spMax: 0.1, color: [1.0, 0.62, 0.36], mode: 'rise', twinkle: 1, wind: 0.02, name: 'fireBokeh' }
+    ],
+    fireBoost: 1.32, props: ['lanterns', 'flowers'], resonance: false
+  },
+  earth: {
+    bg: '#1c1208', exposure: 1.06,
+    fog: { color: 0xc98838, density: 0.0026 },
+    light: { hemiSky: 0xffdfa4, hemiGround: 0x6a4a22, hemiInt: 2.0, dirColor: 0xffc066, dirInt: 2.4, dirPos: [22, 28, 30], fillColor: 0xff9a5a, fillInt: 0.55, fillPos: [-26, 28, -34], ambColor: 0x6a4a26, ambInt: 0.6 },
+    sky: { zenith: [0.070, 0.115, 0.260], upper: [0.280, 0.220, 0.400], mid: [0.800, 0.450, 0.200], horizon: [1.0, 0.800, 0.380], below: [0.380, 0.220, 0.110], glow: [1.0, 0.760, 0.360], glowAmt: 0.66, star: 0.10, aurora: 0.0, aurA: [1, 0.9, 0.6], aurB: [1, 0.8, 0.5], aurC: [1, 0.7, 0.5] },
+    orb: { tex: 'sun', color: 0xffd888, opacity: 0.97, pos: [30, 20, -205], scale: 78 },
+    cloud: { shade: [128, 60, 34], shadeA: 0.56, lit: [255, 228, 176], litA: 0.95, tint: 0xfff0d8, op: 1.05,
+      extra: [[0, -56, 13, -150, 68, 20, 0.9, 2.8], [1, 48, 12, -146, 72, 20, 0.94, 3.1]] },
+    rays: { color: 0xffd888, op: 1.3, pos: [34, 30, -118] },
+    mist: { color: 0xffdca8, op: 0.72 },
+    terrain: { bedDeep: [0.07, 0.035, 0.02], bedShallow: [0.28, 0.14, 0.055], base: [0.600, 0.440, 0.170], shade: [0.220, 0.145, 0.085], crest: [1.0, 0.80, 0.36], wet: [0.42, 0.28, 0.13], rock: [0.42, 0.30, 0.19], trail: [0.86, 0.70, 0.40], rim: [0.210, 0.140, 0.100] },
+    water: { deep: [0.120, 0.060, 0.030], shallow: [0.480, 0.280, 0.090], skyA: [0.420, 0.260, 0.130], skyB: [1.0, 0.800, 0.420], flowA: [1.0, 0.86, 0.52], flowB: [1.0, 0.66, 0.34], flowBase: 0.025, flowAmt: 0.09, edge: [1.0, 0.90, 0.64], edgeAmt: 0.4, mistEdge: [0.95, 0.82, 0.54], moon: [1.0, 0.82, 0.46], moonAmt: 0.42, moonDir: [30, -205], glint: [1.0, 0.95, 0.76], pool: [1.0, 0.72, 0.32], fresMix: 0.55 },
+    rock: { body: [0.44, 0.32, 0.20], top: [0.98, 0.84, 0.52], topSn: [0.32, 0.68] },
+    pine: { trunk: 0x3e2e1a, tier: 0x4a5024, cap: 0xd8bc5c, tip: 0xf4da8c },
+    reed: { stem: 0xc99a44, head: 0xf2cc6a },
+    arch: { base: [0.50, 0.38, 0.22], seam: [0.24, 0.16, 0.08], top: [0.98, 0.84, 0.54], cap: [0.42, 0.30, 0.18], glow: 0xffdc96 },
+    rim: 0xffe0b0,
+    flowers: { count: 1700, seed: 7373, size: 0.18, palette: [[1.0, 0.90, 0.48], [1.0, 0.76, 0.30], [1.0, 0.98, 0.86], [0.95, 0.80, 0.36]] },
+    particles: [
+      { count: 210, boxW: 46, boxH: 12, sizeMin: 0.035, sizeMax: 0.09, opacity: 0.9, spMin: 0.06, spMax: 0.18, color: [1.0, 0.90, 0.58], mode: 'drift', twinkle: 0.35, wind: 0.14, name: 'pollen' },
+      { count: 40, boxW: 36, boxH: 12, sizeMin: 0.16, sizeMax: 0.45, opacity: 0.26, spMin: 0.03, spMax: 0.09, color: [1.0, 0.86, 0.55], mode: 'drift', twinkle: 0.5, wind: 0.08, name: 'pollenBokeh' },
+      { count: 60, boxW: 44, boxH: 14, sizeMin: 0.05, sizeMax: 0.12, opacity: 0.8, spMin: 0.2, spMax: 0.45, color: [1.0, 0.72, 0.32], mode: 'fall', twinkle: 0, wind: 0.26, blend: 'normal', name: 'dryLeaf' }
+    ],
+    fireBoost: 1.0, props: ['flowers'], resonance: false
+  },
+  metal: {
+    bg: '#0c1420', exposure: 1.06,
+    fog: { color: 0x9fc0d8, density: 0.0024 },
+    light: { hemiSky: 0xe6f2ff, hemiGround: 0x44606e, hemiInt: 2.0, dirColor: 0xeef4ff, dirInt: 2.45, dirPos: [12, 46, 30], fillColor: 0xbfd8f0, fillInt: 0.6, fillPos: [-28, 30, -34], ambColor: 0x506478, ambInt: 0.62 },
+    sky: { zenith: [0.045, 0.090, 0.185], upper: [0.115, 0.260, 0.430], mid: [0.360, 0.580, 0.740], horizon: [0.930, 0.900, 0.800], below: [0.150, 0.230, 0.320], glow: [0.980, 0.940, 0.800], glowAmt: 0.52, star: 0.18, aurora: 0.0, aurA: [0.8, 0.9, 1], aurB: [1, 0.95, 0.85], aurC: [0.9, 0.9, 1] },
+    orb: { tex: 'sun', color: 0xf2f5ff, opacity: 0.92, pos: [28, 40, -205], scale: 70 },
+    cloud: { shade: [44, 70, 102], shadeA: 0.55, lit: [240, 247, 255], litA: 0.98, tint: 0xffffff, op: 1.08,
+      extra: [[0, -54, 14, -152, 68, 20, 0.9, 2.8], [2, 50, 13, -150, 64, 18, 0.86, 3.0]] },
+    rays: { color: 0xeaf2ff, op: 1.05, pos: [30, 42, -120] },
+    mist: { color: 0xe2eefc, op: 0.72 },
+    terrain: { bedDeep: [0.030, 0.070, 0.130], bedShallow: [0.120, 0.220, 0.320], base: [0.360, 0.440, 0.430], shade: [0.100, 0.165, 0.230], crest: [0.840, 0.880, 0.860], wet: [0.240, 0.310, 0.380], rock: [0.400, 0.440, 0.500], trail: [0.820, 0.800, 0.690], rim: [0.120, 0.185, 0.270] },
+    water: { deep: [0.030, 0.070, 0.150], shallow: [0.110, 0.220, 0.330], skyA: [0.180, 0.320, 0.470], skyB: [0.850, 0.920, 0.970], flowA: [0.95, 0.97, 1.0], flowB: [1.0, 0.92, 0.74], flowBase: 0.02, flowAmt: 0.07, edge: [0.95, 0.98, 1.0], edgeAmt: 0.48, mistEdge: [0.90, 0.95, 1.0], moon: [0.98, 0.99, 1.0], moonAmt: 0.32, moonDir: [28, -205], glint: [1.0, 1.0, 1.0], pool: [1.0, 0.86, 0.50], fresMix: 0.62 },
+    rock: { body: [0.42, 0.46, 0.52], top: [0.94, 0.96, 0.98], topSn: [0.32, 0.68] },
+    pine: { trunk: 0x2c3640, tier: 0x27495a, cap: 0xcfe0e8, tip: 0xe8f0f4 },
+    reed: { stem: 0xc8cec6, head: 0xf6f2e2 },
+    arch: { base: [0.46, 0.50, 0.58], seam: [0.18, 0.22, 0.30], top: [0.93, 0.95, 0.98], cap: [0.40, 0.44, 0.52], glow: 0xf6f2e0 },
+    rim: 0xeaf0ff,
+    flowers: { count: 1000, seed: 5151, size: 0.17, palette: [[0.96, 0.98, 1.0], [0.92, 0.94, 0.86], [1.0, 1.0, 0.95], [1.0, 0.92, 0.72]] },
+    particles: [
+      { count: 220, boxW: 46, boxH: 16, sizeMin: 0.035, sizeMax: 0.09, opacity: 0.9, spMin: 0.22, spMax: 0.5, color: [0.94, 0.96, 1.0], mode: 'fall', twinkle: 0.3, wind: 0.28, name: 'silverSeed' },
+      { count: 40, boxW: 36, boxH: 12, sizeMin: 0.16, sizeMax: 0.46, opacity: 0.26, spMin: 0.05, spMax: 0.14, color: [0.95, 0.96, 1.0], mode: 'fall', twinkle: 0.4, wind: 0.12, name: 'silverBokeh' },
+      { count: 70, boxW: 44, boxH: 14, sizeMin: 0.05, sizeMax: 0.12, opacity: 0.8, spMin: 0.22, spMax: 0.46, color: [0.92, 0.92, 0.88], mode: 'fall', twinkle: 0, wind: 0.24, blend: 'normal', name: 'silverLeaf' }
+    ],
+    fireBoost: 1.0, props: ['flowers', 'resonance'], resonance: true
+  }
+};
+const TH = THEMES[EL];
+const _wv = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+(function stampThemeColor() { const mt = document.querySelector('meta[name="theme-color"]'); if (mt) mt.content = TH.bg; })();
 
 /* ------------------------------------------------------------------ */
 /* math helpers                                                        */
@@ -247,7 +390,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.10;
+renderer.toneMappingExposure = TH.exposure;
 
 /* context loss (mobile GPU memory pressure / tab switch): pause cleanly, tell the user, recover */
 let glLostTimer = 0;
@@ -266,19 +409,25 @@ canvas.addEventListener('webglcontextrestored', () => {
 }, false);
 
 const scene = new THREE.Scene();
-const FOG_COLOR = new THREE.Color(0x2c4d88);
-const FOG_DENSITY = 0.0062;
+const FOG_COLOR = new THREE.Color(TH.fog.color);
+const FOG_DENSITY = TH.fog.density;
 scene.fog = new THREE.FogExp2(FOG_COLOR.getHex(), FOG_DENSITY);
 const FOG_LIN = FOG_COLOR.clone();
+const FOG_HEX_CSS = '#' + FOG_COLOR.getHexString();
+document.documentElement.style.setProperty('--room-fog', FOG_HEX_CSS);
 
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 700);
 
-/* lighting: lavender-blue moon sky ↔ cool snow bounce + pale moon + warm hand lanterns */
-scene.add(new THREE.HemisphereLight(0x9db8ff, 0x2f3d66, 0.90));
-const moonLight = new THREE.DirectionalLight(0xdbe6ff, 2.70);
-moonLight.position.set(-26, 62, -70);
+/* lighting: per-element soft pastel hemisphere + key + fill (no pitch-black shadow sides) */
+const LT = TH.light;
+scene.add(new THREE.HemisphereLight(LT.hemiSky, LT.hemiGround, LT.hemiInt));
+const moonLight = new THREE.DirectionalLight(LT.dirColor, LT.dirInt);
+moonLight.position.set(LT.dirPos[0], LT.dirPos[1], LT.dirPos[2]);
 scene.add(moonLight);
-scene.add(new THREE.AmbientLight(0x3a5290, 0.30));
+const fillLight = new THREE.DirectionalLight(LT.fillColor, LT.fillInt);
+fillLight.position.set(LT.fillPos[0], LT.fillPos[1], LT.fillPos[2]);
+scene.add(fillLight);
+scene.add(new THREE.AmbientLight(LT.ambColor, LT.ambInt));
 
 /* ------------------------------------------------------------------ */
 /* canvas textures                                                     */
@@ -380,8 +529,26 @@ function makeMoonTexture() {
   return t;
 }
 
+/* soft sun / moon disc with layered halo (non-water rooms) */
+function makeSunTexture() {
+  const S = 512, c = makeCanvas(S, S), g = c.getContext('2d');
+  let grd = g.createRadialGradient(256, 256, 0, 256, 256, 256);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.09, 'rgba(255,255,255,0.98)');
+  grd.addColorStop(0.16, 'rgba(255,255,255,0.72)');
+  grd.addColorStop(0.30, 'rgba(255,255,255,0.30)');
+  grd.addColorStop(0.58, 'rgba(255,255,255,0.09)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, S, S);
+  grd = g.createRadialGradient(256, 256, 0, 256, 256, 160);
+  grd.addColorStop(0, 'rgba(255,255,255,0.35)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, S, S);
+  return canvasTex(c);
+}
+
 /* watercolour puffy cloud sprite */
-function makeCloudTexture(seed) {
+function makeCloudTexture(seed, shade, shadeA, lit, litA) {
   const W = 512, H = 256;
   const c = makeCanvas(W, H);
   const g = c.getContext('2d');
@@ -396,22 +563,35 @@ function makeCloudTexture(seed) {
     const pr = W * (0.050 + 0.070 * rr()) * (0.55 + 0.65 * env);
     puffs.push({ px, py, pr });
   }
-  // indigo under-shade first
+  const sa = shade || [52, 74, 132], saa = shadeA === undefined ? 0.50 : shadeA;
+  const la = lit || [236, 243, 255], laa = litA === undefined ? 0.90 : litA;
+  const rgba = (a, k) => `rgba(${a[0]},${a[1]},${a[2]},${(k).toFixed(3)})`;
+  // soft under-shade first
   for (const p of puffs) {
     const grd = g.createRadialGradient(p.px, p.py + p.pr * 0.42, p.pr * 0.1, p.px, p.py + p.pr * 0.42, p.pr * 1.05);
-    grd.addColorStop(0, 'rgba(52,74,132,0.50)');
-    grd.addColorStop(0.55, 'rgba(58,82,142,0.22)');
-    grd.addColorStop(1, 'rgba(60,86,150,0)');
+    grd.addColorStop(0, rgba(sa, saa));
+    grd.addColorStop(0.55, rgba(sa, saa * 0.44));
+    grd.addColorStop(1, rgba(sa, 0));
     g.fillStyle = grd; g.beginPath(); g.arc(p.px, p.py + p.pr * 0.42, p.pr * 1.05, 0, 6.283); g.fill();
   }
-  // moonlit white tops
+  // lit tops
   for (const p of puffs) {
     const lx = p.px - p.pr * 0.10, ly = p.py - p.pr * 0.14;
     const grd = g.createRadialGradient(lx, ly, p.pr * 0.04, lx, ly, p.pr * 0.96);
-    grd.addColorStop(0, 'rgba(236,243,255,0.90)');
-    grd.addColorStop(0.42, 'rgba(205,222,252,0.52)');
-    grd.addColorStop(1, 'rgba(170,198,248,0)');
+    grd.addColorStop(0, rgba(la, laa));
+    grd.addColorStop(0.42, rgba(la, laa * 0.58));
+    grd.addColorStop(1, rgba(la, 0));
     g.fillStyle = grd; g.beginPath(); g.arc(lx, ly, p.pr * 0.96, 0, 6.283); g.fill();
+  }
+  // crisp back-lit rim along the upper edge of each puff
+  for (const p of puffs) {
+    const rx = p.px + p.pr * 0.06, ry = p.py - p.pr * 0.10;
+    const grd = g.createRadialGradient(rx, ry, p.pr * 0.64, rx, ry, p.pr * 1.02);
+    grd.addColorStop(0, rgba(la, 0));
+    grd.addColorStop(0.70, rgba(la, laa * 0.30));
+    grd.addColorStop(0.90, rgba(la, laa * 0.80));
+    grd.addColorStop(1, rgba(la, 0));
+    g.fillStyle = grd; g.beginPath(); g.arc(rx, ry, p.pr * 1.02, 0, 6.283); g.fill();
   }
   return canvasTex(c);
 }
@@ -493,7 +673,14 @@ const snowTex = makeSnowTexture();
 /* ------------------------------------------------------------------ */
 /* sky (gradient + stars + soft aurora + horizon glow)                 */
 /* ------------------------------------------------------------------ */
-const skyUniforms = { uTime: { value: 0 } };
+const SK = TH.sky;
+const skyUniforms = {
+  uTime: { value: 0 },
+  uZenith: { value: _wv(SK.zenith) }, uUpper: { value: _wv(SK.upper) }, uMid: { value: _wv(SK.mid) },
+  uHorizon: { value: _wv(SK.horizon) }, uBelow: { value: _wv(SK.below) }, uGlow: { value: _wv(SK.glow) },
+  uGlowAmt: { value: SK.glowAmt }, uStarAmt: { value: SK.star }, uAuroraAmt: { value: SK.aurora },
+  uAurA: { value: _wv(SK.aurA) }, uAurB: { value: _wv(SK.aurB) }, uAurC: { value: _wv(SK.aurC) }
+};
 const skyMat = new THREE.ShaderMaterial({
   uniforms: skyUniforms,
   side: THREE.BackSide,
@@ -509,6 +696,8 @@ const skyMat = new THREE.ShaderMaterial({
   fragmentShader: /* glsl */`
     precision highp float;
     uniform float uTime;
+    uniform vec3 uZenith, uUpper, uMid, uHorizon, uBelow, uGlow, uAurA, uAurB, uAurC;
+    uniform float uGlowAmt, uStarAmt, uAuroraAmt;
     varying vec3 vDir;
 
     vec3 srgb(vec3 c) { return pow(c, vec3(2.2)); }
@@ -533,17 +722,17 @@ const skyMat = new THREE.ShaderMaterial({
       vec2 uv = vec2(atan(d.z, d.x), asin(y));
       vec2 dxz = normalize(d.xz + vec2(1e-5));
 
-      // deep royal-blue night gradient
-      vec3 zenith = srgb(vec3(0.012, 0.026, 0.085));
-      vec3 upper  = srgb(vec3(0.036, 0.078, 0.215));
-      vec3 mid    = srgb(vec3(0.078, 0.165, 0.385));
-      vec3 horizon= srgb(vec3(0.205, 0.335, 0.60));
+      // per-element sky gradient
+      vec3 zenith = srgb(uZenith);
+      vec3 upper  = srgb(uUpper);
+      vec3 mid    = srgb(uMid);
+      vec3 horizon= srgb(uHorizon);
       vec3 col = mix(horizon, mid, smoothstep(0.0, 0.17, y));
       col = mix(col, upper, smoothstep(0.13, 0.44, y));
       col = mix(col, zenith, smoothstep(0.40, 0.95, y));
-      if (y < 0.0) col = mix(horizon, srgb(vec3(0.09, 0.16, 0.35)), smoothstep(0.0, -0.28, y));
+      if (y < 0.0) col = mix(horizon, srgb(uBelow), smoothstep(0.0, -0.28, y));
       // soft horizon glow band
-      col += srgb(vec3(0.20, 0.34, 0.62)) * exp(-pow(y / 0.085, 2.0)) * 0.34;
+      col += srgb(uGlow) * exp(-pow(y / 0.085, 2.0)) * uGlowAmt;
 
       // fine stars (two scales, soft twinkle)
       {
@@ -554,7 +743,7 @@ const skyMat = new THREE.ShaderMaterial({
         vec2 off = (vec2(rnd, hash21(cell + 17.3)) - 0.5) * 0.6;
         float star = smoothstep(0.13, 0.0, length(f - off)) * step(0.72, rnd);
         float tw = 0.55 + 0.45 * sin(uTime * (0.5 + rnd * 1.8) + rnd * 40.0);
-        col += vec3(0.80, 0.88, 1.0) * star * tw * 0.85 * smoothstep(0.02, 0.14, y);
+        col += vec3(0.80, 0.88, 1.0) * star * tw * 0.85 * smoothstep(0.02, 0.14, y) * uStarAmt;
       }
       {
         vec2 sg2 = uv * vec2(23.0, 15.0);
@@ -564,7 +753,7 @@ const skyMat = new THREE.ShaderMaterial({
         vec2 off2 = (vec2(r2, hash21(cell2 + 3.1)) - 0.5) * 0.55;
         float star2 = smoothstep(0.055, 0.0, length(f2 - off2)) * step(0.80, r2);
         float tw2 = 0.6 + 0.4 * sin(uTime * (0.8 + r2 * 1.5) + r2 * 30.0);
-        col += vec3(0.86, 0.92, 1.0) * star2 * tw2 * 1.7 * smoothstep(0.03, 0.16, y);
+        col += vec3(0.86, 0.92, 1.0) * star2 * tw2 * 1.7 * smoothstep(0.03, 0.16, y) * uStarAmt;
       }
 
       // aurora — thin translucent emerald / cyan / lavender curtain ribbons, strongest to the north
@@ -588,12 +777,12 @@ const skyMat = new THREE.ShaderMaterial({
             float wave = 0.65 + 0.35 * sin(dxz.x * 2.2 + dxz.y * 1.6 + uTime * 0.09 + fi * 1.7);
             float m = band * streak * threads * wave;
             float hc = 0.5 + 0.5 * sin(q * 2.3 + fi * 2.7 + 0.6);
-            vec3 cc = mix(srgb(vec3(0.12, 0.88, 0.62)), srgb(vec3(0.28, 0.76, 0.98)), smoothstep(0.15, 0.65, hc));
-            cc = mix(cc, srgb(vec3(0.56, 0.40, 0.98)), smoothstep(0.60, 0.95, hc) * 0.85);
+            vec3 cc = mix(srgb(uAurA), srgb(uAurB), smoothstep(0.15, 0.65, hc));
+            cc = mix(cc, srgb(uAurC), smoothstep(0.60, 0.95, hc) * 0.85);
             aurC += cc * m * (0.85 + 0.15 * fi);
           }
         }
-        col += aurC * 0.72 * north;
+        col += aurC * uAuroraAmt * north;
       }
 
       gl_FragColor = vec4(col, 1.0);
@@ -675,32 +864,33 @@ scene.add(sky);
   }
 }
 
-/* crescent moon sprite */
+/* crescent moon / sun disc sprite */
 const moonSprite = new THREE.Sprite(new THREE.SpriteMaterial({
-  map: makeMoonTexture(), transparent: true, depthWrite: false, fog: false,
-  blending: THREE.AdditiveBlending, opacity: 0.95
+  map: TH.orb.tex === 'crescent' ? makeMoonTexture() : makeSunTexture(),
+  color: TH.orb.color, transparent: true, depthWrite: false, fog: false,
+  blending: THREE.AdditiveBlending, opacity: TH.orb.opacity
 }));
 moonSprite.name = 'moon';
-moonSprite.position.set(-30, 72, -210);
-moonSprite.scale.set(52, 52, 1);
+moonSprite.position.set(TH.orb.pos[0], TH.orb.pos[1], TH.orb.pos[2]);
+moonSprite.scale.set(TH.orb.scale, TH.orb.scale, 1);
 moonSprite.renderOrder = -7;
 scene.add(moonSprite);
 
 /* ------------------------------------------------------------------ */
 /* clouds (soft watercolour billboards)                                */
 /* ------------------------------------------------------------------ */
-const cloudTexA = makeCloudTexture(11);
-const cloudTexB = makeCloudTexture(23);
-const cloudTexC = makeCloudTexture(37);
+const cloudTexA = makeCloudTexture(11, TH.cloud.shade, TH.cloud.shadeA, TH.cloud.lit, TH.cloud.litA);
+const cloudTexB = makeCloudTexture(23, TH.cloud.shade, TH.cloud.shadeA, TH.cloud.lit, TH.cloud.litA);
+const cloudTexC = makeCloudTexture(37, TH.cloud.shade, TH.cloud.shadeA, TH.cloud.lit, TH.cloud.litA);
 const cloudList = [];
 function addCloud(tex, x, y, z, w, h, opacity, drift) {
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, opacity }));
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, opacity: Math.min(1, opacity * TH.cloud.op), color: TH.cloud.tint }));
   sp.name = 'cloud';
   sp.position.set(x, y, z);
   sp.scale.set(w, h, 1);
   sp.renderOrder = -4;
   scene.add(sp);
-  cloudList.push({ sp, x0: x, ph: rnd() * 6.28, amp: drift, drift: 0.012 + rnd() * 0.012 });
+  cloudList.push({ sp, x0: x, ph: rnd() * 6.28, amp: drift, drift: 0.008 + rnd() * 0.010 });
 }
 // hero cumulus under which the light shafts pour (upper right of the view)
 addCloud(cloudTexA, 22, 35, -122, 46, 24, 0.96, 2.4);
@@ -710,6 +900,11 @@ addCloud(cloudTexC, -12, 46, -148, 32, 15, 0.66, 2.0);
 addCloud(cloudTexB, 72, 16, -152, 54, 9, 0.40, 3.6);
 addCloud(cloudTexA, -22, 14, -162, 58, 8, 0.34, 3.0);
 addCloud(cloudTexC, 8, 12, -168, 44, 6, 0.26, 2.6);
+// theme extras (e.g. wood's sea of white cumulus, earth's sunset bank)
+for (const e of (TH.cloud.extra || [])) {
+  const tex = e[0] === 0 ? cloudTexA : (e[0] === 1 ? cloudTexB : cloudTexC);
+  addCloud(tex, e[1], e[2], e[3], e[4], e[5], e[6], e[7]);
+}
 function updateClouds(t) {
   for (const c of cloudList) {
     const x = c.x0 + t * c.drift + Math.sin(t * 0.018 + c.ph) * c.amp;
@@ -722,7 +917,7 @@ function updateClouds(t) {
 /* ------------------------------------------------------------------ */
 const rayTex = makeRayTexture();
 const rayGroup = new THREE.Group();
-rayGroup.position.set(33, 34, -118);
+rayGroup.position.set(TH.rays.pos[0], TH.rays.pos[1], TH.rays.pos[2]);
 const rays = [];
 [[-16, 10, 85, -0.50, 0.06, 0.20], [-8, 13, 92, -0.42, 0.02, 0.24], [0, 15, 96, -0.36, -0.02, 0.26],
  [-5, 6, 78, -0.47, 0.10, 0.16], [8, 11, 88, -0.30, -0.08, 0.20], [16, 9, 82, -0.24, -0.14, 0.15],
@@ -731,7 +926,7 @@ const rays = [];
   geo.translate(0, -h / 2, 0);
   const mat = new THREE.MeshBasicMaterial({
     map: rayTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
-    side: THREE.DoubleSide, opacity: op, color: 0xcfe0ff, fog: false
+    side: THREE.DoubleSide, opacity: op * TH.rays.op, color: TH.rays.color, fog: false
   });
   const m = new THREE.Mesh(geo, mat);
   m.name = 'ray';
@@ -739,7 +934,7 @@ const rays = [];
   m.rotation.set(0, ry, rz);
   m.renderOrder = -3;
   rayGroup.add(m);
-  rays.push({ m, base: op, ph: i * 1.7 });
+  rays.push({ m, base: op * TH.rays.op, ph: i * 1.7 });
 });
 scene.add(rayGroup);
 function updateRays(t) {
@@ -761,7 +956,7 @@ const mistTex = (() => {
 })();
 const mistList = [];
 [[-14, -22.5, 26, 6.5], [10, -23.5, 24, 6], [26, -19, 20, 5.5], [-30, -15, 18, 5], [0, -17.5, 16, 4.5]].forEach(([x, z, w, h], i) => {
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: mistTex, transparent: true, depthWrite: false, fog: false, opacity: 0.24, color: 0xcfe1ff }));
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: mistTex, transparent: true, depthWrite: false, fog: false, opacity: 0.24 * TH.mist.op, color: TH.mist.color }));
   sp.position.set(x, WATER_Y + 0.75 + i * 0.05, z);
   sp.scale.set(w, h, 1);
   sp.renderOrder = -2;
@@ -771,7 +966,7 @@ const mistList = [];
 function updateMist(t) {
   for (const m of mistList) {
     m.sp.position.x = m.x0 + Math.sin(t * 0.05 + m.ph) * 2.2;
-    m.sp.material.opacity = 0.20 + 0.07 * Math.sin(t * 0.11 + m.ph);
+    m.sp.material.opacity = Math.min(1, (0.20 + 0.07 * Math.sin(t * 0.11 + m.ph)) * TH.mist.op);
   }
 }
 
@@ -782,9 +977,10 @@ const _tc = new THREE.Color(), _tc2 = new THREE.Color();
 function terrainColor(x, z, h, out) {
   const sd = lakeSD(x, z);
   const r = Math.hypot(x, z);
+  const P = TH.terrain;
   if (h < WATER_Y - 0.02) {
     const d = clamp((WATER_Y - h) / 1.7, 0, 1);
-    out.setRGB(lerp(0.10, 0.03, d), lerp(0.20, 0.09, d), lerp(0.42, 0.24, d), THREE.SRGBColorSpace);
+    out.setRGB(lerp(P.bedShallow[0], P.bedDeep[0], d), lerp(P.bedShallow[1], P.bedDeep[1], d), lerp(P.bedShallow[2], P.bedDeep[2], d), THREE.SRGBColorSpace);
     return;
   }
   const patch = fbm(x * 0.15 + 11.3, z * 0.15 + 4.7);
@@ -794,26 +990,26 @@ function terrainColor(x, z, h, out) {
   const gz = (terrainBase(x, z + e) - terrainBase(x, z - e)) / (2 * e);
   const slope = Math.hypot(gx, gz);
 
-  // lavender-white lit snow ↔ cool shaded hollows
-  _tc.setRGB(0.78, 0.855, 0.985, THREE.SRGBColorSpace);
-  _tc2.setRGB(0.40, 0.52, 0.82, THREE.SRGBColorSpace);
+  // element base ↔ shaded hollows
+  _tc.setRGB(P.base[0], P.base[1], P.base[2], THREE.SRGBColorSpace);
+  _tc2.setRGB(P.shade[0], P.shade[1], P.shade[2], THREE.SRGBColorSpace);
   out.copy(_tc).lerp(_tc2, clamp((0.5 - patch) * 0.95 + (0.5 - fine) * 0.30, 0, 0.66));
-  // brighter moonlit snow on open crests (island & lookout hill tops)
+  // brighter lit crests (island & lookout hill tops)
   const crest = clamp(smoothstep(1.7, 0.4, islandId(x, z)) * 0.8 + smoothstep(3.2, 0.8, hillId(x, z)) * 0.55, 0, 1);
-  if (crest > 0) { _tc2.setRGB(0.86, 0.90, 1.0, THREE.SRGBColorSpace); out.lerp(_tc2, crest * 0.35); }
+  if (crest > 0) { _tc2.setRGB(P.crest[0], P.crest[1], P.crest[2], THREE.SRGBColorSpace); out.lerp(_tc2, crest * 0.35); }
   // wet shore band
   const wet = smoothstep(0.65, 0.0, sd) * smoothstep(-0.12, 0.14, h);
-  if (wet > 0) { _tc2.setRGB(0.34, 0.46, 0.71, THREE.SRGBColorSpace); out.lerp(_tc2, wet * 0.62); }
+  if (wet > 0) { _tc2.setRGB(P.wet[0], P.wet[1], P.wet[2], THREE.SRGBColorSpace); out.lerp(_tc2, wet * 0.62); }
   // exposed rock on steep slopes
   const rock = smoothstep(0.62, 1.18, slope);
-  if (rock > 0) { _tc2.setRGB(0.26, 0.32, 0.50, THREE.SRGBColorSpace); out.lerp(_tc2, rock * 0.86); }
-  // compacted-snow walking trail looping around the lake
+  if (rock > 0) { _tc2.setRGB(P.rock[0], P.rock[1], P.rock[2], THREE.SRGBColorSpace); out.lerp(_tc2, rock * 0.86); }
+  // compacted walking trail looping around the lake
   const trD = Math.abs(Math.hypot(x / 24.6, (z + 9.5) / 19.8) - 1.0) * 21.7;
   const trM = smoothstep(1.45, 0.35, trD) * smoothstep(0.8, 2.6, sd);
-  if (trM > 0) { _tc2.setRGB(0.58, 0.69, 0.92, THREE.SRGBColorSpace); out.lerp(_tc2, trM * 0.42); }
-  // outer rim highlands — deeper moonlit blue
+  if (trM > 0) { _tc2.setRGB(P.trail[0], P.trail[1], P.trail[2], THREE.SRGBColorSpace); out.lerp(_tc2, trM * 0.42); }
+  // outer rim highlands
   const rim = smoothstep(34.0, 56.0, r);
-  if (rim > 0) { _tc2.setRGB(0.28, 0.38, 0.63, THREE.SRGBColorSpace); out.lerp(_tc2, rim * 0.55); }
+  if (rim > 0) { _tc2.setRGB(P.rim[0], P.rim[1], P.rim[2], THREE.SRGBColorSpace); out.lerp(_tc2, rim * 0.55); }
 }
 function buildTerrain() {
   const SIZE = 140, SEG = 128;
@@ -844,10 +1040,18 @@ buildTerrain();
 /* ------------------------------------------------------------------ */
 /* lake water — glassy winter lake shader                              */
 /* ------------------------------------------------------------------ */
+const W = TH.water;
 const waterUniforms = {
   uTime: { value: 0 },
   uCam: { value: new THREE.Vector3() },
   uFog: { value: FOG_LIN.clone() },
+  uDeep: { value: _wv(W.deep) }, uShallow: { value: _wv(W.shallow) },
+  uSkyA: { value: _wv(W.skyA) }, uSkyB: { value: _wv(W.skyB) },
+  uFlowA: { value: _wv(W.flowA) }, uFlowB: { value: _wv(W.flowB) },
+  uFlowBase: { value: W.flowBase }, uFlowAmt: { value: W.flowAmt },
+  uEdge: { value: _wv(W.edge) }, uEdgeAmt: { value: W.edgeAmt }, uMistEdge: { value: _wv(W.mistEdge) },
+  uMoon: { value: _wv(W.moon) }, uMoonAmt: { value: W.moonAmt }, uMoonDir: { value: new THREE.Vector2(W.moonDir[0], W.moonDir[1]) },
+  uGlint: { value: _wv(W.glint) }, uPool: { value: _wv(W.pool) }, uFresMix: { value: W.fresMix },
   uLights: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }
 };
 const waterMat = new THREE.ShaderMaterial({
@@ -867,6 +1071,9 @@ const waterMat = new THREE.ShaderMaterial({
     uniform vec3 uCam;
     uniform vec3 uFog;
     uniform vec4 uLights[6];
+    uniform vec3 uDeep, uShallow, uSkyA, uSkyB, uFlowA, uFlowB, uEdge, uMistEdge, uMoon, uGlint, uPool;
+    uniform float uFlowBase, uFlowAmt, uEdgeAmt, uMoonAmt, uFresMix;
+    uniform vec2 uMoonDir;
     varying vec3 vW;
 
     vec3 srgb(vec3 c) { return pow(c, vec3(2.2)); }
@@ -900,8 +1107,8 @@ const waterMat = new THREE.ShaderMaterial({
       float n2 = fbm2(p * 0.55 + vec2(-t * 0.048, t * 0.036));
       float n3 = vnoise(p * 1.7 + vec2(t * 0.10, -t * 0.07));
 
-      vec3 deep    = srgb(vec3(0.022, 0.062, 0.205));
-      vec3 shallow = srgb(vec3(0.052, 0.145, 0.36));
+      vec3 deep    = srgb(uDeep);
+      vec3 shallow = srgb(uShallow);
       vec3 col = mix(deep, shallow, clamp(0.16 + 0.45 * n1 + 0.25 * n2, 0.0, 1.0));
 
       // glassy sky sheen at grazing angles
@@ -909,25 +1116,25 @@ const waterMat = new THREE.ShaderMaterial({
       float dist = length(toCam);
       vec3 V = toCam / dist;
       float fres = pow(1.0 - clamp(V.y, 0.0, 1.0), 4.6);
-      vec3 skyRef = mix(srgb(vec3(0.065, 0.13, 0.31)), srgb(vec3(0.17, 0.27, 0.55)), clamp(0.5 + 0.5 * n2, 0.0, 1.0));
-      col = mix(col, skyRef, clamp(fres * 0.50, 0.0, 0.55));
+      vec3 skyRef = mix(srgb(uSkyA), srgb(uSkyB), clamp(0.5 + 0.5 * n2, 0.0, 1.0));
+      col = mix(col, skyRef, clamp(fres * uFresMix, 0.0, 0.55));
 
-      // aurora sheen reflected in the far water
+      // soft band of reflected sky glow in the far water
       float farM = smoothstep(-2.0, -19.0, p.y);
       if (farM > 0.01) {
         float fx = vnoise(vec2(p.x * 0.10 + t * 0.018, p.y * 0.22 + 3.0));
-        vec3 aurCol = mix(srgb(vec3(0.16, 0.80, 0.62)), srgb(vec3(0.48, 0.40, 0.94)), smoothstep(0.35, 0.70, fx));
-        col += aurCol * farM * (0.028 + 0.07 * smoothstep(0.42, 0.8, fx)) * (0.5 + 0.5 * n1);
+        vec3 aurCol = mix(srgb(uFlowA), srgb(uFlowB), smoothstep(0.35, 0.70, fx));
+        col += aurCol * farM * (uFlowBase + uFlowAmt * smoothstep(0.42, 0.8, fx)) * (0.5 + 0.5 * n1);
       }
 
-      // thin ice rim along the shoreline
+      // bright foam rim along the shoreline
       float edge = smoothstep(1.1, 0.0, abs(sd + 0.3));
-      col = mix(col, srgb(vec3(0.55, 0.68, 0.90)), edge * 0.30);
+      col = mix(col, srgb(uEdge), edge * uEdgeAmt);
       float mistB = smoothstep(1.8, 0.2, abs(sd + 1.3));
-      col += srgb(vec3(0.35, 0.50, 0.78)) * mistB * 0.05;
+      col += srgb(uMistEdge) * mistB * 0.05;
 
-      // moon reflection column — aligned to the moon's azimuth from the camera
-      vec2 mdir = normalize(vec2(-30.0, -210.0));
+      // sun/moon reflection column — aligned to the light's azimuth from the camera
+      vec2 mdir = normalize(uMoonDir);
       vec2 mperp = vec2(-mdir.y, mdir.x);
       vec2 rel = p - uCam.xz;
       float along = dot(rel, mdir);
@@ -935,7 +1142,7 @@ const waterMat = new THREE.ShaderMaterial({
       across += (n1 - 0.5) * 0.55 + (n2 - 0.5) * 0.28;
       float colW = 0.62 + max(along, 0.0) * 0.042;
       float colMask = exp(-across * across / (colW * colW)) * smoothstep(0.5, 6.5, along);
-      col += srgb(vec3(0.50, 0.66, 0.98)) * colMask * 0.15 * (0.45 + 0.55 * n1);
+      col += srgb(uMoon) * colMask * uMoonAmt * (0.45 + 0.55 * n1);
 
       // twinkling glints — tiny dense sparkles + occasional soft star sparkles
       float gl = 0.0;
@@ -961,7 +1168,7 @@ const waterMat = new THREE.ShaderMaterial({
           + 0.5 * smoothstep(0.26, 0.0, abs(f.y)) * smoothstep(0.028, 0.0, abs(f.x));
         gl += star * tw * step(0.60, h) * 1.7;
       }
-      col += vec3(0.82, 0.90, 1.0) * gl * (0.05 + colMask * 3.6);
+      col += srgb(uGlint) * gl * (0.05 + colMask * 3.6);
 
       // warm lantern light pools bleeding onto the water
       for (int i = 0; i < 6; i++) {
@@ -971,7 +1178,7 @@ const waterMat = new THREE.ShaderMaterial({
           vec2 dw = d + (vec2(n1, n2) - 0.5) * 0.22;
           dw.y *= 0.52;
           float refl = exp(-dot(dw, dw) * 1.55) * (0.72 + 0.28 * sin(t * 3.0 + L.x * 3.1 + L.y));
-          col += srgb(vec3(1.0, 0.56, 0.20)) * refl * L.z * 0.85;
+          col += srgb(uPool) * refl * L.z * 0.85;
         }
       }
 
@@ -1010,10 +1217,10 @@ function makeRockGeo(seed) {
     x *= k; y *= k; z *= k;
     if (y < -0.3) y = -0.3 + (y + 0.3) * 0.3;
     p.setXYZ(i, x, y, z);
-    // rock body (cool blue-grey) with noise; snow blanket on top
-    const sn = smoothstep(0.28, 0.64, y + 0.20 * na + 0.08 * nb);
-    _tc.setRGB(0.25 + 0.05 * nb, 0.31 + 0.05 * nb, 0.50 + 0.06 * nb, THREE.SRGBColorSpace);
-    _tc2.setRGB(0.85 - 0.03 * na, 0.91 - 0.02 * na, 1.0, THREE.SRGBColorSpace);
+    // rock body with noise; lit top (snow / moss / lit cap) per theme
+    const sn = smoothstep(TH.rock.topSn[0], TH.rock.topSn[1], y + 0.20 * na + 0.08 * nb);
+    _tc.setRGB(TH.rock.body[0] + 0.05 * nb, TH.rock.body[1] + 0.05 * nb, TH.rock.body[2] + 0.06 * nb, THREE.SRGBColorSpace);
+    _tc2.setRGB(TH.rock.top[0] - 0.03 * na, TH.rock.top[1] - 0.02 * na, TH.rock.top[2], THREE.SRGBColorSpace);
     _tc.lerp(_tc2, sn);
     col[i * 3] = _tc.r; col[i * 3 + 1] = _tc.g; col[i * 3 + 2] = _tc.b;
   }
@@ -1169,19 +1376,19 @@ function mergeGeos(list) {
 function makePineGeo() {
   const parts = [];
   const add = (geo, hex, x, y, z) => { geo.translate(x, y, z); parts.push(colorizeGeo(geo, hex)); };
-  add(new THREE.CylinderGeometry(0.085, 0.16, 1.0, 7), 0x1b2440, 0, 0.5, 0);
-  // three soft tiered skirts + snowy caps
+  add(new THREE.CylinderGeometry(0.085, 0.16, 1.0, 7), TH.pine.trunk, 0, 0.5, 0);
+  // three soft tiered skirts + lit caps
   const tiers = [[1.32, 1.45, 1.28], [1.02, 1.32, 2.02], [0.70, 1.20, 2.78]];
   for (const [r, h, y] of tiers) {
     const cone = new THREE.ConeGeometry(r, h, 12, 2);
     cone.translate(0, y, 0);
-    parts.push(colorizeGeo(cone, 0x1d3a57));
+    parts.push(colorizeGeo(cone, TH.pine.tier));
     const cap = new THREE.ConeGeometry(r * 0.64, h * 0.50, 12, 1);
     cap.translate(0, y + h * 0.36, 0);
-    parts.push(colorizeGeo(cap, 0xdbe6ff));
+    parts.push(colorizeGeo(cap, TH.pine.cap));
   }
   const tip = new THREE.ConeGeometry(0.30, 0.62, 10, 1); tip.translate(0, 3.58, 0);
-  parts.push(colorizeGeo(tip, 0xe6efff));
+  parts.push(colorizeGeo(tip, TH.pine.tip));
   return mergeGeos(parts);
 }
 {
@@ -1231,8 +1438,8 @@ function makePineGeo() {
   const headGeo = new THREE.SphereGeometry(0.045, 6, 8);
   headGeo.scale(1, 2.6, 1);
   headGeo.translate(0, 1.42, 0);
-  const stemMat = new THREE.MeshLambertMaterial({ color: 0xa89272 });
-  const headMat = new THREE.MeshLambertMaterial({ color: 0x7e6a4c });
+  const stemMat = new THREE.MeshLambertMaterial({ color: TH.reed.stem });
+  const headMat = new THREE.MeshLambertMaterial({ color: TH.reed.head });
   const spots = [];
   const ranges = [[2.05, 3.55, 70], [-3.05, -1.95, 34]];
   for (const [a0, a1, n] of ranges) {
@@ -1284,9 +1491,9 @@ const ARCH = { x: ISLE.x, z: -12.65, y: terrainBase(ISLE.x, -12.65) };
       const sn = opts.snow ? smoothstep(opts.snowLo !== undefined ? opts.snowLo : 0.35, (opts.snowHi !== undefined ? opts.snowHi : 0.72), y + 0.13 * n) : 0;
       let seam = 0;
       if (opts.seams) { for (let k = 0; k < opts.seams.length; k++) seam = Math.max(seam, smoothstep(0.055, 0.0, Math.abs(y - opts.seams[k]))); }
-      _tc.setRGB(0.40 + 0.06 * n, 0.47 + 0.06 * n, 0.65 + 0.06 * n, THREE.SRGBColorSpace);
-      _tc.lerp(_tc2.setRGB(0.14, 0.19, 0.36, THREE.SRGBColorSpace), seam * 0.7);
-      _tc2.setRGB(0.93 - 0.03 * n, 0.96, 1.0, THREE.SRGBColorSpace);
+      _tc.setRGB(TH.arch.base[0] + 0.06 * n, TH.arch.base[1] + 0.06 * n, TH.arch.base[2] + 0.06 * n, THREE.SRGBColorSpace);
+      _tc.lerp(_tc2.setRGB(TH.arch.seam[0], TH.arch.seam[1], TH.arch.seam[2], THREE.SRGBColorSpace), seam * 0.7);
+      _tc2.setRGB(TH.arch.top[0] - 0.03 * n, TH.arch.top[1], TH.arch.top[2], THREE.SRGBColorSpace);
       _tc.lerp(_tc2, sn);
       col[i * 3] = _tc.r; col[i * 3 + 1] = _tc.g; col[i * 3 + 2] = _tc.b;
     }
@@ -1326,9 +1533,9 @@ const ARCH = { x: ISLE.x, z: -12.65, y: terrainBase(ISLE.x, -12.65) };
       const rr = Math.hypot(x, y);
       const ny = (rr > 0.001 ? (y / rr) : 0) * 0.9 + (y - Math.sign(y) * 1.24) * 0.35;
       const sn = smoothstep(0.46, 0.78, ny + 0.18 * n);
-      _tc.setRGB(0.40 + 0.06 * n, 0.47 + 0.06 * n, 0.65 + 0.06 * n, THREE.SRGBColorSpace);
-      _tc.lerp(_tc2.setRGB(0.14, 0.19, 0.36, THREE.SRGBColorSpace), seam * 0.7);
-      _tc2.setRGB(0.93 - 0.03 * n, 0.96, 1.0, THREE.SRGBColorSpace);
+      _tc.setRGB(TH.arch.base[0] + 0.06 * n, TH.arch.base[1] + 0.06 * n, TH.arch.base[2] + 0.06 * n, THREE.SRGBColorSpace);
+      _tc.lerp(_tc2.setRGB(TH.arch.seam[0], TH.arch.seam[1], TH.arch.seam[2], THREE.SRGBColorSpace), seam * 0.7);
+      _tc2.setRGB(TH.arch.top[0] - 0.03 * n, TH.arch.top[1], TH.arch.top[2], THREE.SRGBColorSpace);
       _tc.lerp(_tc2, sn);
       col[i * 3] = _tc.r; col[i * 3 + 1] = _tc.g; col[i * 3 + 2] = _tc.b;
     }
@@ -1344,7 +1551,7 @@ const ARCH = { x: ISLE.x, z: -12.65, y: terrainBase(ISLE.x, -12.65) };
       const cp = capGeo.attributes.position;
       const cc = new Float32Array(cp.count * 3);
       for (let i = 0; i < cp.count; i++) {
-        _tc.setRGB(0.35, 0.42, 0.61, THREE.SRGBColorSpace);
+        _tc.setRGB(TH.arch.cap[0], TH.arch.cap[1], TH.arch.cap[2], THREE.SRGBColorSpace);
         cc[i * 3] = _tc.r; cc[i * 3 + 1] = _tc.g; cc[i * 3 + 2] = _tc.b;
       }
       capGeo.setAttribute('color', new THREE.BufferAttribute(cc, 3));
@@ -1360,7 +1567,7 @@ const ARCH = { x: ISLE.x, z: -12.65, y: terrainBase(ISLE.x, -12.65) };
 
   // faint pale glow inside the archway
   const archGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glowTex, color: 0xbfd6ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.16
+    map: glowTex, color: TH.arch.glow, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.22
   }));
   archGlow.position.set(ARCH.x, ARCH.y + 1.15, ARCH.z + 0.1);
   archGlow.scale.set(3.6, 3.6, 1);
@@ -1456,7 +1663,8 @@ let campEmber = null;
 /* campfire stoke gameplay: flames · embers · +5P · SSE share          */
 /* ------------------------------------------------------------------ */
 const CAMPFIRE = { x: CAMP.x, z: CAMP.z - 0.2, cooldown: 25 };
-const campfire = { level: 0.35, target: 0.35, boostUntil: 0, wallLast: 0 };
+const FIRE_BASE = Math.min(0.62, 0.35 * TH.fireBoost);
+const campfire = { level: FIRE_BASE, target: FIRE_BASE, boostUntil: 0, wallLast: 0 };
 try { campfire.wallLast = parseFloat(localStorage.getItem('nook_fire_wall') || '0') || 0; } catch (_) {}
 let flameGroup = null, flameOuter = null, flameMid = null, flameCore = null, flameGlow = null, emberPts = null, emberGeo = null;
 const EMBER_N = 64;
@@ -1474,6 +1682,7 @@ let emberAcc = 0;
   flameOuter = mkFlame(0.34, 0.95, 0xff7a2a, 0.50);
   flameMid = mkFlame(0.23, 0.68, 0xffc35a, 0.66);
   flameCore = mkFlame(0.12, 0.42, 0xfff2c8, 0.80);
+  flameGroup.scale.setScalar(TH.fireBoost);
   scene.add(flameGroup);
   flameGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffa64d, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.6 }));
   flameGlow.position.set(CAMPFIRE.x, fy + 0.5, CAMPFIRE.z); flameGlow.scale.set(2.8, 2.8, 1);
@@ -1513,7 +1722,7 @@ function onCampfire(d) {
   showPulse('누군가 모닥불에 장작을 넣었어');
 }
 function updateCampfire(dt, t) {
-  if (campfire.boostUntil && elapsed > campfire.boostUntil) { campfire.target = 0.35; campfire.boostUntil = 0; }
+  if (campfire.boostUntil && elapsed > campfire.boostUntil) { campfire.target = FIRE_BASE; campfire.boostUntil = 0; }
   campfire.level += (campfire.target - campfire.level) * (1 - Math.exp(-2.6 * dt));
   const lv = campfire.level;
   const fl = 0.86 + 0.10 * Math.sin(t * 8.7) + 0.05 * Math.sin(t * 15.3);
@@ -1524,7 +1733,7 @@ function updateCampfire(dt, t) {
     flameCore.scale.set(0.7 + 0.35 * lv, (0.42 + 0.8 * lv) * fl, 0.7 + 0.35 * lv);
     flameOuter.rotation.y = t * 1.4; flameMid.rotation.y = -t * 1.8; flameCore.rotation.y = t * 2.2;
     flameOuter.material.opacity = 0.32 + 0.28 * lv; flameMid.material.opacity = 0.42 + 0.3 * lv; flameCore.material.opacity = 0.5 + 0.32 * lv;
-    flameGlow.scale.set(2.2 + 3.2 * lv, 2.2 + 3.2 * lv, 1);
+    flameGlow.scale.set((2.2 + 3.2 * lv) * TH.fireBoost, (2.2 + 3.2 * lv) * TH.fireBoost, 1);
     flameGlow.material.opacity = (0.38 + 0.42 * lv) * fl;
   }
   if (campFireLight) {
@@ -1562,10 +1771,12 @@ function updateCampfire(dt, t) {
 }
 
 /* ------------------------------------------------------------------ */
-/* falling snow + soft bokeh (round shader points)                     */
-/* ------------------------------------------------------------------ */
-const snowUniforms = { uScale: { value: 800 } };
-function makeParticleLayer(count, boxW, boxH, sizeMin, sizeMax, opacity, speedMin, speedMax, name) {
+/* falling petals / fireflies / pollen / snow + soft bokeh (round shader points) */
+const snowUniforms = { uScale: { value: 800 }, uTime: { value: 0 } };
+const particleLayers = [];
+function makeParticleLayer(o) {
+  const count = o.count, boxW = o.boxW, boxH = o.boxH, sizeMin = o.sizeMin, sizeMax = o.sizeMax;
+  const opacity = o.opacity, speedMin = o.spMin, speedMax = o.spMax;
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array(count * 3);
   const size = new Float32Array(count);
@@ -1586,58 +1797,242 @@ function makeParticleLayer(count, boxW, boxH, sizeMin, sizeMax, opacity, speedMi
   geo.setAttribute('aOpacity', new THREE.BufferAttribute(op, 1));
   geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
   geo.setAttribute('aSpeed', new THREE.BufferAttribute(spd, 1));
+  const uniforms = {
+    uScale: snowUniforms.uScale, uTime: snowUniforms.uTime,
+    uColor: { value: new THREE.Vector3(o.color[0], o.color[1], o.color[2]) },
+    uTwinkle: { value: o.twinkle || 0 }
+  };
   const mat = new THREE.ShaderMaterial({
-    uniforms: snowUniforms,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms,
+    transparent: true, depthWrite: false,
+    blending: o.blend === 'normal' ? THREE.NormalBlending : THREE.AdditiveBlending,
     vertexShader: /* glsl */`
       attribute float aSize; attribute float aOpacity; attribute float aSeed; attribute float aSpeed;
       uniform float uScale;
-      varying float vOp;
+      varying float vOp; varying float vSeed;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mv;
         float d = max(0.25, -mv.z);
         gl_PointSize = clamp(aSize * uScale / d, 1.0, 70.0);
         vOp = aOpacity * smoothstep(70.0, 22.0, d);
+        vSeed = aSeed;
       }
     `,
     fragmentShader: /* glsl */`
       precision highp float;
-      varying float vOp;
+      uniform vec3 uColor; uniform float uTwinkle; uniform float uTime;
+      varying float vOp; varying float vSeed;
       void main() {
         vec2 c = gl_PointCoord - 0.5;
         float d = length(c) * 2.0;
         float a = pow(max(0.0, 1.0 - d), 2.1);
-        gl_FragColor = vec4(0.80, 0.88, 1.0, a * vOp);
+        float tw = mix(1.0, 0.18 + 0.82 * pow(0.5 + 0.5 * sin(uTime * 2.2 + vSeed * 7.0), 2.0), uTwinkle);
+        gl_FragColor = vec4(uColor, a * vOp * tw);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
     `
   });
   const pts = new THREE.Points(geo, mat);
-  pts.name = name || 'pts';
+  pts.name = o.name || 'pts';
   pts.frustumCulled = false;
   scene.add(pts);
-  return { geo, pos, seed, spd, count, boxW, boxH, layer: pts };
+  const L = { geo, pos, seed, spd, count, boxW, boxH, layer: pts, mode: o.mode || 'fall', wind: o.wind || 0.1, name: o.name };
+  particleLayers.push(L);
+  return L;
 }
-const snowFine = makeParticleLayer(380, 46, 16, 0.028, 0.070, 0.95, 0.30, 0.62, 'snowFine');
-const snowBokeh = makeParticleLayer(44, 34, 12, 0.16, 0.46, 0.30, 0.06, 0.16, 'snowBokeh');
+for (const spec of TH.particles) makeParticleLayer(spec);
+const snowFine = particleLayers[0], snowBokeh = particleLayers[1];
 function updateSnowLayer(L, dt, t, wind) {
   const cx = camera.position.x, cz = camera.position.z;
   const hw = L.boxW / 2;
   for (let i = 0; i < L.count; i++) {
     const k = i * 3;
     let x = L.pos[k], y = L.pos[k + 1], z = L.pos[k + 2];
-    y -= L.spd[i] * dt;
-    x += (Math.sin(t * 0.5 + L.seed[i]) * 0.20 + wind) * dt;
-    z += Math.cos(t * 0.37 + L.seed[i] * 1.3) * 0.14 * dt;
-    if (y < 0) y += L.boxH;
+    const s = L.spd[i];
+    if (L.mode === 'rise') {
+      y += s * dt;
+      x += (Math.sin(t * 0.6 + L.seed[i] * 3.0) * 0.35 + wind) * dt;
+      z += Math.cos(t * 0.5 + L.seed[i] * 1.7) * 0.28 * dt;
+      if (y > L.boxH) y -= L.boxH;
+    } else if (L.mode === 'drift') {
+      y += (Math.sin(t * 0.7 + L.seed[i] * 4.0) * 0.10 - s * 0.10) * dt;
+      x += (Math.sin(t * 0.4 + L.seed[i]) * 0.30 + wind) * dt;
+      z += Math.cos(t * 0.31 + L.seed[i] * 1.3) * 0.20 * dt;
+      if (y < 0) y += L.boxH; else if (y > L.boxH) y -= L.boxH;
+    } else {
+      y -= s * dt;
+      x += (Math.sin(t * 0.5 + L.seed[i]) * 0.20 + wind) * dt;
+      z += Math.cos(t * 0.37 + L.seed[i] * 1.3) * 0.14 * dt;
+      if (y < 0) y += L.boxH;
+    }
     if (x - cx > hw) x -= L.boxW; else if (x - cx < -hw) x += L.boxW;
     if (z - cz > hw) z -= L.boxW; else if (z - cz < -hw) z += L.boxW;
     L.pos[k] = x; L.pos[k + 1] = y; L.pos[k + 2] = z;
   }
   L.geo.attributes.position.needsUpdate = true;
 }
+
+/* ------------------------------------------------------------------ */
+/* theme props: flower speckles · glowing lotus · lake lanterns · mist-fall */
+/* ------------------------------------------------------------------ */
+const flowerDotTex = makeSoftDotTexture();
+function buildFlowers() {
+  const cfg = TH.flowers;
+  if (!cfg) return null;
+  const N = cfg.count;
+  const pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
+  const rr = mulberry32(cfg.seed || 777);
+  let n = 0, guard = 0;
+  while (n < N && guard < N * 40) {
+    guard++;
+    const a = rr() * Math.PI * 2, r = Math.sqrt(rr()) * 33.5;
+    const x = Math.sin(a) * r, z = Math.cos(a) * r;
+    const h = terrainBase(x, z);
+    if (h < WATER_Y + 0.22) continue;
+    if (lakeSD(x, z) < 0.9) continue;
+    if (isBlocked(x, z)) continue;
+    if (campD2(x, z) < 6) continue;
+    if (Math.hypot(x - START.x, z - START.z) < 1.3) continue;
+    if (stoneInfo(x, z).d < 1.2) continue;
+    pos[n * 3] = x; pos[n * 3 + 1] = h + 0.07 + rr() * 0.06; pos[n * 3 + 2] = z;
+    const c = cfg.palette[Math.floor(rr() * cfg.palette.length)];
+    col[n * 3] = c[0]; col[n * 3 + 1] = c[1]; col[n * 3 + 2] = c[2];
+    n++;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, n * 3), 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col.subarray(0, n * 3), 3));
+  const mat = new THREE.PointsMaterial({ size: (cfg.size || 0.17) * 1.35, map: flowerDotTex, vertexColors: true, transparent: true, opacity: 0.96, depthWrite: false, sizeAttenuation: true, alphaTest: 0.02 });
+  const pts = new THREE.Points(geo, mat);
+  pts.name = 'flowers'; pts.frustumCulled = false; pts.renderOrder = 1;
+  scene.add(pts);
+  return pts;
+}
+buildFlowers();
+
+const lotusList = [];
+function buildLotus() {
+  const N = 12;
+  for (let i = 0; i < N; i++) {
+    let x = 0, z = 0, tries = 0;
+    do {
+      const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * 0.68;
+      x = LAKE.cx + Math.cos(a) * LAKE.rx * r; z = LAKE.cz + Math.sin(a) * LAKE.rz * r;
+      tries++;
+    } while ((!isWaterAt(x, z) || lakeSD(x, z) > -1.6) && tries < 60);
+    if (!isWaterAt(x, z)) continue;
+    const g = new THREE.Group();
+    const petalMat = new THREE.MeshLambertMaterial({ color: 0xff9ec4, emissive: 0xff6ea8, emissiveIntensity: 0.9, transparent: true, opacity: 0.95 });
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      const pt = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.26, 5, 1, true), petalMat);
+      pt.position.set(Math.cos(a) * 0.12, 0.09, Math.sin(a) * 0.12);
+      pt.rotation.z = Math.cos(a) * 0.9; pt.rotation.x = -Math.sin(a) * 0.9;
+      g.add(pt);
+    }
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff2c8 }));
+    core.position.y = 0.08; g.add(core);
+    const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffc6dc, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.72 }));
+    gl.position.y = 0.12; gl.scale.set(1.5, 1.5, 1); g.add(gl);
+    g.position.set(x, WATER_Y + 0.02, z);
+    scene.add(g);
+    lotusList.push({ g, gl, ph: rnd() * 6.28, x0: x, z0: z });
+  }
+}
+const propOrbs = [];
+function buildLakeLanterns() {
+  const N = 10;
+  for (let i = 0; i < N; i++) {
+    let x = 0, z = 0, tries = 0;
+    do {
+      const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * 0.7;
+      x = LAKE.cx + Math.cos(a) * LAKE.rx * r; z = LAKE.cz + Math.sin(a) * LAKE.rz * r;
+      tries++;
+    } while ((!isWaterAt(x, z) || lakeSD(x, z) > -1.5) && tries < 60);
+    if (!isWaterAt(x, z)) continue;
+    const g = new THREE.Group();
+    const paper = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), new THREE.MeshLambertMaterial({ color: 0xffd9a0, emissive: 0xff9a3e, emissiveIntensity: 2.6, transparent: true, opacity: 0.95 }));
+    paper.scale.set(1, 1.08, 1);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffb055, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.85 }));
+    glow.scale.set(2.4, 2.4, 1);
+    g.add(paper, glow);
+    g.position.set(x, WATER_Y + 0.16, z);
+    scene.add(g);
+    propOrbs.push({ g, glow, paper, ph: rnd() * 6.28, x0: x, z0: z });
+  }
+}
+/* distant tiered mist-fall silhouettes (water) — soft glowing falls between far hills */
+function makeMistfallTexture() {
+  const W = 256, H = 256, c = makeCanvas(W, H), g = c.getContext('2d');
+  // soft rounded hill silhouette
+  const grd = g.createLinearGradient(0, H * 0.35, 0, H);
+  grd.addColorStop(0, 'rgba(56,96,190,0.0)');
+  grd.addColorStop(0.35, 'rgba(46,84,178,0.42)');
+  grd.addColorStop(1, 'rgba(36,66,150,0.62)');
+  g.fillStyle = grd;
+  g.beginPath();
+  g.moveTo(0, H);
+  g.lineTo(0, H * 0.62);
+  g.quadraticCurveTo(W * 0.18, H * 0.36, W * 0.36, H * 0.52);
+  g.quadraticCurveTo(W * 0.5, H * 0.30, W * 0.66, H * 0.48);
+  g.quadraticCurveTo(W * 0.84, H * 0.30, W, H * 0.56);
+  g.lineTo(W, H); g.closePath(); g.fill();
+  // pale cascading mist streaks
+  g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 7; i++) {
+    const x = W * (0.22 + i * 0.085) + Math.sin(i * 2.1) * 6;
+    const w = 8 + (i % 3) * 5;
+    const sg = g.createLinearGradient(0, H * 0.36, 0, H * 0.92);
+    sg.addColorStop(0, 'rgba(190,225,255,0)');
+    sg.addColorStop(0.25, 'rgba(190,225,255,0.34)');
+    sg.addColorStop(0.8, 'rgba(160,205,255,0.16)');
+    sg.addColorStop(1, 'rgba(150,195,255,0)');
+    g.fillStyle = sg;
+    g.beginPath(); g.ellipse(x, H * 0.64, w * 0.5, H * 0.30, 0, 0, 6.283); g.fill();
+  }
+  return canvasTex(c);
+}
+function buildMistfall() {
+  const tex = makeMistfallTexture();
+  const list = [[-46, 9, -112, 82, 30, 0.72], [16, 11, -124, 96, 36, 0.66], [-6, 6, -104, 56, 22, 0.56], [56, 8, -118, 66, 26, 0.52], [-76, 7, -110, 58, 22, 0.48]];
+  for (const [x, y, z, w, h, op] of list) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, opacity: op, color: 0xbcd8ff }));
+    sp.position.set(x, y, z); sp.scale.set(w, h, 1); sp.renderOrder = -5; sp.name = 'mistfall';
+    scene.add(sp);
+  }
+}
+
+/* golden resonance rings (metal · when the singing bowl rings) */
+let resonanceEl = null, resonanceLast = 0;
+function pulseResonance() {
+  if (!TH.resonance) return;
+  const now = performance.now();
+  if (now - resonanceLast < 900) return;
+  resonanceLast = now;
+  if (!resonanceEl) resonanceEl = document.getElementById('resonance');
+  if (!resonanceEl) return;
+  resonanceEl.classList.remove('go');
+  void resonanceEl.offsetWidth;
+  resonanceEl.classList.add('go');
+}
+function updateProps(dt, t) {
+  for (const l of lotusList) {
+    l.g.position.y = WATER_Y + 0.02 + Math.sin(t * 1.2 + l.ph) * 0.025;
+    l.gl.material.opacity = 0.55 + 0.25 * Math.sin(t * 1.7 + l.ph);
+    l.g.rotation.y = t * 0.08 + l.ph;
+  }
+  for (const o of propOrbs) {
+    o.g.position.y = WATER_Y + 0.16 + Math.sin(t * 1.25 + o.ph) * 0.03;
+    o.g.position.x = o.x0 + Math.sin(t * 0.2 + o.ph) * 0.35;
+    o.g.position.z = o.z0 + Math.cos(t * 0.17 + o.ph) * 0.22;
+    o.glow.material.opacity = 0.72 + 0.16 * Math.sin(t * 2.1 + o.ph);
+  }
+}
+if (TH.props.includes('lotus')) buildLotus();
+if (TH.props.includes('lanterns')) buildLakeLanterns();
+if (TH.props.includes('mistfall')) buildMistfall();
 
 /* ------------------------------------------------------------------ */
 /* materials: candlelight rim + cloth sway shader hooks                */
@@ -1653,7 +2048,7 @@ function addRim(mat, colorHex = 0x8fb6ff, strength = 0.5) {
       .replace('#include <common>', '#include <common>\nuniform vec3 uRimColor; uniform float uRimStrength;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
-          vec3 rn = normalize(vNormal);
+          vec3 rn = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
           vec3 rv = normalize(vViewPosition);
           float rf = pow(1.0 - clamp(dot(rn, rv), 0.0, 1.0), 2.5);
           totalEmissiveRadiance += uRimColor * rf * uRimStrength;
@@ -1687,158 +2082,175 @@ function addSway(mat, uni) {
 /* traveler: rounded hooded cloaked walker + hand lantern              */
 /* ------------------------------------------------------------------ */
 function makeTraveler(opts = {}) {
-  const color = new THREE.Color(opts.color !== undefined ? opts.color : 0x3a4b96);
+  const capeCol = new THREE.Color(opts.color !== undefined ? opts.color : 0x9a3340);
   const group = new THREE.Group();
   const root = new THREE.Group();
   group.add(root);
 
   const uni = { uTime: { value: 0 }, uSway: { value: 0.10 } };
-  const rimC = 0x8fb6ff;
-  const mk = (c, rough = 0.88, rim = 0.45) =>
-    addRim(new THREE.MeshLambertMaterial({ color: c }), rimC, rim);
-  const cloakMat = addSway(mk(color, 0.9, 0.46), uni);
-  const cloakPlain = mk(color, 0.9, 0.46);
-  const hoodMat = mk(color.clone().multiplyScalar(1.16), 0.88, 0.56);
-  const scarfMat = mk(new THREE.Color(0x6f86cc), 0.9, 0.34);
-  const bootMat = mk(new THREE.Color(0x1b2446), 0.85, 0.22);
-  const darkMat = new THREE.MeshLambertMaterial({ color: 0x070b1a });
+  const rimC = TH.rim;
+  const mk = (c, rim = 0.42) => addRim(new THREE.MeshLambertMaterial({ color: c }), rimC, rim);
+  const capeMat = addRim(new THREE.MeshLambertMaterial({ color: capeCol, side: THREE.DoubleSide }), rimC, 0.5);
+  addSway(capeMat, uni);
+  const skinMat = mk(0xf1d2b4, 0.5);
+  const hairMat = mk(0xf6ead0, 0.55);
+  const tunicMat = mk(0xe9dcc2, 0.4);
+  const scarfMat = mk(0xe2b466, 0.35);
+  const legMat = mk(0x5b423a, 0.25);
+  const bootMat = mk(0x3a2820, 0.22);
+  const darkMat = new THREE.MeshLambertMaterial({ color: 0x241a1a });
 
-  // --- bell-shaped cloak (lathe) with soft scalloped hem
+  // --- slim legs (pivot at hip) + little boots
+  const legGeo = new THREE.CapsuleGeometry(0.042, 0.33, 6, 10);
+  const bootGeo = new THREE.CapsuleGeometry(0.054, 0.08, 4, 10);
+  function mkLeg(side) {
+    const pv = new THREE.Group();
+    pv.position.set(side * 0.082, 0.56, 0);
+    const leg = new THREE.Mesh(legGeo, legMat);
+    leg.position.y = -0.215;
+    pv.add(leg);
+    const boot = new THREE.Mesh(bootGeo, bootMat);
+    boot.rotation.x = Math.PI / 2;
+    boot.position.set(0, -0.465, 0.045);
+    pv.add(boot);
+    root.add(pv);
+    return pv;
+  }
+  const legL = mkLeg(1), legR = mkLeg(-1);
+
+  // --- small torso (cream tunic)
   {
-    const pts = new THREE.SplineCurve([
-      new THREE.Vector2(0.455, 0.035),
-      new THREE.Vector2(0.478, 0.10),
-      new THREE.Vector2(0.452, 0.25),
-      new THREE.Vector2(0.398, 0.46),
-      new THREE.Vector2(0.328, 0.66),
-      new THREE.Vector2(0.262, 0.80),
-      new THREE.Vector2(0.212, 0.905),
-      new THREE.Vector2(0.165, 0.965),
-    ]).getPoints(26);
-    const geo = new THREE.LatheGeometry(pts, 32);
+    const g = new THREE.CapsuleGeometry(0.125, 0.20, 8, 16);
+    const torso = new THREE.Mesh(g, tunicMat);
+    torso.scale.set(1, 1, 0.86);
+    torso.position.y = 0.79;
+    root.add(torso);
+  }
+
+  // --- short cape (shoulders → mid-thigh, open at the front, sways with the wind)
+  {
+    const prof = new THREE.SplineCurve([
+      new THREE.Vector2(0.155, 0.985),
+      new THREE.Vector2(0.200, 0.905),
+      new THREE.Vector2(0.250, 0.800),
+      new THREE.Vector2(0.290, 0.680),
+      new THREE.Vector2(0.318, 0.555),
+      new THREE.Vector2(0.332, 0.455),
+    ]).getPoints(22);
+    const gap = 0.60;
+    const geo = new THREE.LatheGeometry(prof, 30, gap, Math.PI * 2 - gap * 2);
     const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) {
       let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      const ang = Math.atan2(z, x);
-      const hem = 1.0 - smoothstep(0.03, 0.24, y);
-      const k = 1 + hem * 0.05 * Math.sin(ang * 7.0 + 0.4) + 0.012 * Math.sin(ang * 3.0 + y * 9.0);
-      x *= k; z *= k;
-      p.setXYZ(i, x, y, z);
+      const ang = Math.atan2(x, z);
+      const hem = 1.0 - smoothstep(0.46, 0.70, y);
+      const k = 1 + hem * 0.05 * Math.sin(ang * 7.0 + 0.4) + 0.010 * Math.sin(ang * 3.0 + y * 9.0);
+      p.setXYZ(i, x * k, y, z * k);
     }
     geo.computeVertexNormals();
-    const cloak = new THREE.Mesh(geo, cloakMat);
-    root.add(cloak);
+    const cape = new THREE.Mesh(geo, capeMat);
+    cape.renderOrder = 0;
+    root.add(cape);
   }
-
-  // --- rounded hood drooping slightly backward
+  // warm scarf collar
+  const scarfTail = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.20, 6, 10), scarfMat);
+  scarfTail.position.set(0.10, 0.90, -0.20);
+  scarfTail.rotation.x = -0.5;
+  root.add(scarfTail);
   {
-    const pts = new THREE.SplineCurve([
-      new THREE.Vector2(0.212, 0.88),
-      new THREE.Vector2(0.238, 0.95),
-      new THREE.Vector2(0.236, 1.03),
-      new THREE.Vector2(0.205, 1.115),
-      new THREE.Vector2(0.148, 1.195),
-      new THREE.Vector2(0.083, 1.258),
-      new THREE.Vector2(0.03, 1.298),
-      new THREE.Vector2(0.004, 1.325),
-    ]).getPoints(26);
-    const geo = new THREE.LatheGeometry(pts, 32);
-    const p = geo.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      const bend = Math.pow(clamp((y - 1.0) / 0.32, 0, 1), 2.0);
-      z -= bend * 0.20;
-      y -= bend * 0.025;
-      x += bend * 0.02;
-      p.setXYZ(i, x, y, z);
-    }
-    geo.computeVertexNormals();
-    const hood = new THREE.Mesh(geo, hoodMat);
-    root.add(hood);
-  }
-  // dark face opening
-  {
-    const face = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), darkMat);
-    face.position.set(0, 1.035, 0.145);
-    face.scale.set(0.108, 0.14, 0.095);
-    root.add(face);
-  }
-  // --- scarf collar + trailing tail
-  {
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.222, 0.062, 12, 30), scarfMat);
-    collar.rotation.x = Math.PI / 2 + 0.07;
-    collar.position.y = 0.925;
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.042, 10, 26), scarfMat);
+    collar.rotation.x = Math.PI / 2 + 0.06;
+    collar.position.y = 0.995;
     root.add(collar);
   }
-  const scarfTail = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.26, 6, 12), scarfMat);
-  scarfTail.position.set(0.13, 0.76, -0.235);
-  scarfTail.rotation.x = -0.25;
-  root.add(scarfTail);
 
-  // --- arms
-  function limb(from, to, r, mat) {
-    const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to);
-    const dir = b.clone().sub(a);
-    const L = dir.length();
-    const geo = new THREE.CapsuleGeometry(r, Math.max(0.02, L - r * 1.4), 6, 12);
-    const m = new THREE.Mesh(geo, mat);
-    m.position.copy(a).add(b).multiplyScalar(0.5);
-    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-    return m;
+  // --- neck + round head + cream short hair + little face
+  {
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.09, 10), skinMat);
+    neck.position.y = 1.045; root.add(neck);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.158, 20, 16), skinMat);
+    head.position.y = 1.175; root.add(head);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.172, 20, 16), hairMat);
+    hair.scale.set(1.0, 0.94, 1.02);
+    hair.position.set(0, 1.20, -0.024);
+    root.add(hair);
+    const fringe = new THREE.Mesh(new THREE.SphereGeometry(0.132, 14, 12), hairMat);
+    fringe.scale.set(1.0, 0.5, 0.56);
+    fringe.position.set(0, 1.265, 0.085);
+    root.add(fringe);
+    for (const sd of [-1, 1]) {
+      const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 10), hairMat);
+      tuft.scale.set(0.66, 1.25, 0.8);
+      tuft.position.set(sd * 0.138, 1.115, 0.02);
+      root.add(tuft);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 8), darkMat);
+      eye.position.set(sd * 0.055, 1.17, 0.146);
+      root.add(eye);
+    }
   }
-  // lantern arm reaches out to one side so the lantern clears the cloak silhouette
-  // (viewed from behind, local -x reads on the right — like the reference painting)
-  // free arm hangs out past the cloak edge (kept short so it reads as a relaxed arm, not a stub)
-  root.add(limb([0.20, 0.80, 0.02], [0.50, 0.63, 0.10], 0.058, cloakPlain));
-  root.add(limb([-0.20, 0.80, 0.02], [-0.50, 0.66, 0.10], 0.058, cloakPlain));
-  // mitten hands
-  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), bootMat);
-  handL.position.set(0.512, 0.616, 0.105); root.add(handL);
-  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), bootMat);
-  handR.position.set(-0.515, 0.652, 0.108); root.add(handR);
 
-  // --- little boots
-  const footGeo = new THREE.CapsuleGeometry(0.055, 0.085, 4, 10);
-  const footL = new THREE.Mesh(footGeo, bootMat);
-  const footR = new THREE.Mesh(footGeo, bootMat);
-  footL.rotation.x = Math.PI / 2; footR.rotation.x = Math.PI / 2;
-  footL.position.set(-0.105, 0.07, 0.06); footR.position.set(0.105, 0.07, 0.06);
-  root.add(footL, footR);
+  // --- arms (pivot at shoulder) with mitten hands; lantern hangs from the right hand
+  function mkArm(side) {
+    const pv = new THREE.Group();
+    pv.position.set(side * 0.158, 0.925, 0);
+    pv.rotation.z = side * 0.22;
+    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.038, 0.17, 6, 10), tunicMat);
+    sleeve.position.y = -0.118;
+    pv.add(sleeve);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.043, 10, 8), skinMat);
+    hand.position.y = -0.238;
+    pv.add(hand);
+    root.add(pv);
+    return pv;
+  }
+  const armL = mkArm(1), armR = mkArm(-1);
 
   // --- hand lantern (pivot at the hand so it swings)
   const lantern = new THREE.Group();
-  lantern.position.set(-0.515, 0.652, 0.108);
+  lantern.position.set(0, -0.262, 0.045);
   {
     const bronze = new THREE.MeshLambertMaterial({ color: 0x5a4a30, emissive: 0x271c0c, emissiveIntensity: 0.8 });
-    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.008, 6, 14, Math.PI), bronze);
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.0075, 6, 14, Math.PI), bronze);
     handle.position.y = -0.005;
     lantern.add(handle);
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.03, 12), bronze);
-    cap.position.y = -0.035; lantern.add(cap);
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.048, 0.026, 12), bronze);
-    base.position.y = -0.225; lantern.add(base);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.056, 0.028, 12), bronze);
+    cap.position.y = -0.032; lantern.add(cap);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.045, 0.024, 12), bronze);
+    base.position.y = -0.205; lantern.add(base);
   }
-  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.078, 16, 12), new THREE.MeshLambertMaterial({
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.072, 16, 12), new THREE.MeshLambertMaterial({
     color: 0xffd9a0, emissive: 0xff9a3c, emissiveIntensity: 2.3, transparent: true, opacity: 0.92
   }));
   glass.scale.set(1, 1.16, 1);
-  glass.position.y = -0.135;
+  glass.position.y = -0.122;
   lantern.add(glass);
-  const core = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff3d0 }));
-  core.position.y = -0.135;
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.031, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff3d0 }));
+  core.position.y = -0.122;
   lantern.add(core);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffb157, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.62 }));
-  glow.position.y = -0.135;
-  glow.scale.set(1.35, 1.35, 1);
+  glow.position.y = -0.122;
+  glow.scale.set(1.3, 1.3, 1);
   lantern.add(glow);
   const light = new THREE.PointLight(0xffd2a0, 1.8, 8.0, 2.0);
-  light.position.y = -0.135;
+  light.position.y = -0.122;
   lantern.add(light);
-  root.add(lantern);
+  armR.add(lantern);
+
+  // --- faint star-diamond mark on the back of the cape
+  const mark = new THREE.Mesh(new THREE.PlaneGeometry(0.062, 0.062), new THREE.MeshBasicMaterial({
+    color: 0xfff0c0, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide
+  }));
+  mark.rotation.z = Math.PI / 4;
+  mark.position.set(0, 0.74, -0.243);
+  root.add(mark);
+  const markGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffe49c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.55 }));
+  markGlow.position.set(0, 0.74, -0.235);
+  markGlow.scale.set(0.42, 0.42, 1);
+  root.add(markGlow);
 
   // --- soft grounding shadow blob
-  const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 1.15), new THREE.MeshBasicMaterial({
-    map: shadowTex, color: 0x030611, transparent: true, opacity: 0.52, depthWrite: false, fog: false
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.95), new THREE.MeshBasicMaterial({
+    map: shadowTex, color: 0x030611, transparent: true, opacity: 0.46, depthWrite: false, fog: false
   }));
   blob.rotation.x = -Math.PI / 2;
   blob.position.y = 0.03;
@@ -1847,13 +2259,14 @@ function makeTraveler(opts = {}) {
   let orb = null, orbGlow = null;
   if (opts.orb) {
     orb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffe6b0 }));
-    orb.position.y = 1.72; root.add(orb);
+    orb.position.y = 1.80; root.add(orb);
     orbGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffc070, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.85 }));
-    orbGlow.position.y = 1.72; orbGlow.scale.set(1.15, 1.15, 1); root.add(orbGlow);
+    orbGlow.position.y = 1.80; orbGlow.scale.set(1.15, 1.15, 1); root.add(orbGlow);
   }
 
   return {
-    group, root, lantern, light, glow, glass, footL, footR, scarfTail, orb, orbGlow,
+    group, root, lantern, light, glow, glass, scarfTail, orb, orbGlow,
+    legL, legR, armL, armR, mark, markGlow,
     cloakUni: uni,
     walkPhase: rnd() * 6.28, seed: rnd() * 6.28,
     status: '', statusSprite: null, statusCanvas: null
@@ -1872,28 +2285,29 @@ function disposeTraveler(tr) {
 }
 function animateTraveler(tr, dt, t, movingF, breathing) {
   const ph = tr.walkPhase;
-  const bob = Math.abs(Math.sin(ph)) * 0.048 * movingF;
-  tr.root.position.y = bob;
+  tr.root.position.y = Math.abs(Math.sin(ph)) * 0.045 * movingF;
   tr.root.rotation.z = Math.sin(ph) * 0.045 * movingF;
-  tr.root.rotation.x = 0.085 * movingF;
+  tr.root.rotation.x = 0.07 * movingF;
   tr.cloakUni.uTime.value = t;
-  tr.cloakUni.uSway.value = 0.10 + 0.26 * movingF + (breathing ? 0.05 * Math.sin(t * 1.1) : 0);
+  tr.cloakUni.uSway.value = 0.08 + 0.26 * movingF + (breathing ? 0.05 * Math.sin(t * 1.1) : 0);
   const br = breathing ? Math.sin(t * 1.1) : Math.sin(t * 1.25 + tr.seed) * 0.28;
-  tr.root.scale.set(1 + 0.012 * br, 1 + 0.022 * br, 1 + 0.012 * br);
-  tr.scarfTail.rotation.x = -0.25 + Math.sin(t * 2.3 + tr.seed) * 0.08 + 0.22 * movingF;
-  tr.scarfTail.rotation.z = Math.sin(t * 1.9 + tr.seed * 1.3) * 0.10 + 0.14 * movingF;
-  tr.lantern.rotation.z = -0.10 + Math.sin(t * 2.0 + tr.seed + Math.sin(ph) * 0.7) * (0.09 + 0.14 * movingF);
-  tr.lantern.rotation.x = -0.10 * movingF + Math.sin(ph * 2.0) * 0.05 * movingF;
-  tr.footL.position.z = 0.06 + Math.sin(ph) * 0.10 * movingF;
-  tr.footR.position.z = 0.06 - Math.sin(ph) * 0.10 * movingF;
-  tr.footL.position.y = 0.07 + Math.max(0, Math.sin(ph)) * 0.05 * movingF;
-  tr.footR.position.y = 0.07 + Math.max(0, -Math.sin(ph)) * 0.05 * movingF;
+  tr.root.scale.set(1 + 0.008 * br, 1 + 0.016 * br, 1 + 0.008 * br);
+  tr.scarfTail.rotation.x = -0.5 + Math.sin(t * 2.3 + tr.seed) * 0.10 + 0.25 * movingF;
+  tr.scarfTail.rotation.z = Math.sin(t * 1.9 + tr.seed * 1.3) * 0.12 + 0.14 * movingF;
+  // alternating legs + arm swing
+  tr.legL.rotation.x = -Math.sin(ph) * 0.66 * movingF;
+  tr.legR.rotation.x = Math.sin(ph) * 0.66 * movingF;
+  tr.armL.rotation.x = Math.sin(ph) * 0.55 * movingF;
+  tr.armR.rotation.x = -Math.sin(ph) * 0.42 * movingF;
+  tr.lantern.rotation.z = 0.03 + Math.sin(t * 2.0 + tr.seed + Math.sin(ph) * 0.7) * (0.10 + 0.16 * movingF);
+  tr.lantern.rotation.x = -0.06 * movingF + Math.sin(ph * 2.0) * 0.05 * movingF;
   const fl = 0.88 + 0.09 * Math.sin(t * 7.3 + tr.seed) + 0.03 * Math.sin(t * 13.1 + tr.seed * 2.0);
   tr.light.intensity = (breathing ? 2.4 : 1.8) * fl;
   tr.glow.material.opacity = (0.60 + (breathing ? 0.12 : 0.0)) * fl;
   tr.glass.material.emissiveIntensity = 2.2 * fl;
+  if (tr.mark) { tr.mark.material.opacity = 0.62 + 0.28 * Math.sin(t * 1.7 + tr.seed); tr.markGlow.material.opacity = 0.40 + 0.22 * Math.sin(t * 1.7 + tr.seed); }
   if (tr.orb) {
-    const oy = 1.72 + Math.sin(t * 1.5 + tr.seed) * 0.05;
+    const oy = 1.80 + Math.sin(t * 1.5 + tr.seed) * 0.05;
     tr.orb.position.y = oy; tr.orbGlow.position.y = oy;
     tr.orbGlow.material.opacity = breathing ? 1.0 : 0.78 + Math.sin(t * 2.4 + tr.seed) * 0.1;
   }
@@ -1907,7 +2321,7 @@ function setStatus(tr, text) {
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false }));
-    sp.scale.set(2.6, 0.65, 1); sp.position.set(0, 2.42, 0);
+    sp.scale.set(2.6, 0.65, 1); sp.position.set(0, 2.02, 0);
     tr.root.add(sp);
     tr.statusSprite = sp; tr.statusCanvas = cv;
   }
@@ -2164,9 +2578,11 @@ function playCeladonBell() {
   softBell(196.0, 0, 0.055, 5.2, 'sine');
   softBell(293.66, 0.06, 0.038, 4.4, 'sine');
   softBell(392.0, 0.16, 0.022, 3.2, 'triangle');
+  pulseResonance();
 }
 function playWindChime() {
   if (!audio.on || !audio.ctx) return;
+  pulseResonance();
   const bases = [440.0, 523.25, 587.33, 659.25];
   const base = bases[Math.floor(Math.random() * bases.length)];
   const parts = [[1, 0.050], [1.004, 0.030], [2.71, 0.020], [5.12, 0.008]];
@@ -2383,7 +2799,7 @@ function chimeTick(t) {
 /* ------------------------------------------------------------------ */
 /* local player + camera                                               */
 /* ------------------------------------------------------------------ */
-const me = makeTraveler({ orb: false, color: 0x3a4b96 });
+const me = makeTraveler({ orb: false, color: 0xa0353f });
 me.group.name = 'traveler';
 scene.add(me.group);
 const P = { x: START.x, z: START.z, y: groundH(START.x, START.z), dir: Math.PI, speed: 0, breath: false, lastStep: -1 };
@@ -2711,7 +3127,7 @@ function postJSON(path, body) {
 const players = new Map();
 let registered = false;
 function createRemote(o) {
-  const tr = makeTraveler({ orb: true, color: 0x43569f });
+  const tr = makeTraveler({ orb: true, color: 0x7a3f5a });
   tr.x = Number.isFinite(o.x) ? o.x : 0;
   tr.z = Number.isFinite(o.z) ? o.z : 4;
   tr.dir = Number.isFinite(o.dir) ? o.dir : 0;
@@ -2943,9 +3359,13 @@ function updateWaterLights() {
   for (let i = 0; i < 6; i++) L[i].set(0, 0, 0, 0);
   let li = 0;
   for (const f of floaters) {
-    if (li >= 4) break;
+    if (li >= 3) break;
     const fade = clamp(Math.min(1, f.age / 1.5) * Math.min(1, (f.life - f.age) / 6), 0, 1);
     L[li++].set(f.g.position.x, f.g.position.z, 1.35 * fade, 0);
+  }
+  for (const o of propOrbs) {
+    if (li >= 4) break;
+    L[li++].set(o.g.position.x, o.g.position.z, 0.95, 0);
   }
   L[4].set(me.group.position.x, me.group.position.z, 1.0, 0);
   let ri = 5;
@@ -3016,11 +3436,42 @@ function showGlNote(text, hard) {
   document.body.classList.toggle('glfail', !!hard);
   if (!hard) document.body.classList.add('ctxlost');
 }
+/* ---- 오행 전환 시트 (다른 오행 방으로 바로 이동) ---- */
+const elSheetEl = document.getElementById('elSheet');
+const elScrimEl = document.getElementById('elScrim');
+const elListEl = document.getElementById('elList');
+const btnElEl = document.getElementById('btnEl');
+function openElSheet() {
+  if (!elSheetEl || !elScrimEl) return;
+  elScrimEl.hidden = false; elSheetEl.hidden = false;
+  requestAnimationFrame(() => { elScrimEl.classList.add('on'); elSheetEl.classList.add('on'); });
+}
+function closeElSheet() {
+  if (!elSheetEl) return;
+  elScrimEl.classList.remove('on'); elSheetEl.classList.remove('on');
+  setTimeout(() => { elScrimEl.hidden = true; elSheetEl.hidden = true; }, 260);
+}
+(function buildElList() {
+  if (!elListEl) return;
+  const soundSuffix = soundMuted ? '' : '&sound=on';
+  let h = '';
+  for (const key of EL_ORDER) {
+    h += '<a class="el-item' + (key === EL ? ' now' : '') + '" href="?el=' + key + soundSuffix + '"' + (key === EL ? ' aria-current="page"' : '') + '>' +
+      '<span class="el-han">' + HAN[key] + '</span>' +
+      '<span class="el-name"><b>' + ROOM_KO[key] + '</b> · ' + ROOM_SUB[key] + '</span>' +
+      (key === EL ? '<span class="el-now">지금</span>' : '') + '</a>';
+  }
+  elListEl.innerHTML = h;
+  if (btnElEl) btnElEl.addEventListener('click', () => { if (calm) setCalm(false); openElSheet(); });
+  if (elScrimEl) elScrimEl.addEventListener('click', closeElSheet);
+  window.addEventListener('keydown', (e) => { if (e.code === 'Escape' && elSheetEl && !elSheetEl.hidden) closeElSheet(); });
+})();
+
 const btnSajuEl = document.getElementById('btnSaju');
 if (btnSajuEl) btnSajuEl.addEventListener('click', () => {
   if (!window.NookSajuUI) return;
   if (calm) setCalm(false);
-  window.NookSajuUI.open({ tab: 'tendency', onOhaeng: () => { window.location.href = '../?classic=1&room=water'; } });
+  window.NookSajuUI.open({ tab: 'tendency', onOhaeng: openElSheet });
 });
 const btnFishEl = document.getElementById('btnFish');
 if (btnFishEl) btnFishEl.addEventListener('click', () => {
@@ -3152,8 +3603,9 @@ function frame(nowMs) {
   updateClouds(elapsed);
   updateRays(elapsed);
   updateMist(elapsed);
-  updateSnowLayer(snowFine, dt, elapsed, 0.12);
-  updateSnowLayer(snowBokeh, dt, elapsed, 0.06);
+  for (const L of particleLayers) updateSnowLayer(L, dt, elapsed, L.wind);
+  snowUniforms.uTime.value = elapsed;
+  updateProps(dt, elapsed);
   updateRemotes(dt, elapsed);
   updateLanterns(dt, elapsed);
   updateRipples(dt);
@@ -3196,6 +3648,10 @@ if (DEBUG) window.__nook = {
   get nearFire() { return nearFireSpot(); },
   get campfire() { return { level: +campfire.level.toFixed(2), target: campfire.target, cd: +fireCooldownRemain().toFixed(1) }; },
   get sajuOpen() { return !!(window.NookSajuUI && window.NookSajuUI.isOpen()); },
+  get el() { return EL; },
+  get theme() { return { el: EL, han: HAN[EL], sub: ROOM_SUB[EL], fog: TH.fog.color, exposure: TH.exposure, particles: particleLayers.length, flowers: !!TH.flowers, props: TH.props.slice() }; },
+  openEl() { openElSheet(); },
+  closeEl() { closeElSheet(); },
   setJoy(x, y) { joy.x = x; joy.y = y; },
   setPos(x, z) {
     P.x = x; P.z = z; P.y = groundH(x, z);

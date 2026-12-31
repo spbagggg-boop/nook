@@ -384,3 +384,76 @@ body.saju-open #hud, body.saju-open #calmHint { pointer-events: none; }
 
 #btnSound .snd-slash { display: none; }
 #btnSound[aria-pressed="false"] .snd-slash { display: block; }
+
+/* ---------- v4: SKY식 얇은 아이보리 선 HUD · 오행 전환 시트 · 금빛 공명 파동 ---------- */
+.tc-btn{pointer-events:auto;display:inline-flex;align-items:baseline;gap:7px;padding:6px 10px;margin:-6px -10px;
+  background:transparent;border:0;color:var(--ivory);font:inherit;cursor:pointer;border-radius:999px;
+  text-shadow:0 1px 10px rgba(4,10,30,.7);white-space:nowrap}
+.tc-btn:active{opacity:.75}
+.tc-caret{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.6;align-self:center}
+
+.pts-badge{height:34px;padding:0 11px;background:rgba(8,14,28,.30);border:1px solid rgba(241,234,216,.28);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);font-weight:600;letter-spacing:.06em;color:#ffeab8}
+.ico-pill{min-width:48px;height:36px;padding:0 12px;border:1px solid rgba(241,234,216,.30);background:rgba(8,14,28,.24);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);font-size:12.5px;font-weight:500;letter-spacing:.14em}
+.hud-topright .ico{opacity:.78}
+
+/* context actions: thin ivory ring + glass (no chunky yellow pills) */
+.ctx-btn{min-height:46px;padding:0 20px 0 15px;gap:7px;font-size:13px;font-weight:500;letter-spacing:.16em;
+  color:var(--ivory);background:rgba(8,14,28,.24);border:1px solid rgba(241,234,216,.52);
+  -webkit-backdrop-filter:blur(12px) saturate(120%);backdrop-filter:blur(12px) saturate(120%);
+  box-shadow:0 6px 22px rgba(3,8,24,.22),inset 0 0 14px rgba(241,234,216,.05);animation:none}
+.ctx-btn .ctx-ico{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;opacity:.92}
+.ctx-btn.bite{background:rgba(30,22,10,.40);color:#ffeab0;border-color:rgba(255,228,170,.95);
+  animation:bitePulse .45s ease-in-out infinite;box-shadow:0 0 26px rgba(255,214,140,.45)}
+
+#catchToast{color:var(--ivory);background:rgba(10,16,30,.68);border:1px solid rgba(241,234,216,.36);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 10px 30px rgba(3,8,24,.4);
+  font-weight:500;letter-spacing:.03em}
+
+/* 오행 전환 시트 */
+.el-scrim{position:fixed;inset:0;z-index:70;background:rgba(3,6,14,.44);opacity:0;transition:opacity .26s ease}
+.el-scrim.on{opacity:1}
+.el-sheet{position:fixed;left:0;right:0;bottom:0;z-index:71;margin:0 auto;max-width:560px;
+  padding:14px 22px calc(env(safe-area-inset-bottom,0px) + 22px);border-radius:26px 26px 0 0;
+  background:rgba(10,14,26,.78);-webkit-backdrop-filter:blur(28px) saturate(130%);backdrop-filter:blur(28px) saturate(130%);
+  transform:translateY(102%);transition:transform .34s cubic-bezier(.22,.8,.24,1)}
+.el-sheet.on{transform:none}
+.el-sheet-title{margin:4px 2px 10px;font-family:"Hahmlet","Noto Serif KR",Georgia,serif;font-size:13px;letter-spacing:.32em;color:var(--ivory-soft)}
+.el-list{display:flex;flex-direction:column}
+.el-item{display:flex;align-items:center;gap:16px;padding:15px 4px;text-decoration:none;color:var(--ivory);border-bottom:1px solid rgba(255,255,255,.08)}
+.el-item:last-child{border-bottom:0}
+.el-han{font-family:"Hahmlet","Noto Serif KR",Georgia,serif;font-size:25px;font-weight:300;width:34px;text-align:center;opacity:.9}
+.el-name{font-size:14px;letter-spacing:.04em;color:var(--ivory-soft)}
+.el-name b{font-weight:600;color:var(--ivory);margin-right:2px}
+.el-item.now .el-name{color:var(--ivory)}
+.el-now{margin-left:auto;font-size:11px;letter-spacing:.2em;color:#ffe49c}
+
+/* 금(金) 싱잉볼 공명 파동 */
+#resonance{position:fixed;inset:0;pointer-events:none;z-index:3;display:grid;place-items:center}
+#resonance span{position:absolute;width:120px;height:120px;border-radius:50%;border:1.5px solid rgba(255,228,156,.85);
+  box-shadow:0 0 30px rgba(255,228,156,.5),inset 0 0 24px rgba(255,228,156,.25);opacity:0;transform:scale(.18)}
+#resonance.go span{animation:resRing 2.8s cubic-bezier(.2,.6,.3,1) forwards}
+#resonance.go span:nth-child(2){animation-delay:.55s}
+@keyframes resRing{0%{transform:scale(.18);opacity:0}12%{opacity:.85}100%{transform:scale(5.4);opacity:0}}
+
+/* 항목별 대기광(bloom) 색조 */
+body[data-el="wood"] #atmos{background:
+  radial-gradient(ellipse 70% 40% at 27% 9%,rgba(140,220,255,.18) 0%,rgba(140,220,255,0) 70%),
+  radial-gradient(ellipse 95% 34% at 50% 45%,rgba(255,240,190,.08) 0%,rgba(255,240,190,0) 72%),
+  radial-gradient(ellipse 60% 30% at 74% 22%,rgba(255,255,255,.12) 0%,rgba(255,255,255,0) 70%)}
+body[data-el="fire"] #atmos{background:
+  radial-gradient(ellipse 70% 40% at 27% 9%,rgba(255,150,110,.20) 0%,rgba(255,150,110,0) 70%),
+  radial-gradient(ellipse 95% 40% at 50% 58%,rgba(255,120,80,.12) 0%,rgba(255,120,80,0) 72%),
+  radial-gradient(ellipse 60% 30% at 74% 22%,rgba(200,120,255,.10) 0%,rgba(200,120,255,0) 70%)}
+body[data-el="earth"] #atmos{background:
+  radial-gradient(ellipse 70% 40% at 27% 9%,rgba(255,210,130,.20) 0%,rgba(255,210,130,0) 70%),
+  radial-gradient(ellipse 95% 40% at 50% 55%,rgba(255,170,90,.12) 0%,rgba(255,170,90,0) 72%),
+  radial-gradient(ellipse 60% 30% at 74% 22%,rgba(255,235,190,.10) 0%,rgba(255,235,190,0) 70%)}
+body[data-el="metal"] #atmos{background:
+  radial-gradient(ellipse 70% 40% at 27% 9%,rgba(200,225,255,.18) 0%,rgba(200,225,255,0) 70%),
+  radial-gradient(ellipse 95% 34% at 50% 45%,rgba(170,205,240,.08) 0%,rgba(170,205,240,0) 72%),
+  radial-gradient(ellipse 60% 30% at 74% 22%,rgba(255,248,230,.10) 0%,rgba(255,248,230,0) 70%)}
+body[data-el="wood"] #vignette,body[data-el="metal"] #vignette{background:
+  radial-gradient(ellipse at 50% 44%,rgba(4,8,24,0) 52%,rgba(5,10,30,.16) 82%,rgba(2,4,18,.36) 100%),
+  linear-gradient(180deg,rgba(2,4,16,.12) 0%,rgba(2,4,16,0) 16%,rgba(2,4,16,0) 86%,rgba(2,4,16,.16) 100%)}
