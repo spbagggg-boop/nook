@@ -7,6 +7,7 @@
 <meta name="description" content="Nook">
 <title>Nook</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="saju-ui.css">
 </head>
 <body data-screen="entry" data-el="water">
 
@@ -23,6 +24,7 @@
       <header class="entry-head">
         <h1>Nook</h1>
       </header>
+      <p class="entry-inv" id="entryInvite" role="status" hidden></p>
       <form id="entryForm" class="entry-form" novalidate>
         <label class="uf" for="bdate"><span>생년월일</span>
           <input type="date" id="bdate" min="1900-01-01" max="2100-12-31" value="1987-01-10" required>
@@ -53,7 +55,7 @@
       <p class="entry-note">Asia/Seoul 12시진 · 절입일 ±1일 간이 만세력 · 음력은 양력으로 · 글자 수만 세어 본 참고용</p>
     </section>
 
-    <!-- 2단계: 오늘의 운세 · 점수 · 부족한 오행 -->
+    <!-- 2단계: 오늘의 운세 · 점수 · 부족한 오행 (미니멀 SKY — 원형 水 버튼 하나) -->
     <section class="entry-step step2" id="step2" aria-label="오늘의 운세" hidden>
       <p class="s2-kicker">오늘의 운세</p>
       <div class="score-wrap" aria-label="오늘의 점수">
@@ -65,13 +67,13 @@
       </div>
       <p class="s2-fortune" id="fortuneLine"></p>
       <p class="s2-weak" id="weakLine"></p>
-      <button type="button" class="play-btn enter-btn" id="btnEnter" aria-label="쉼터 들어가기">
+      <button type="button" class="play-btn enter-btn" id="btnEnter" aria-label="입장">
         <span class="enter-han" id="enterHan">水</span>
+        <span class="enter-sub" aria-hidden="true">입장</span>
       </button>
-      <span class="enter-label" id="enterLabel">쉼터 들어가기</span>
-      <button type="button" class="link-btn" id="btnOtherRooms" aria-expanded="false">다른 방 둘러보기</button>
       <div class="alt-chips" id="altChips" role="group" aria-label="다른 쉼터 둘러보기" hidden></div>
-      <button type="button" class="link-btn ghost" id="btnBack">생년월일 다시 넣기</button>
+      <button type="button" class="link-btn s2-corner s2-corner-l" id="btnBack">다시 입력</button>
+      <button type="button" class="link-btn s2-corner s2-corner-r" id="btnOtherRooms" aria-expanded="false">다른 방</button>
     </section>
 
   </div>
@@ -110,11 +112,11 @@
 
     <nav class="hud-topright" aria-label="쉼터 메뉴">
       <a class="ico-btn ico-txt" id="btn3d" href="world/world.html?el=water" aria-label="3D 호수로 보기" hidden>3D</a>
-      <button class="ico-btn" id="btnSaju" type="button" aria-label="오행 · 쉼터">
+      <button class="ico-btn" id="btnSaju" type="button" aria-label="사주 · 운세">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M12 3.8c-2.6 2.4-4 5-4 8.2s1.4 5.8 4 8.2M12 3.8c2.6 2.4 4 5 4 8.2s-1.4 5.8-4 8.2"/></svg>
       </button>
-      <button class="ico-btn" id="btnSound" type="button" aria-label="소리 조절" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.4h3l3.9-3.2v11.6l-3.9-3.2h-3z"/><path d="M14.6 9.4a3.8 3.8 0 0 1 0 5.2"/><path d="M17.2 6.9a7.4 7.4 0 0 1 0 10.2"/></svg>
+      <button class="ico-btn" id="btnSound" type="button" aria-label="소리 켜짐 — 누르면 음소거" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.4h3l3.9-3.2v11.6l-3.9-3.2h-3z"/><path class="snd-on" d="M14.6 9.4a3.8 3.8 0 0 1 0 5.2"/><path class="snd-on" d="M17.2 6.9a7.4 7.4 0 0 1 0 10.2"/><path class="snd-slash" d="M5 5l14 14"/></svg>
       </button>
       <button class="ico-btn" id="btnCalm" type="button" aria-label="감상 모드 (모든 UI 숨기기)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.4h3.2l1.6-2h6.4l1.6 2H20v10.2H4z"/><circle cx="12" cy="13.2" r="3.1"/></svg>
@@ -204,6 +206,7 @@
   <h3 class="sheet-h3">다섯 쉼터</h3>
   <ul class="rooms" id="roomList" aria-label="다섯 오행 쉼터"></ul>
   <p class="foot-note">같은 오행이 비어 있는 사람끼리 모이는 방이야. 방을 옮기면 그 방의 실제 접속자 수로 바로 바뀌어.</p>
+  <button class="link-btn" id="btnOpenMixer" type="button">소리 믹서 열기</button>
 </section>
 
 <!-- ============================ 소리 시트 ============================ -->
@@ -255,6 +258,9 @@
   <p class="foot-note">한 번 더 누르면 상태를 지워.</p>
 </section>
 
+<script src="nook-bgm.js"></script>
+<script src="saju-data.js"></script>
+<script src="saju-ui.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

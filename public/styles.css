@@ -429,3 +429,55 @@ body.calm #breathBanner,body.calm #pulseNote,body.calm #roomTitle{opacity:0}
   .timer.running .cl{animation:none}
   .br-circle{animation-duration:20s}
 }
+
+/* =========================== 사주 · 초대 · HUD 간격 (v3) =========================== */
+.entry-inv{margin:0;max-width:330px;padding:10px 14px;border-radius:16px;font-size:13px;line-height:1.55;text-align:center;
+  color:#1f2532;background:linear-gradient(180deg,#FFEFCB,#FFDD9A);font-weight:600;
+  box-shadow:0 0 24px rgba(255,220,150,.35)}
+.entry-inv b{font-weight:800}
+.s2-fortune{font-size:14.5px;line-height:1.72;max-width:344px;word-break:keep-all}
+.s2-saju-link{margin-top:-4px;font-size:13px;color:var(--ivory-2);border-bottom-color:rgba(255,244,220,.5)}
+.hud-topcenter{transition:transform .22s ease}
+@media (max-width:430px){
+  .hud-topright{right:10px;gap:6px}
+  .hud-topright .ico-btn{width:38px;height:38px}
+  .hud-topright .ico-btn svg{width:19px;height:19px}
+  .hud-topright .ico-btn.ico-txt{font-size:11px}
+  .hud-sijin{left:12px;gap:4px}
+}
+
+/* =========================== v4: 미니멀 운세 리빌 (원형 水 버튼 하나 · 하단 코너 링크) =========================== */
+#btnSound .snd-slash{display:none}
+#btnSound[aria-pressed="false"] .snd-on{display:none}
+#btnSound[aria-pressed="false"] .snd-slash{display:block}
+#btnSound[aria-pressed="false"]{opacity:.55}
+.entry:has(#step2:not([hidden])) .entry-inner{
+  justify-content:flex-start;
+  padding-top:calc(env(safe-area-inset-top,0px) + 40px);
+  padding-bottom:calc(env(safe-area-inset-bottom,0px) + 78px);
+}
+.step2{gap:10px !important}
+.step2 .s2-kicker{font-size:12px;letter-spacing:.3em}
+.step2 .score-wrap{width:112px;height:112px}
+.step2 .score-num{font-size:42px}
+.step2 .s2-fortune{font-size:13.5px;line-height:1.72;max-width:336px;margin-top:2px}
+.step2 .s2-weak{font-size:12px;line-height:1.55}
+.enter-btn{
+  margin-top:10px;width:72px;height:72px;min-width:72px;min-height:72px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;
+}
+.enter-btn .enter-han{font-size:27px;line-height:1}
+.enter-btn .enter-sub{font-family:var(--serif);font-size:9.5px;letter-spacing:.3em;padding-left:.3em;color:var(--ivory-2);opacity:.85;margin-top:3px;line-height:1}
+.s2-corner{
+  display:none;position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 20px);z-index:5;
+  font-size:11.5px;letter-spacing:.06em;color:rgba(255,244,220,.58);border-bottom-color:rgba(255,244,220,.22);
+  padding:8px 10px;text-shadow:0 1px 5px rgba(0,0,0,.65);background:none;
+}
+.s2-corner-l{left:calc(12px + env(safe-area-inset-left,0px))}
+.s2-corner-r{right:calc(12px + env(safe-area-inset-right,0px))}
+.entry[data-step="2"] .s2-corner{display:inline-block}
+.entry .alt-chips{
+  position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 62px);
+  z-index:6;padding:10px 14px;border-radius:20px;background:rgba(8,14,26,.62);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,244,220,.14);
+}

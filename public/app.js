@@ -5,6 +5,7 @@
 (function () {
   'use strict';
 
+  var NS = window.NookSaju;   // public/saju-data.js — 2D·3D 공용 사주 엔진
   var TAU = Math.PI * 2;
   function $(id) { return document.getElementById(id); }
   function rand(a, b) { return a + Math.random() * (b - a); }
@@ -88,6 +89,20 @@
   // 수(水) 쉼터는 3D 호수 월드(/world/world.html)가 기본. ?classic=1 이면 예전 2D 방으로 연다.
   var CLASSIC = /[?&]classic=1(?:&|$)/.test(location.search);
   var WORLD_URL = 'world/world.html?el=water';
+  // 친구 초대 링크(?inv=base64url(JSON {d,h,n})) — DB 없이 URL에만 담는다
+  var PENDING_INVITE = NS.parseInvite(location.search);
+  var INVITE_OPENED = false;
+
+  function worldUrl() {
+    // 2D → 3D 이동: 음소거 상태가 아니면 소리 자동 활성화(?sound=on)로 이어 간다
+    return WORLD_URL + (ls.get('nook_muted') === '1' ? '' : '&sound=on');
+  }
+  function openSajuUI(tab, compatOpts) {
+    if (!window.NookSajuUI) return;
+    var o = { tab: tab || 'tendency', onOhaeng: openSajuSheet };
+    if (compatOpts) { o.compat = compatOpts.compat; o.notice = compatOpts.notice || ''; }
+    window.NookSajuUI.open(o);
+  }
 
   /* =========================================================
      서울 시간 · 시진(時辰)
@@ -145,72 +160,12 @@
   /* =========================================================
      사주 · 오행 (간이 만세력 — 클라이언트 계산)
      ========================================================= */
-  var STEM_KO = ['갑', '을', '병', '정', '무', '기', '경', '신', '임', '계'];
-  var STEM_HANJA = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
-  var STEM_ELEM = ['목', '목', '화', '화', '토', '토', '금', '금', '수', '수'];
-  var BRANCH_KO = ['자', '축', '인', '묘', '진', '사', '오', '미', '신', '유', '술', '해'];
-  var BRANCH_HANJA = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
-  var BRANCH_ELEM = ['수', '토', '목', '목', '토', '화', '화', '토', '금', '금', '토', '수'];
-  var ELEMS = ['목', '화', '토', '금', '수'];
-  var ELEM_HAN = { '목': '木', '화': '火', '토': '土', '금': '金', '수': '水' };
+  var STEM_KO = NS.STEM_KO, STEM_HANJA = NS.STEM_HANJA, STEM_ELEM = NS.STEM_ELEM;
+  var BRANCH_KO = NS.BRANCH_KO, BRANCH_HANJA = NS.BRANCH_HANJA, BRANCH_ELEM = NS.BRANCH_ELEM;
+  var ELEMS = NS.ELEMS, ELEM_HAN = NS.ELEM_HAN;
   var ELEM_C = { '목': 'c-mok', '화': 'c-hwa', '토': 'c-to', '금': 'c-geum', '수': 'c-su' };
   var ELEM_HC = { '목': 'e-mok', '화': 'e-hwa', '토': 'e-to', '금': 'e-geum', '수': 'e-su' };
-
-  function jdn(y, m, d) {
-    var a = Math.floor((14 - m) / 12), yy = y + 4800 - a, mm = m + 12 * a - 3;
-    return d + Math.floor((153 * mm + 2) / 5) + 365 * yy + Math.floor(yy / 4) - Math.floor(yy / 100) + Math.floor(yy / 400) - 32045;
-  }
-  function dayPillar(y, m, d) {
-    var i = ((jdn(y, m, d) + 49) % 60 + 60) % 60;
-    return { stem: i % 10, branch: i % 12, idx: i };
-  }
-  var TERM_DAY = [6, 4, 6, 5, 6, 6, 7, 8, 8, 8, 7, 7];      // 절입일 근사 (월별, ±1일)
-  var MONTH_BRANCH = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0]; // 1월=축, 2월=인 ... 12월=자
-  function yearPillar(y, m, d) {
-    var yy = y;
-    if (m < 2 || (m === 2 && d < TERM_DAY[1])) yy = y - 1; // 입춘(2/4 무렵) 전은 전년
-    return { year: yy, stem: ((yy - 4) % 10 + 10) % 10, branch: ((yy - 4) % 12 + 12) % 12, idx: ((yy - 4) % 60 + 60) % 60 };
-  }
-  function monthPillar(m, d, yp) {
-    var branch = MONTH_BRANCH[m - 1];
-    if (d < TERM_DAY[m - 1]) {
-      var pm = m - 1; if (pm === 0) pm = 12;
-      branch = MONTH_BRANCH[pm - 1];
-    }
-    var yinStem = (yp.stem * 2 + 2) % 10;
-    var off = (branch - 2 + 12) % 12;
-    var stem = (yinStem + off) % 10;
-    return { stem: stem, branch: branch, idx: ((6 * stem - 5 * branch) % 60 + 60) % 60 };
-  }
-  function hourPillar(dayStem, hour) {
-    var branch = Math.floor(((hour + 1) % 24) / 2);
-    var stem = (dayStem * 2 + branch) % 10;
-    return { stem: stem, branch: branch, idx: ((6 * stem - 5 * branch) % 60 + 60) % 60 };
-  }
-  function calcSaju(y, m, d, hour) {
-    var py = y, pm = m, pd = d;
-    if (hour !== null && hour >= 23) { // 자시(23시~)는 다음 날 일주로
-      var nx = new Date(Date.UTC(y, m - 1, d) + 86400000);
-      py = nx.getUTCFullYear(); pm = nx.getUTCMonth() + 1; pd = nx.getUTCDate();
-    }
-    var yp = yearPillar(y, m, d);
-    var mp = monthPillar(m, d, yp);
-    var dp = dayPillar(py, pm, pd);
-    var hp = hour === null ? null : hourPillar(dp.stem, hour);
-    var pillars = [{ label: '년주', p: yp }, { label: '월주', p: mp }, { label: '일주', p: dp }];
-    if (hp) pillars.push({ label: '시주', p: hp });
-    var counts = { 목: 0, 화: 0, 토: 0, 금: 0, 수: 0 };
-    pillars.forEach(function (x) {
-      counts[STEM_ELEM[x.p.stem]] += 1;
-      counts[BRANCH_ELEM[x.p.branch]] += 1;
-    });
-    var total = 0; ELEMS.forEach(function (e) { total += counts[e]; });
-    var minC = Math.min.apply(null, ELEMS.map(function (e) { return counts[e]; }));
-    var maxC = Math.max.apply(null, ELEMS.map(function (e) { return counts[e]; }));
-    var weak = ELEMS.filter(function (e) { return counts[e] === minC; });   // ELEMS = 상생 순서 → weak[0]이 1순위
-    var strong = ELEMS.filter(function (e) { return counts[e] === maxC; });
-    return { pillars: pillars, counts: counts, total: total, weak: weak, strong: strong, primary: weak[0] };
-  }
+  var jdn = NS.jdn, dayPillar = NS.dayPillar, yearPillar = NS.yearPillar, monthPillar = NS.monthPillar, hourPillar = NS.hourPillar, calcSaju = NS.calcSaju;
 
   function pillarsHTML(res) {
     var h = '';
@@ -722,15 +677,19 @@
     var whiteBuf = null, brownBuf = null, popBuf = null;
     var chordIdx = 0, nextChordT = 0, nextDropT = 0, nextEventT = 0, nextRumbleT = 0;
     var tickTimer = null;
+    var bgm = null, isoMode = 'none';
 
     function readPrefs() {
-      var a = ls.get('osh_sound_on'); if (a !== null) st.on = (a === '1');
+      var m = ls.get('nook_muted');
+      st.on = (m !== '1');            // 기본 ON — 사용자가 스피커로 음소거한 경우만 OFF 유지
+      var a = ls.get('osh_sound_on');
       a = ls.get('osh_vol_base'); if (a !== null) st.base = clamp((parseInt(a, 10) || 0) / 100, 0, 1);
       a = ls.get('osh_vol_aux'); if (a !== null) st.aux = clamp((parseInt(a, 10) || 0) / 100, 0, 1);
       a = ls.get('osh_vol_pad'); if (a !== null) st.pad = clamp((parseInt(a, 10) || 0) / 100, 0, 1);
       a = ls.get('osh_vol_master'); if (a !== null) st.master = clamp((parseInt(a, 10) || 0) / 100, 0, 1);
     }
     function savePrefs() {
+      ls.set('nook_muted', st.on ? '0' : '1');
       ls.set('osh_sound_on', st.on ? '1' : '0');
       ls.set('osh_vol_base', Math.round(st.base * 100));
       ls.set('osh_vol_aux', Math.round(st.aux * 100));
@@ -765,6 +724,8 @@
       return prev;
     }
 
+    var PAD_LP = { water: 780, wood: 1350, fire: 420, earth: 460, metal: 2600 };
+    var PAD_GAIN = { water: 0.9, wood: 0.75, fire: 0.95, earth: 0.85, metal: 0.55 };
     function build() {
       for (var i = 0; i < nodes.length; i++) { try { if (nodes[i].stop) nodes[i].stop(); } catch (e) {} try { nodes[i].disconnect(); } catch (e) {} }
       nodes = []; G = {};
@@ -773,31 +734,49 @@
       var baseGain = track(AC.createGain()); baseGain.gain.value = 0; baseGain.connect(master); G.baseGain = baseGain;
       var auxGain = track(AC.createGain()); auxGain.gain.value = 0; auxGain.connect(master); G.auxGain = auxGain;
       var padOut = track(AC.createGain()); padOut.gain.value = 0; padOut.connect(master); G.padOut = padOut;
-      var padLp = track(AC.createBiquadFilter()); padLp.type = 'lowpass'; padLp.frequency.value = 780; padLp.Q.value = 0.4; padLp.connect(padOut); G.padLp = padLp;
+      var padLp = track(AC.createBiquadFilter()); padLp.type = 'lowpass'; padLp.frequency.value = (PAD_LP[el] || 780); padLp.Q.value = 0.4; padLp.connect(padOut); G.padLp = padLp;
 
       var lfo, lg;
-      if (el === 'water') {
-        var s1 = loopSrc(whiteBuf); chain(s1, [filt('highpass', 300), filt('lowpass', 2300, .5)], baseGain);
-        var s2 = loopSrc(whiteBuf); var hg = track(AC.createGain()); hg.gain.value = .2; chain(s2, [filt('bandpass', 4300, .7)], hg); hg.connect(baseGain);
-        lfo = track(AC.createOscillator()); lfo.frequency.value = .055; lg = track(AC.createGain()); lg.gain.value = .05; lfo.connect(lg); lg.connect(baseGain.gain); lfo.start();
-        var rum = loopSrc(brownBuf); var rlp = filt('lowpass', 90); var rumG = track(AC.createGain()); rumG.gain.value = .8; chain(rum, [rlp], rumG); rumG.connect(auxGain); G.rumG = rumG;
-      } else if (el === 'wood') {
-        var w1 = loopSrc(whiteBuf); chain(w1, [filt('bandpass', 620, .45), filt('lowpass', 1800)], baseGain);
-        var w2 = loopSrc(whiteBuf); var whg = track(AC.createGain()); whg.gain.value = .14; chain(w2, [filt('highpass', 2600), filt('lowpass', 5200)], whg); whg.connect(baseGain);
-        lfo = track(AC.createOscillator()); lfo.frequency.value = .07; lg = track(AC.createGain()); lg.gain.value = .07; lfo.connect(lg); lg.connect(baseGain.gain); lfo.start();
-        var wb = loopSrc(brownBuf); var wlp = filt('lowpass', 200); var wbg = track(AC.createGain()); wbg.gain.value = .25; chain(wb, [wlp], wbg); wbg.connect(auxGain);
+      if (el === 'wood') {
+        // 木 · 봄 숲 — 나뭇잎 사각거림 + 맑은 시냇물 + 낮은 봄바람
+        var w1 = loopSrc(whiteBuf); chain(w1, [filt('bandpass', 1350, 1.0)], baseGain);
+        var w2 = loopSrc(whiteBuf); var whg = track(AC.createGain()); whg.gain.value = .05; chain(w2, [filt('bandpass', 5200, .9)], whg); whg.connect(baseGain);
+        lfo = track(AC.createOscillator()); lfo.frequency.value = .33; lg = track(AC.createGain()); lg.gain.value = .035; lfo.connect(lg); lg.connect(whg.gain); lfo.start();
+        var st = loopSrc(whiteBuf); st.playbackRate.value = 1.6; var sb = filt('bandpass', 2650, 1.5); var sg = track(AC.createGain()); sg.gain.value = .44; chain(st, [sb], sg); sg.connect(baseGain);
+        var sl = track(AC.createOscillator()); sl.frequency.value = .47; var slg = track(AC.createGain()); slg.gain.value = .09; sl.connect(slg); slg.connect(sg.gain); sl.start();
+        lfo = track(AC.createOscillator()); lfo.frequency.value = .07; lg = track(AC.createGain()); lg.gain.value = .08; lfo.connect(lg); lg.connect(baseGain.gain); lfo.start();
+        var wb = loopSrc(brownBuf); var wlp = filt('lowpass', 190); var wbg = track(AC.createGain()); wbg.gain.value = .22; chain(wb, [wlp], wbg); wbg.connect(auxGain);
       } else if (el === 'fire') {
-        var f1 = loopSrc(whiteBuf); chain(f1, [filt('lowpass', 420, .6), filt('bandpass', 900, .8)], baseGain);
-        lfo = track(AC.createOscillator()); lfo.frequency.value = .09; lg = track(AC.createGain()); lg.gain.value = .07; lfo.connect(lg); lg.connect(baseGain.gain); lfo.start();
-        var fb2 = loopSrc(brownBuf); var flp = filt('lowpass', 150); var fbg = track(AC.createGain()); fbg.gain.value = .3; chain(fb2, [flp], fbg); fbg.connect(auxGain);
+        // 火 · 여름 밤 — 장작 타닥거림 + 낮게 타오르는 불 + 따뜻한 저역 패드
+        var f1 = loopSrc(whiteBuf); chain(f1, [filt('bandpass', 900, .8), filt('lowpass', 800, .5)], baseGain);
+        lfo = track(AC.createOscillator()); lfo.frequency.value = .31; lg = track(AC.createGain()); lg.gain.value = .09; lfo.connect(lg); lg.connect(baseGain.gain); lfo.start();
+        var fb2 = loopSrc(brownBuf); var flp = filt('lowpass', 180, .5); var fbg = track(AC.createGain()); fbg.gain.value = .85; chain(fb2, [flp], fbg); fbg.connect(auxGain);
       } else if (el === 'earth') {
-        var e1 = loopSrc(whiteBuf); chain(e1, [filt('bandpass', 480, .35), filt('lowpass', 2000)], baseGain);
-        lfo = track(AC.createOscillator()); lfo.frequency.value = .06; lg = track(AC.createGain()); lg.gain.value = .085; lfo.connect(lg); lg.connect(baseGain.gain); lfo.start();
-        var eb = loopSrc(brownBuf); var elp = filt('lowpass', 120); var ebg = track(AC.createGain()); ebg.gain.value = .2; chain(eb, [elp], ebg); ebg.connect(auxGain);
-      } else { // metal
-        var m1 = loopSrc(whiteBuf); chain(m1, [filt('highpass', 2200), filt('bandpass', 3600, .5)], baseGain);
-        lfo = track(AC.createOscillator()); lfo.frequency.value = .05; lg = track(AC.createGain()); lg.gain.value = .06; lfo.connect(lg); lg.connect(baseGain.gain); lfo.start();
-        var mb = loopSrc(brownBuf); var mlp = filt('lowpass', 100); var mbg = track(AC.createGain()); mbg.gain.value = .15; chain(mb, [mlp], mbg); mbg.connect(auxGain);
+        // 土 · 환절기 들판 — 넓은 들바람 + 풀밭 스침 + 낮은 바닥
+        var e1 = loopSrc(whiteBuf); chain(e1, [filt('bandpass', 620, .8), filt('lowpass', 1200, .5)], baseGain);
+        lfo = track(AC.createOscillator()); lfo.frequency.value = .055; lg = track(AC.createGain()); lg.gain.value = .1; lfo.connect(lg); lg.connect(baseGain.gain); lfo.start();
+        var e2 = loopSrc(whiteBuf); var gh = track(AC.createGain()); gh.gain.value = .022; chain(e2, [filt('highpass', 3600)], gh); gh.connect(baseGain);
+        var gl = track(AC.createOscillator()); gl.frequency.value = .13; var glg = track(AC.createGain()); glg.gain.value = .022; gl.connect(glg); glg.connect(gh.gain); gl.start();
+        var eb = loopSrc(brownBuf); var elp = filt('lowpass', 140, .5); var ebg = track(AC.createGain()); ebg.gain.value = .12; chain(eb, [elp], ebg); ebg.connect(auxGain);
+      } else if (el === 'metal') {
+        // 金 · 가을 갈대밭 — 메인: 맑고 길게 울리는 싱잉볼(기본음+비조화 배음+느린 맥놀이/비브라토), 뒤쪽: 낮춘 갈대 바람
+        [[392.0, .170, 0], [393.57, .100, 0], [1062.3, .060, 5], [2007.5, .026, -4]].forEach(function (pp, i) {
+          var o = track(AC.createOscillator()); o.type = 'sine'; o.frequency.value = pp[0]; o.detune.value = pp[2]; o.start();
+          var og = track(AC.createGain()); og.gain.value = pp[1]; o.connect(og); og.connect(baseGain);
+          var vib = track(AC.createOscillator()); vib.frequency.value = .15 + i * .03; var vg = track(AC.createGain()); vg.gain.value = 1.4; vib.connect(vg); vg.connect(o.frequency); vib.start();
+          var swell = track(AC.createOscillator()); swell.frequency.value = .07 + i * .01; var swg2 = track(AC.createGain()); swg2.gain.value = pp[1] * .25; swell.connect(swg2); swg2.connect(og.gain); swell.start();
+        });
+        var m1 = loopSrc(whiteBuf); var mb1 = filt('bandpass', 3900, 1.5); var mg = track(AC.createGain()); mg.gain.value = .22; chain(m1, [filt('highpass', 3000), mb1], mg); mg.connect(baseGain);
+        var sw = track(AC.createOscillator()); sw.frequency.value = .07; var swg = track(AC.createGain()); swg.gain.value = 1300; sw.connect(swg); swg.connect(mb1.frequency); sw.start();
+        var m2 = loopSrc(whiteBuf); var mg2 = track(AC.createGain()); mg2.gain.value = .10; chain(m2, [filt('bandpass', 6400, .9)], mg2); mg2.connect(baseGain);
+        var mb = loopSrc(brownBuf); var mlp = filt('lowpass', 105); var mbg = track(AC.createGain()); mbg.gain.value = .03; chain(mb, [mlp], mbg); mbg.connect(auxGain);
+      } else {
+        // 水 · 겨울 밤 호수 — 잠 잘 오는 부드러운 빗소리 백색소음
+        //   저역 빗줄기(~180–550Hz) + 중역 빗방울 베드(~800–2400Hz, 로우패스 롤오프, 5kHz+ 컷) + 물방울 톡톡(예약) + 은은한 유리 하프(예약)
+        var lowRain = loopSrc(brownBuf); chain(lowRain, [filt('bandpass', 330, .5)], baseGain);
+        var midRain = loopSrc(whiteBuf); var mrg = track(AC.createGain()); mrg.gain.value = .55; chain(midRain, [filt('bandpass', 1500, .45), filt('lowpass', 2400, .5)], mrg); mrg.connect(baseGain);
+        lfo = track(AC.createOscillator()); lfo.frequency.value = .11; lg = track(AC.createGain()); lg.gain.value = .12; lfo.connect(lg); lg.connect(mrg.gain); lfo.start();
+        var rum = loopSrc(brownBuf); var rlp = filt('lowpass', 90); var rumG = track(AC.createGain()); rumG.gain.value = .55; chain(rum, [rlp], rumG); rumG.connect(auxGain); G.rumG = rumG;
       }
       applyVolumes(true);
     }
@@ -809,9 +788,12 @@
         if (instant) { try { param.cancelScheduledValues(t); } catch (e) {} param.setValueAtTime(v, t); }
         else param.setTargetAtTime(v, t, .25);
       }
-      if (G.baseGain) set(G.baseGain.gain, st.base * 0.55);
-      if (G.auxGain) set(G.auxGain.gain, st.aux * 0.55);
-      if (G.padOut) set(G.padOut.gain, st.pad * 0.9);
+      var baseMul = (isoMode === 'onlyBgm' || isoMode === 'muteAll') ? 0 : 1;
+      var auxMul = (isoMode === 'onlyBgm' || isoMode === 'muteAll') ? 0 : 1;
+      if (G.baseGain) set(G.baseGain.gain, st.base * 0.55 * baseMul);
+      if (G.auxGain) set(G.auxGain.gain, st.aux * 0.55 * auxMul);
+      if (G.padOut) set(G.padOut.gain, 0);
+      if (bgm) bgm.setVolume((isoMode === 'onlyAmb' || isoMode === 'muteAll') ? 0 : st.pad * 1.5);
       var m = st.on ? st.master : 0;
       if (instant) { master.gain.cancelScheduledValues(t); master.gain.setValueAtTime(m, t); }
       else master.gain.setTargetAtTime(m, t, .15);
@@ -819,12 +801,12 @@
 
     /* ---- 오행별 보조 소리 스케줄 ---- */
     function drop(t) {
-      var f = rand(780, 1900);
+      var f = rand(520, 1100);
       var o = AC.createOscillator(); o.type = 'sine';
       o.frequency.setValueAtTime(f, t);
       o.frequency.exponentialRampToValueAtTime(f * 0.56, t + 0.12);
       var g = AC.createGain();
-      var amp = rand(0.02, 0.075) * st.base;
+      var amp = rand(0.016, 0.052) * st.base;
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(amp, t + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0001, t + rand(0.18, 0.4));
@@ -908,26 +890,51 @@
       }
     }
 
-    var CHORDS = [
-      [146.83, 185.00, 220.00, 277.18, 329.63],   // Dmaj9
-      [123.47, 146.83, 185.00, 220.00, 277.18],   // Bm9
-      [98.00, 123.47, 146.83, 185.00, 220.00],    // Gmaj9
-      [110.00, 138.59, 164.81, 185.00, 246.94]    // A6/9
-    ];
+    var CHORDS_BY_EL = {
+      water: [
+        [146.83, 185.00, 220.00, 277.18, 329.63],
+        [123.47, 146.83, 185.00, 220.00, 277.18],
+        [98.00, 123.47, 146.83, 185.00, 220.00],
+        [110.00, 138.59, 164.81, 185.00, 246.94]
+      ],
+      wood: [
+        [293.66, 369.99, 440.00, 554.37, 659.25],
+        [329.63, 415.30, 493.88, 587.33, 739.99],
+        [246.94, 311.13, 369.99, 440.00, 554.37],
+        [369.99, 466.16, 554.37, 739.99, 880.00]
+      ],
+      fire: [
+        [98.00, 123.47, 146.83, 174.61, 220.00],
+        [110.00, 130.81, 164.81, 196.00, 246.94],
+        [87.31, 110.00, 130.81, 164.81, 196.00]
+      ],
+      earth: [
+        [130.81, 196.00, 261.63, 293.66],
+        [146.83, 220.00, 293.66, 329.63],
+        [110.00, 164.81, 220.00, 261.63]
+      ],
+      metal: [
+        [392.00, 587.33, 783.99, 880.00],
+        [523.25, 783.99, 1046.50, 1174.66],
+        [440.00, 659.25, 880.00, 987.77]
+      ]
+    };
     function schedPad(t) {
       if (t < nextChordT) return;
-      nextChordT = t + 8.5;
+      var chords = CHORDS_BY_EL[el] || CHORDS_BY_EL.water;
+      var gap = el === 'metal' ? 12.5 : (el === 'fire' ? 9.0 : (el === 'wood' ? 7.5 : 8.5));
+      nextChordT = t + gap;
       if (st.pad < 0.02) return;
-      var chord = CHORDS[chordIdx % CHORDS.length]; chordIdx++;
+      var chord = chords[chordIdx % chords.length]; chordIdx++;
       var dur = 11.5, attack = 2.6, release = 3.2;
       for (var i = 0; i < chord.length; i++) {
         for (var k = 0; k < 2; k++) {
           var o = AC.createOscillator();
-          o.type = k === 0 ? 'triangle' : 'sine';
+          o.type = k === 0 ? (el === 'metal' ? 'sine' : 'triangle') : 'sine';
           o.frequency.value = chord[i];
           o.detune.value = k === 0 ? rand(-6, 6) : rand(-3, 3);
           var g = AC.createGain();
-          var amp = (k === 0 ? 0.05 : 0.04) * (i === 0 ? 1.1 : (i === 1 ? 0.9 : 0.6));
+          var amp = (k === 0 ? 0.05 : 0.04) * (i === 0 ? 1.1 : (i === 1 ? 0.9 : 0.6)) * (el === 'metal' ? 0.6 : 1);
           g.gain.setValueAtTime(0.0001, t);
           g.gain.linearRampToValueAtTime(amp, t + attack);
           g.gain.setValueAtTime(amp, t + dur - release);
@@ -938,27 +945,82 @@
       }
     }
 
+    // ---- 오행별 자연음 신스 (새 · 도자기 공명 · 금속 차임 · 유리 하프) ----
+    function birdCall(t) {
+      var n = 2 + Math.floor(Math.random() * 4);
+      var base = rand(2300, 3800);
+      for (var i = 0; i < n; i++) {
+        var t0 = t + i * rand(0.09, 0.17);
+        var o = AC.createOscillator(); o.type = Math.random() < .5 ? 'sine' : 'triangle';
+        var f0 = base * rand(0.9, 1.15);
+        o.frequency.setValueAtTime(f0, t0);
+        o.frequency.exponentialRampToValueAtTime(f0 * rand(1.18, 1.5), t0 + 0.055);
+        o.frequency.exponentialRampToValueAtTime(f0 * 0.92, t0 + 0.12);
+        var g = AC.createGain(); var a = rand(0.035, 0.075) * (st.aux + 0.4);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(a, t0 + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.14);
+        o.connect(g); g.connect(G.auxGain); g.connect(delayBus);
+        o.start(t0); o.stop(t0 + 0.18);
+      }
+    }
+    function celadon(t) {
+      var notes = [196.0, 293.66, 392.0];
+      for (var i = 0; i < notes.length; i++) {
+        var t0 = t + i * 0.07;
+        var o = AC.createOscillator(); o.type = i === 2 ? 'triangle' : 'sine'; o.frequency.value = notes[i];
+        var g = AC.createGain(); var a = (0.10 / (1 + i * 0.55)) * (st.aux + 0.3);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(a, t0 + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 4.2 - i * 0.5);
+        o.connect(g); g.connect(G.auxGain); g.connect(delayBus);
+        o.start(t0); o.stop(t0 + 4.5);
+      }
+    }
+    function windChime(t) {
+      var bases = [440.0, 523.25, 587.33, 659.25];
+      var base = pick(bases);
+      var parts = [[1, 0.080], [1.004, 0.048], [2.71, 0.032], [5.12, 0.014]];
+      for (var i = 0; i < parts.length; i++) {
+        var t0 = t + i * rand(0.02, 0.06);
+        var o = AC.createOscillator(); o.type = 'sine'; o.frequency.value = base * parts[i][0];
+        var g = AC.createGain(); var a = parts[i][1] * (st.aux + 0.3);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(a, t0 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 4.6 / (1 + i * 0.3));
+        o.connect(g); g.connect(G.auxGain); g.connect(delayBus);
+        o.start(t0); o.stop(t0 + 5.0);
+      }
+    }
+    function glassHarp(t) {
+      var f = pick([587.33, 659.25, 739.99, 880.0, 987.77, 1174.66]);
+      var o = AC.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+      var g = AC.createGain(); var a = 0.032 * (st.aux + 0.3);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(a, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 3.8);
+      o.connect(g); g.connect(G.auxGain); g.connect(delayBus);
+      o.start(t); o.stop(t + 4.0);
+    }
+
+    var nextCricketT = 0, nextHarpT = 0;
     function schedTick() {
       if (!AC || !st.on) return;
       var t = AC.currentTime;
-      schedPad(t);
+      if (isoMode === 'onlyBgm' || isoMode === 'muteAll') return;
       if (el === 'water') {
-        if (t >= nextDropT) {
-          nextDropT = t + rand(0.28, 0.9);
-          if (st.base > 0.02 && Math.random() < 0.55) drop(t);
-        }
-        if (t > nextRumbleT) {
-          nextRumbleT = t + rand(22, 55);
-          if (st.aux > 0.03) swellThunder();
-        }
+        if (t >= nextDropT) { nextDropT = t + rand(0.22, 0.95); if (st.base > 0.02 && Math.random() < 0.7) drop(t); }
+        if (t > nextRumbleT) { nextRumbleT = t + rand(26, 60); if (st.aux > 0.03) swellThunder(); }
+        if (t > nextHarpT) { nextHarpT = t + rand(15, 28); if (st.aux > 0.02) glassHarp(t + 0.05); }
       } else if (el === 'wood') {
-        if (t >= nextEventT) { nextEventT = t + rand(2.6, 7.5); if (st.aux > 0.02) chirp(t + 0.05); }
+        if (t >= nextEventT) { nextEventT = t + rand(1.4, 4.6); if (st.aux > 0.02) birdCall(t + 0.05); }
       } else if (el === 'fire') {
-        if (t >= nextEventT) { nextEventT = t + rand(1.3, 4.2); if (st.aux > 0.02) crackle(t + 0.05); }
+        if (t >= nextEventT) { nextEventT = t + rand(0.6, 1.9); if (st.aux > 0.02) crackle(t + 0.05); }
+        if (t >= nextCricketT) { nextCricketT = t + rand(2.2, 5.5); if (st.aux > 0.02) cricket(t + 0.05); }
       } else if (el === 'earth') {
-        if (t >= nextEventT) { nextEventT = t + rand(3.2, 8.5); if (st.aux > 0.02) cricket(t + 0.05); }
+        if (t >= nextEventT) { nextEventT = t + rand(6.0, 13.0); if (st.aux > 0.02) celadon(t + 0.05); }
       } else {
-        if (t >= nextEventT) { nextEventT = t + rand(6.5, 15); if (st.aux > 0.02) bell(t + 0.05); }
+        if (t >= nextEventT) { nextEventT = t + rand(4.2, 8.0); if (st.aux > 0.02) windChime(t + 0.05); }
       }
     }
 
@@ -989,6 +1051,10 @@
           var wet = AC.createGain(); wet.gain.value = 0.55;
           delayBus.connect(fb); fb.connect(delayBus); delayBus.connect(wet); wet.connect(master);
           build(); applyVolumes(true);
+          if (window.NookBGM && !bgm) {
+            bgm = window.NookBGM.make(AC, master, { element: el, volume: st.pad * 1.5 });
+          }
+          if (bgm) { bgm.setElement(el); bgm.setVolume(st.pad * 1.5); if (!bgm.isRunning()) bgm.start(); }
           tickTimer = setInterval(schedTick, 150);
         } catch (e) { AC = null; return false; }
       }
@@ -998,20 +1064,23 @@
 
     function setOn(v) {
       st.on = !!v;
-      if (st.on) { unlock(); if (AC) { try { AC.resume(); } catch (e) {} } }
+      if (st.on) { unlock(); if (AC) { try { AC.resume(); } catch (e) {} } if (bgm && !bgm.isRunning()) bgm.start(); }
       applyVolumes();
       savePrefs();
     }
     function setVol(name, v) { st[name] = clamp(v, 0, 1); if (AC) applyVolumes(); savePrefs(); }
     function setRoom(key) {
       if (el === key) { return; }
-      el = key; nextChordT = 0; nextEventT = 0; nextRumbleT = 0; nextDropT = 0;
+      el = key; nextChordT = 0; nextEventT = 0; nextRumbleT = 0; nextDropT = 0; nextCricketT = 0; nextHarpT = 0;
       if (AC) { build(); applyVolumes(true); }
+      if (bgm) bgm.setElement(key);
     }
     function get(name) { return st[name]; }
     function isOn() { return st.on; }
+    function state() { return { supported: SUPPORT, on: st.on, ctx: AC ? AC.state : 'none', initialized: !!AC, iso: isoMode, bgm: !!bgm }; }
+    function setIsolate(mode) { isoMode = mode || 'none'; if (AC) applyVolumes(); return isoMode; }
     readPrefs();
-    return { SUPPORT: SUPPORT, unlock: unlock, setOn: setOn, setVol: setVol, get: get, isOn: isOn, chime: chime, setRoom: setRoom };
+    return { SUPPORT: SUPPORT, unlock: unlock, setOn: setOn, setVol: setVol, get: get, isOn: isOn, chime: chime, setRoom: setRoom, state: state, setIsolate: setIsolate };
   })();
 
   /* =========================================================
@@ -1344,42 +1413,8 @@
       .catch(function () {});
   }
 
-  var ELEM_GEN = { '목': '화', '화': '토', '토': '금', '금': '수', '수': '목' };   // A가 B를 생
-  var ELEM_CONQ = { '목': '토', '토': '수', '수': '화', '화': '금', '금': '목' };  // A가 B를 극
-  var FORTUNE_BY_REL = {
-    'gen-me': '오늘 흐름이 네 쪽으로 와. 무리하지 않아도 일이 조금씩 풀리는 날이야.',
-    'same': '오늘은 흐름이 평소와 같아. 하던 대로만 가도 충분해.',
-    'me-conq': '오늘은 네가 흐름을 잡는 날이야. 미뤄 둔 것 하나만 정리해 봐.',
-    'gen-out': '흐름이 바깥으로 조금 새는 날이야. 길게 하기보다 짧게 끊어 쉬어.',
-    'conq-me': '바깥 흐름이 조금 빽빽해. 오늘은 속도를 줄이고 물가에 잠깐 앉아 있어.'
-  };
-  var SCORE_BY_REL = { 'gen-me': 84, 'same': 76, 'me-conq': 74, 'gen-out': 68, 'conq-me': 62 };
-  function elemRelation(todayE, myE) {
-    if (todayE === myE) return 'same';
-    if (ELEM_GEN[todayE] === myE) return 'gen-me';
-    if (ELEM_GEN[myE] === todayE) return 'gen-out';
-    if (ELEM_CONQ[myE] === todayE) return 'me-conq';
-    if (ELEM_CONQ[todayE] === myE) return 'conq-me';
-    return 'same';
-  }
-  // 내 일간(日干) × 오늘 일진(日辰) 오행 상생·상극 + 부족 오행 보완 여부 → 결정론적 점수(랜덤 아님)
-  function computeFortune(res) {
-    var now = seoulNow();
-    var tp = dayPillar(now.y, now.m, now.d);
-    var tStemE = STEM_ELEM[tp.stem], tBranchE = BRANCH_ELEM[tp.branch];
-    var myStemE = STEM_ELEM[res.pillars[2].p.stem];
-    var rel = elemRelation(tStemE, myStemE);
-    var score = SCORE_BY_REL[rel];
-    var weak = res.primary, match = '';
-    if (tStemE === weak) { score += 8; match = 'stem'; }
-    else if (tBranchE === weak) { score += 5; match = 'branch'; }
-    if (ELEM_CONQ[tStemE] === weak) score -= 3;
-    score = Math.max(52, Math.min(96, score));
-    var text = FORTUNE_BY_REL[rel];
-    if (match) text += ' 부족한 ' + weak + '(' + ELEM_HAN[weak] + ')가 오늘 따라와 줘. 그 쉼터에서 숨을 고르면 더 좋아.';
-    else text += ' 부족한 ' + weak + '(' + ELEM_HAN[weak] + ')는 오늘 조금 묵혀 둬도 괜찮아. 그 쉼터에서 잠깐 쉬어 가.';
-    return { score: score, rel: rel, text: text, todayStem: tStemE, todayBranch: tBranchE, myStem: myStemE, match: match };
-  }
+  // 오늘의 운세 — public/saju-data.js 의 공용 엔진(일간 × 오늘 일진 십성/상생·상극 + 비어 있는 오행) 사용
+  var computeFortune = NS.computeFortune;
   function readHourFromSelect(sel) {
     if (!sel) return null;
     var v = sel.value;
@@ -1389,6 +1424,7 @@
   }
 
   function runDiagnose() {
+    if (Sound.isOn()) Sound.unlock();
     var errEl = $('entryErr');
     errEl.textContent = '';
     var dv = $('bdate').value;
@@ -1413,8 +1449,8 @@
     $('fortuneLine').textContent = fortune.text;
     $('weakLine').innerHTML = '오늘 비어 있는 오행은 <b>' + esc(weakTxt(res)) + '</b> · 지금 실제 <b id="diagCount">' + cnt + '</b>명 머무는 중';
     $('enterHan').textContent = r.han;
-    $('enterLabel').textContent = pKo + ' · ' + r.season + ' 쉼터 들어가기';
-    $('btnEnter').setAttribute('aria-label', pKo + ' ' + r.season + ' 쉼터 들어가기');
+    if ($('enterLabel')) $('enterLabel').textContent = '';
+    $('btnEnter').setAttribute('aria-label', pKo + ' ' + r.season + ' 입장');
     $('btnEnter').dataset.room = primRoom;
     renderAltChips(roomCounts);
 
@@ -1435,9 +1471,26 @@
     $('btnOtherRooms').setAttribute('aria-expanded', 'false');
     ls.set('osh_birth_date', dv);
     ls.set('osh_birth_time', hour === null ? '' : String(hour));
+    NS.setProfile(dv, hour);
     fetch('/api/rooms', { cache: 'no-store' }).then(function (x) { return x.json(); }).then(function (d) {
       if (d && d.counts) { roomCounts = d.counts; refreshAltCounts(); }
     }).catch(function () {});
+    // 초대 링크로 들어온 친구: 생년월일을 넣으면 자동으로 궁합 결과가 열리고 +30P 보너스
+    if (PENDING_INVITE && !INVITE_OPENED) {
+      var ipd = parseDateVal(PENDING_INVITE.d);
+      if (ipd) {
+        INVITE_OPENED = true;
+        var inviterRes = calcSaju(ipd.y, ipd.m, ipd.d, PENDING_INVITE.h);
+        var compat = NS.compatibility(res, inviterRes, { aName: '나', bName: PENDING_INVITE.n || '친구' });
+        var bonus = NS.claimInviteBonus(PENDING_INVITE);
+        setTimeout(function () {
+          openSajuUI('compat', {
+            compat: compat,
+            notice: bonus > 0 ? ('🎉 초대 링크로 들어온 보너스 +' + bonus + 'P가 지급됐어요! ' + (PENDING_INVITE.n || '친구') + '와의 궁합을 열어 봐.') : ''
+          });
+        }, 420);
+      }
+    }
   }
 
   function backToStep1() {
@@ -1447,12 +1500,25 @@
     $('entryBg').style.backgroundImage = '';
   }
 
+  /* 상단 HUD: 水 · N 중앙 표시와 우상단 버튼(3D·사주·소리·감상)이 겹치지 않게 6px 간격으로 왼쪽으로 밀어 준다 */
+  function layoutTopHud() {
+    var tc = document.querySelector('#roomScreen .hud-topcenter');
+    var nav = document.querySelector('#roomScreen .hud-topright');
+    if (!tc || !nav || !nav.offsetWidth) return;
+    // transform과 무관하게 자연 위치(화면 중앙) 기준으로 겹침을 계산해 6px 간격만큼 왼쪽으로 민다
+    var navLeft = nav.getBoundingClientRect().left;
+    var naturalRight = window.innerWidth / 2 + tc.offsetWidth / 2;
+    var shift = Math.max(0, Math.ceil(naturalRight + 6 - navLeft));
+    tc.style.transform = shift ? 'translateX(calc(-50% - ' + shift + 'px))' : 'translateX(-50%)';
+  }
+
   /* =========================================================
      입장 · 방 이동
      ========================================================= */
   function enterRoom(key) {
+    if (Sound.isOn()) Sound.unlock();
     if (!ROOMS[key]) key = 'water';
-    if (key === 'water' && !CLASSIC) { window.location.href = WORLD_URL; return; }
+    if (key === 'water' && !CLASSIC) { window.location.href = worldUrl(); return; }
     var old = currentEl;
     if (old === key) return;
     currentEl = key; cfg = ROOMS[key];    document.body.dataset.screen = 'room';
@@ -1460,7 +1526,7 @@
     document.documentElement.style.setProperty('--focusY', (cfg.focusY * 100).toFixed(1) + '%');
     $('entryScreen').hidden = true;
     $('roomScreen').hidden = false;
-    var b3 = $('btn3d'); if (b3) b3.hidden = (key !== 'water');
+    var b3 = $('btn3d'); if (b3) { b3.hidden = (key !== 'water'); b3.href = worldUrl(); }
     $('art').style.backgroundImage = 'url("' + cfg.art + '")';
     $('giunHan').textContent = cfg.han;
     showRoomTitle(cfg.ko + '(' + cfg.han + ') · ' + cfg.room);
@@ -1482,6 +1548,9 @@
     paintToday();
     applySijin(sijinIndex(seoulNow().h), true);
     renderRoomList(roomCounts);
+    layoutTopHud();
+    requestAnimationFrame(layoutTopHud);
+    setTimeout(layoutTopHud, 120);
   }
 
   function renderRoomList(counts) {
@@ -1574,6 +1643,7 @@
       $('btnSoundOn').setAttribute('aria-pressed', on ? 'true' : 'false');
       $('soundOnTxt').textContent = on ? '소리 끄기' : '소리 켜기';
       $('btnSound').setAttribute('aria-pressed', on ? 'true' : 'false');
+      $('btnSound').setAttribute('aria-label', on ? '소리 켜짐 — 누르면 음소거' : '음소거됨 — 누르면 소리 켜기');
     }
   };
   function paintSliders() {
@@ -1603,11 +1673,19 @@
     openSheet('sheetStatus');
     paintStatus(myStatus);
   });
-  $('btnSaju').addEventListener('click', openSajuSheet);
+  $('btnSaju').addEventListener('click', function () { openSajuUI('tendency'); });
+  if ($('btnEntrySaju')) $('btnEntrySaju').addEventListener('click', function () { openSajuUI('tendency'); });
+  if (window.NookSajuUI) window.NookSajuUI.setOhaengHandler(openSajuSheet);
   $('btnSound').addEventListener('click', function () {
+    var willOn = !Sound.isOn();
+    Sound.setOn(willOn);
+    if (willOn) Sound.unlock();
+    Paint.sound();
+    if (typeof showPulse === 'function') showPulse(willOn ? '소리 켜짐' : '음소거');
+  });
+  if ($('btnOpenMixer')) $('btnOpenMixer').addEventListener('click', function () {
     openSheet('sheetSound');
-    if (ls.get('osh_sound_on') === null) Sound.setOn(true);
-    else if (Sound.isOn()) Sound.unlock();
+    if (Sound.isOn()) Sound.unlock();
     Paint.sound(); paintSliders(); paintSoundSheetLabels();
   });
   $('btnCalm').addEventListener('click', function () {
@@ -1672,7 +1750,7 @@
   $('btnSajuGo').addEventListener('click', runSajuSheet);
 
   window.addEventListener('pagehide', function () { postLeave(currentEl); });
-  window.addEventListener('resize', function () { if (myState) renderDwellers(myState); });
+  window.addEventListener('resize', function () { if (myState) renderDwellers(myState); layoutTopHud(); });
   window.addEventListener('orientationchange', function () { setTimeout(function () { if (myState) renderDwellers(myState); }, 250); });
 
   // 숨 고르기 문구 주기 (들숨 4초 · 날숨 6초)
@@ -1745,6 +1823,24 @@
      초기화
      ========================================================= */
   (function init() {
+    // ---- 사운드 자동 시작: 기본 ON, 첫 제스처(스피커 음소거 버튼 제외)에서 unlock ----
+    if (Sound.SUPPORT) {
+      if (Sound.isOn()) Sound.unlock();   // 데스크톱: 즉시 재생 / iOS: 제스처 전까지 suspended
+      var armEvents = ['pointerdown', 'touchstart', 'click', 'keydown'];
+      var cleanupArm = function () { armEvents.forEach(function (n) { document.removeEventListener(n, armAudio, true); }); };
+      var armAudio = function (e) {
+        var t = e && e.target;
+        if (t && t.closest && t.closest('#btnSound, #btnSoundOn')) return;   // 음소거 버튼은 제외
+        cleanupArm();
+        if (Sound.isOn()) Sound.unlock();
+      };
+      armEvents.forEach(function (n) { document.addEventListener(n, armAudio, true); });
+    }
+    window.__nook2d = {
+      audio: function () { return Sound.state(); },
+      iso: function (mode) { return Sound.setIsolate(mode); },
+      isOn: function () { return Sound.isOn(); }
+    };
     applySijin(sijinIndex(seoulNow().h));
     paintTimer(); paintControls(); paintToday();
     Paint.sound(); paintSliders();
@@ -1757,6 +1853,15 @@
     if (sd) $('bdate').value = sd;
     var stv = ls.get('osh_birth_time');
     if (stv !== null) { $('bsijin').value = stv; }
+    if (PENDING_INVITE) {
+      var invEl = $('entryInvite');
+      if (invEl) {
+        invEl.hidden = false;
+        invEl.innerHTML = '💌 <b>' + esc(PENDING_INVITE.n || '친구') + '</b>님이 보낸 사주 초대예요. 네 생년월일을 넣으면 <b>궁합 5유형 풀이</b>가 열리고 <b>+30P</b>가 지급돼.';
+      }
+      if (!sd) $('bdate').value = '';
+      $('step1').setAttribute('data-invite', '1');
+    }
     if (!Sound.SUPPORT) {
       $('audioNote').textContent = '이 기기에서는 소리를 만들 수 없어. (AudioContext를 지원하지 않아.)';
       ['vBase', 'vAux', 'vPad', 'vMaster'].forEach(function (id) { $(id).disabled = true; });
