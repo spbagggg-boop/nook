@@ -1239,7 +1239,7 @@
     if (W.selected && W.autoSel) {
       var p = W.players[W.selected];
       if (!p || distU(W.me, p) > 5.0) deselect();
-    } else if (!W.selected && !W.me.walk && !W.hairOpen && !W.motionOpen && now > W.motionUntil && now - W.selCheckAt > 200) {
+    } else if (!W.selected && !W.me.walk && !W.hairOpen && !W.motionOpen && !W.friendsOpen && !W.menu && now > W.motionUntil && now - W.selCheckAt > 200) {
       W.selCheckAt = now;
       var best = null, bd = 2.4;
       for (var k in W.players) {
