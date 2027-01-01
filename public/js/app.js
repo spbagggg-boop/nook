@@ -1,5 +1,6 @@
-/* Nook v9c · option SKY3 — 첫 화면 + 고정 그라데이션 스크림 위 활자 가로 스와이프 덱
-   · transform: translate3d 로만 트랙을 움직인다(스크롤·스냅 없음) — GPU 합성 전용
+/* Nook v9c · option SKY4 · 첫 화면 + 고정 그라데이션 스크림 위 활자 가로 스와이프 덱
+   (0 오늘의 운세 → 1 성향 → 2 신살 → 3 스탯 → 4 기둥 → 5 궁합·오늘 → Nook world)
+   · transform: translate3d 로만 트랙을 움직인다(스크롤·스냅 없음) · GPU 합성 전용
    · 드래그/트랜지션 중에는 캔버스·쉬머 애니메이션을 멈춘다 */
 (function () {
   'use strict';
@@ -11,7 +12,7 @@
   function clampNum(v, a, b) { return v < a ? a : (v > b ? b : v); }
 
   var state = {
-    screen: 'cover', page: 0, editing: false, profile: null,
+    screen: 'cover', page: 0, profile: null,
     res: null, analyze: null, fortune: null, stats: null, ilgan: null, tendency: null, deep: null, now: null,
     shActive: null, pages: []
   };
@@ -82,33 +83,32 @@
     if ($('deck')) $('deck').innerHTML = '';
   }
 
-  /* ---------- 첫 화면 ---------- */
+  /* ---------- 첫 화면 · 언제나 생년월일 입력 폼 + 작은 → 버튼 ---------- */
   function weekdayKo(y, m, d) { return ['일', '월', '화', '수', '목', '금', '토'][new Date(Date.UTC(y, m - 1, d)).getUTCDay()]; }
   function fmtDateLong(n) { return n.y + '년 ' + n.m + '월 ' + n.d + '일 ' + weekdayKo(n.y, n.m, n.d) + '요일'; }
-  function toggle(el, show) { el.classList.toggle('hidden', !show); }
   function renderCover() {
-    var has = !!state.profile && !state.editing;
-    toggle($('coverFortune'), has);
-    toggle($('coverInput'), !has);
-    ['btnScore', 'btnReset'].forEach(function (id) { toggle($(id), has); });
     var now = S.seoulNow();
     $('covDate').textContent = fmtDateLong(now);
-    if (has) {
-      $('fText').textContent = state.fortune.text;
-      $('fWeak').textContent = state.analyze.primary + '(' + S.ELEM_HAN[state.analyze.primary] + ')';
-      $('fScore').textContent = state.fortune.score;
-      document.body.setAttribute('data-water', state.analyze.primary);
-    } else {
-      $('fScore').textContent = '—';
-    }
+    if (state.profile) setForm(state.profile);   // 다시 돌아왔을 때는 적어 둔 생년월일이 그대로 채워져 있다
+    if (state.analyze) document.body.setAttribute('data-water', state.analyze.primary);
   }
 
   /* =========================================================
-     덱 페이지 (5장)
+     덱 페이지 · 0 오늘의 운세 → 1 성향 → (2 신살) → 3 스탯 → 4 기둥 → 5 궁합·오늘
      ========================================================= */
   function owned() { return state.analyze ? state.analyze.shinsal : []; }
 
-  /* ① 핵심 성향 — 제목·태그 3개·4단락 */
+  /* 0 오늘의 운세 · 생년월일을 넣고 → 를 누르면 바로 나오는 첫 장 (Nook · 오늘 날짜 · 작은 점수 · 운세 · 보완 오행) */
+  function pageFortune() {
+    var now = state.now || S.seoulNow();
+    var weak = state.analyze.primary;
+    return '<p class="p0-wm">Nook</p>'
+      + '<p class="p0-date">' + fmtDateLong(now) + '<span class="p0-score">· ' + state.fortune.score + '점</span></p>'
+      + '<p class="p0-text">' + state.fortune.text + '</p>'
+      + '<p class="p0-weak"><span>보완이 필요한 오행</span><b>' + weak + '(' + S.ELEM_HAN[weak] + ')</b></p>';
+  }
+
+  /* ① 성향 · 제목·태그 3개·4단락 */
   function pageChar() {
     var p = state.deep.persona;
     var h = '<p class="kicker sheen">' + p.kicker + '</p>'
@@ -118,7 +118,7 @@
     return h;
   }
 
-  /* ② 실제 보유 신살만 — 붙은 글자 근거 · 겉모습 · 강점 · 주의 */
+  /* ② 실제 보유 신살만 · 붙은 글자 근거 · 겉모습 · 강점 · 주의 */
   function pageShinsal() {
     var list = state.deep.shinsal;
     if (!state.shActive) state.shActive = list[0].id;
@@ -148,20 +148,24 @@
       + '<p class="sr-read"><em>가장 낮은 건</em><b>' + st.low.label + ' ' + st.low.value + '</b> ' + st.low.line + '</p>'
       + '</div>';
     h += '<div class="stat-tips">'
-      + '<p class="tips-head">부족한 <b>' + st.elem + '(' + st.elemHan + ')</b> — 일상에서 채우는 두 가지</p>'
+      + '<p class="tips-head">부족한 <b>' + st.elem + '(' + st.elemHan + ')</b>, 일상에서 채우는 두 가지</p>'
       + '<ol>' + st.tips.map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ol>'
       + '</div>';
     h += '</div>';
     return h;
   }
 
-  /* ④ 기둥·성향 심화 — 네 단락 */
+  /* ④ 기둥·성향 심화 · 네 단락 (첫 줄은 꼬리표, 그 아래 본문) */
   function pageTendency() {
     var p = state.deep.pillars;
     var h = '<h2 class="pg-title sm sheen">' + p.title + '</h2>';
     p.sections.forEach(function (sec) {
       h += '<div class="sec"><h3 class="sec-head">' + sec.head + '</h3>'
-        + sec.paras.map(function (t) { return '<p class="prose">' + t + '</p>'; }).join('')
+        + sec.paras.map(function (t) {
+          var k = t.indexOf('\n');
+          if (k > 0) return '<p class="prose"><span class="pl-head">' + t.slice(0, k) + '</span>' + t.slice(k + 1) + '</p>';
+          return '<p class="prose">' + t + '</p>';
+        }).join('')
         + '</div>';
     });
     return h;
@@ -176,9 +180,9 @@
       + '<div class="ig-row"><span class="ig-lab">안 맞는 일간</span><span class="ig-names">' + ig.badNames + '</span></div>'
       + '</div>';
     h += '<div class="sec">'
-      + '<h3 class="sec-head">가장 잘 맞는 대표 — ' + ig.good.ko + '(' + ig.good.hanja + ')</h3>'
+      + '<h3 class="sec-head">가장 잘 맞는 대표: ' + ig.good.ko + '(' + ig.good.hanja + ')</h3>'
       + '<p class="prose">' + ig.good.text + '</p>'
-      + '<h3 class="sec-head">부딪히는 상대 — ' + ig.bad.ko + '(' + ig.bad.hanja + ')</h3>'
+      + '<h3 class="sec-head">부딪히는 상대: ' + ig.bad.ko + '(' + ig.bad.hanja + ')</h3>'
       + '<p class="prose">' + ig.bad.text + '</p>'
       + '</div>';
     h += '<div class="hr-sheen"></div>';
@@ -191,6 +195,7 @@
       + (td.relLine ? '<p class="td-row"><em>일지</em>' + td.relLine + '</p>' : '')
       + '</div>';
     h += '<p class="pg-fine">' + ig.summary + '</p>';
+    h += '<button id="btnWorld" class="world-enter" type="button" aria-label="Nook world 입장"><span>Nook world</span><i aria-hidden="true">→</i></button>';
     return h;
   }
 
@@ -209,6 +214,7 @@
   }
   function buildDeck() {
     var host = $('deck'); host.innerHTML = ''; state.pages = []; slideEls = []; state.page = 0;
+    addPage('p0', pageFortune());
     addPage('p1', pageChar());
     if (owned().length) addPage('p2', pageShinsal(), owned().length >= 3 ? 'many' : '');
     addPage('p3', pageStats());
@@ -254,12 +260,12 @@
     var max = sc.scrollHeight - sc.clientHeight;
     sl.classList.toggle('can-up', sc.scrollTop > 2);
     sl.classList.toggle('can-down', max > 3 && sc.scrollTop < max - 2);
-    if (sl.classList.contains('active')) setLift(sc.scrollTop);   // 보이는 장만 — 글씨가 위로 올라갈수록 덱 상단을 살짝 어둡게
+    if (sl.classList.contains('active')) setLift(sc.scrollTop);   // 보이는 장만 · 글씨가 위로 올라갈수록 덱 상단을 살짝 어둡게
   }
   function refreshFades() { for (var i = 0; i < slideEls.length; i++) updateFade(slideEls[i]); }
 
   /* =========================================================
-     덱 조작 — transform: translate3d 하나로 전부 처리
+     덱 조작 · transform: translate3d 하나로 전부 처리
      ========================================================= */
   var deck = null, deckW = 0, x = 0, animTimer = 0, dragging = null, fxPaused = false, suppressClick = false;
   function pageCount() { return state.pages.length; }
@@ -307,7 +313,7 @@
     clearTimeout(animTimer); animTimer = 0;
     var moved = i !== state.page;
     state.page = i;
-    if (moved) resetScrollOf(slideEls[i]);   // 새 장은 언제나 첫 줄부터 — 위가 잘린 채로 도착하지 않는다
+    if (moved) resetScrollOf(slideEls[i]);   // 새 장은 언제나 첫 줄부터 · 위가 잘린 채로 도착하지 않는다
     updatePageState();
     var target = i * deckW;
     if (instant || prefersReduced() || !deckW) {
@@ -325,6 +331,7 @@
     var dots = $('dots').children;
     for (var k = 0; k < dots.length; k++) dots[k].classList.toggle('active', k === i);
     for (var s = 0; s < slideEls.length; s++) slideEls[s].classList.toggle('active', s === i);
+    var nh = $('nextHint'); if (nh) nh.classList.toggle('hidden', i >= pageCount() - 1);   // 마지막 장에서는 숨김
     if (!fxPaused) {
       var id = state.pages[i];
       if (id === 'p2' && owned().length) {
@@ -411,10 +418,15 @@
 
     deck.addEventListener('click', function (e) {
       if (suppressClick) return;
+      var wb = e.target.closest ? e.target.closest('#btnWorld') : null; if (wb) { openWorld(); return; }
       var t = e.target.closest ? e.target.closest('.sh-item') : null; if (t) pickShinsal(t.getAttribute('data-sh'));
     });
     $('dots').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('.dot') : null; if (b) goPage(+b.getAttribute('data-i'));
+    });
+    $('nextHint').addEventListener('click', function () {
+      if (state.screen !== 'deck' || suppressClick) return;
+      goPage(state.page + 1);
     });
     document.addEventListener('keydown', function (e) {
       if (state.screen !== 'deck') return;
@@ -451,6 +463,23 @@
     state.screen = 'cover'; document.body.setAttribute('data-screen', 'cover');
     if (fxPaused) resumeFx();
     if (field && field.on) field.stop();
+    renderCover();   // 0번 장의 < 로 돌아오면 생년월일을 다시 고칠 수 있게 폼이 채워진 채로 보인다
+  }
+
+  /* ---------- Nook world (밤 호수 2.5D 광장) · 같은 페이지 안의 화면 전환 ---------- */
+  function openWorld() {
+    if (!state.profile || !state.res) return;
+    if (fxPaused) { /* 이미 멈춰 있으면 그대로 */ } else { pauseFx(); }
+    if (field && field.on) field.stop();
+    state.screen = 'world'; document.body.setAttribute('data-screen', 'world');
+    if (window.NookWorld) window.NookWorld.enter();
+  }
+  function leaveWorld() {
+    if (window.NookWorld) window.NookWorld.leave();
+    state.screen = 'deck'; document.body.setAttribute('data-screen', 'deck');
+    deckW = deck.clientWidth || deckW;
+    if (fxPaused) resumeFx();
+    goPage(pageCount() - 1, true);   // 돌아오면 덱의 마지막 장
   }
 
   /* ---------- 부트 ---------- */
@@ -468,16 +497,16 @@
     field = new V.ShinsalField($('shinCanvas'), { intensity: 0.85, glowX: 0.5, glowY: 0.42 });
 
     $('btnMain').addEventListener('click', function () {
-      if (state.profile && !state.editing) { openDeck(0); return; }
       var prof = readProfile();
       if (!S.parseDateStr(prof.date)) { toast('생년월일을 다시 살펴봐 주세요.'); return; }
-      state.profile = prof; lsSet(LS.profile, JSON.stringify(prof)); state.editing = false;
+      state.profile = prof; lsSet(LS.profile, JSON.stringify(prof));
       computeAll(); renderCover();
-      toast('오늘의 운세가 열렸습니다.');
+      openDeck(0);   // 중간 화면 없이 바로 0번 장(오늘의 운세)으로
     });
-    $('btnReset').addEventListener('click', function () { state.editing = true; if (state.profile) setForm(state.profile); renderCover(); $('inYear').focus(); });
-    $('btnScore').addEventListener('click', function () { openDeck(0); });
-    $('btnBack').addEventListener('click', goCover);
+    $('btnBack').addEventListener('click', function () {
+      if (state.screen !== 'deck') return;
+      if (state.page <= 0) goCover(); else goPage(state.page - 1);
+    });
   }
 
   /* ---------- 자동화/검증 API ---------- */
@@ -487,7 +516,9 @@
     openDeck: openDeck,
     goPage: goPage,
     pickShinsal: pickShinsal,
-    fillProfile: function (prof) { state.profile = prof; state.editing = false; lsSet(LS.profile, JSON.stringify(prof)); computeAll(); renderCover(); },
+    openWorld: openWorld,
+    leaveWorld: leaveWorld,
+    fillProfile: function (prof) { state.profile = prof; lsSet(LS.profile, JSON.stringify(prof)); computeAll(); renderCover(); },
     debug: function () { return { x: x, deckW: deckW, fxPaused: fxPaused, animating: !!animTimer, dragging: !!dragging,
       ambPaused: !!(ambient && ambient._paused), ambOn: !!(ambient && ambient.on), fieldPaused: !!(field && field._paused), fieldOn: !!(field && field.on), lift: liftNow }; }
   };

@@ -1,5 +1,5 @@
-/* Nook v9 — 오늘의 운세 · 신살 RPG 스탯 · 궁합 엔진
- *  · 절입 시각(천문 계산, 한국 시계) 기준 월주·연주 경계 — 진태양시 보정 없음
+/* Nook v9 · 오늘의 운세 · 신살 RPG 스탯 · 궁합 엔진
+ *  · 절입 시각(천문 계산, 한국 시계) 기준 월주·연주 경계 · 진태양시 보정 없음
  *  · 시주는 한국 시계 정시 경계 (05:00~07:00 묘시, 11:00~13:00 오시)
  *  · 신살 11종 · 6대 RPG 스탯 · 오늘의 운세 · 일간궁합 · 등불 궁합 5유형
  * Classic script → window.Nook9
@@ -35,7 +35,7 @@
   function josa(word, withBat, withoutBat) { return word + (hasBatchim(word) ? withBat : withoutBat); }
 
   /* =========================================================
-     천문 계산 — 절입 시각 (Meeus 태양 겉보기 황경 + ΔT)
+     천문 계산 · 절입 시각 (Meeus 태양 겉보기 황경 + ΔT)
      ========================================================= */
   function deltaTDays(year) {
     var t, dt;
@@ -267,7 +267,7 @@
       caution: '밤에 혼자 생각을 키우면 꼬인다. 예민한 날은 일기를 쓰거나 일찍 잠드는 게 낫다.' },
     { id: 'cheoneul', name: '천을귀인', hanja: '天乙貴人', prefix: '황금 등불', hue: 45, vfx: 'halo',
       tagline: '막힐 때 도와주는 사람이 있다',
-      desc: '막다른 순간마다 도와주는 사람이 한 명씩 나타난다. 큰 고비를 남의 손을 빌려 넘기고, 본인도 베푸는 편이다.',
+      desc: '막다른 순간마다 도와주는 사람이 한 명씩 나타난다. 큰 고비를 남의 손을 빌려 넘기고, 본인도 남을 잘 돕는다.',
       basis: '{hit}에서 천을귀인이 잡혔다. 일간 {dk}가 막혔을 때 힘을 보태는 가장 좋은 글자가 들어온 구조라, 어려울 때 기댈 곳이 있다.',
       strong: '어려울 때 도와주는 사람이 생긴다. 윗사람이나 선배와 엮이는 일이 잘 풀린다.',
       caution: '도움을 당연하게 여기면 인연이 끊긴다. 고맙다는 말을 아끼지 마라.' },
@@ -689,7 +689,7 @@
   }
   var ILGAN_SCORE = { hap: 96, gensMe: 84, meGens: 79, same: 71, meConq: 62, conqMe: 52 };
   var ILGAN_TEXT = {
-    hap: '{o}은 {m}와 천간으로 딱 붙는 합이다. 처음 만나도 오래 알던 사람처럼 말이 통하고, 한 사람이 흔들리면 다른 사람이 조용히 붙잡아 준다. 같이 있으면 돈도 같이 모이는 편이다. 다만 너무 가까워져 서로 노력하기를 멈추면 금세 시들해진다.',
+    hap: '{o}은 {m}와 천간으로 딱 붙는 합이다. 처음 만나도 오래 알던 사람처럼 말이 통하고, 한 사람이 흔들리면 다른 사람이 조용히 붙잡아 준다. 같이 있으면 돈도 같이 모인다. 다만 너무 가까워져 서로 노력하기를 멈추면 금세 시들해진다.',
     gensMe: '{o}은 {m}에게 힘을 보태 주는 사람이다. 내가 지쳐 있을 때 먼저 연락이 오고, 일이 막힐 때 한 걸음 앞을 내다보는 한마디를 준다. 손윗사람이나 선배가 이 유형이면 오래 가는 인연이 된다.',
     meGens: '{o}은 내가 아껴 주고 키워 주는 사람이다. 곁에 두면 상대 재주가 밖으로 드러나고, 같이 뭔가를 만들 때 손이 잘 맞는다. 다만 내가 주기만 하는 관계가 오래가면 어느 날 급하게 지친다.',
     same: '{o}은 {m}와 같은 뿌리다. 설명을 안 해도 통해서 편하지만, 둘 다 고집이 세서 한 번 부딪히면 양보를 잘 안 한다. 한 사람이 먼저 접으면 관계가 오래 간다.',
@@ -776,8 +776,8 @@
   }
 
   /* =========================================================
-     깊은 풀이 — ① 성향 심화 · ② 신살 근거/장단점 · ③ 스탯 해석/보완법 ·
-     ④ 네 기둥·일과 돈·연애 갈등·오래 가는 관계 · ⑤ 일간궁합·오늘 할 일
+     깊은 풀이 · ① 성향 심화 · ② 신살 근거/장단점 · ③ 스탯 해석/보완법 ·
+     ④ 타고난 네 글자·일·돈 버는 방식·연애할 때 부딪힐 때·오래 보는 사이 · ⑤ 일간궁합·오늘 할 일
      ========================================================= */
   var GROUP_TAG = { 비겁: '주관', 식상: '표현', 재성: '현실', 관성: '책임감', 인성: '공부' };
   var STAT_WEAPON = {
@@ -804,7 +804,7 @@
   };
   var ENV = {
     비겁: '주도권을 쥘 수 있는 작은 팀이나 내 이름이 걸린 일에서 실력이 제대로 나온다.',
-    식상: '만들고 바로 보여 줄 수 있는 일 — 글, 영상, 수업, 소개하는 일에서 재주가 크게 드러난다.',
+    식상: '만들고 바로 보여 줄 수 있는 일이 잘 맞는다. 글, 영상, 수업, 소개하는 일에서 재주가 크게 드러난다.',
     재성: '성과가 숫자로 보이고 보상으로 이어지는 일에서 실력이 돈이 된다.',
     관성: '역할과 권한이 분명한 조직, 규칙을 직접 정리할 수 있는 직책에서 가장 단단해진다.',
     인성: '조용히 깊이 파고들 수 있는 연구, 기획, 기록 환경에서 집중력이 오래 간다.'
@@ -857,7 +857,7 @@
     식상: '배우자에게 편하게 기대고, 집에서 밥상 얘기처럼 소소한 즐거움을 중요하게 여긴다.',
     재성: '배우자에게 알뜰하고 가정을 현실적으로 꾸려 간다. 돈 얘기를 편하게 꺼내는 사이가 좋다.',
     관성: '배우자에게 예의를 갖추고 집안 규칙을 잘 챙긴다. 다만 고개 숙이는 데 시간이 걸린다.',
-    인성: '배우자도 혼자만의 시간이 필요하다는 걸 알아주는 편이다. 집에서 조용히 책을 읽는 시간을 좋아한다.'
+    인성: '배우자도 혼자만의 시간이 필요하다는 걸 알아준다. 집에서 조용히 책을 읽는 시간을 좋아한다.'
   };
   var HOUR_BODY = {
     비겁: '나이가 들어서도 자기 일을 놓지 않고 계속 일한다.',
@@ -879,7 +879,7 @@
       '돈은 급하게 쫓으면 안 모인다. 남보다 조금 늦어도 꼼꼼하게 계획한 게 오래 남는다.']
   };
   var BODYLINE = {
-    1: '앞에 나서면 사람들이 따라온다. 일을 맡게 되면 끝까지 해내는 편이다.',
+    1: '앞에 나서면 사람들이 따라온다. 일을 맡게 되면 끝까지 해낸다.',
     0: '아이디어는 많은데 마무리 단계에서 체력이 떨어진다. 마감 전에 잠과 밥을 먼저 챙겨야 한다.'
   };
   var LOVE_CONFLICT = {
@@ -962,18 +962,18 @@
       return { id: it.id, name: d.name, hanja: d.hanja, tagline: d.tagline, where: where, basis: basis, desc: d.desc, strong: d.strong, caution: d.caution };
     });
 
-    function pillarPara(i, role, body) {
+    function pillarPara(i, body) {
       var pl = res.pillars[i], p = pl.p;
       var tgS = i === 2 ? '일간' : a.tgStems[i];
       var tgB = a.tgBranches[i];
       var head = pl.label + ' ' + STEM_KO[p.stem] + BRANCH_KO[p.branch] + '(' + tgS + '·' + tgB + ')';
-      return head + ' — ' + role + ' ' + body;
+      return head + '\n' + body;      // 꼬리표 줄 + 바로 이어지는 이야기 (대시나 정의 문장 없이)
     }
     var pillarsParas = [
-      pillarPara(0, '뿌리와 어린 시절이다.', YEAR_BODY[TG_GROUP[a.tgStems[0]]]),
-      pillarPara(1, '사회와 일터다.', MONTH_BODY[TG_GROUP[a.tgStems[1]]]),
-      pillarPara(2, '나 자신과 배우자다.', DAY_BODY[TG_GROUP[a.tgBranches[2]]]),
-      a.hasHour ? pillarPara(3, '후반과 자식·노후다.', HOUR_BODY[TG_GROUP[a.tgStems[3]]])
+      pillarPara(0, YEAR_BODY[TG_GROUP[a.tgStems[0]]]),
+      pillarPara(1, MONTH_BODY[TG_GROUP[a.tgStems[1]]]),
+      pillarPara(2, DAY_BODY[TG_GROUP[a.tgBranches[2]]]),
+      a.hasHour ? pillarPara(3, HOUR_BODY[TG_GROUP[a.tgStems[3]]])
         : '시주는 모름으로 남긴다. 후반 흐름은 아직 열려 있으니 지금 선택으로 만들어 가면 된다.'
     ];
     var workParas = [WORK_MONEY[a.domGroup][0], WORK_MONEY[a.domGroup][1], BODYLINE[a.strongBody ? 1 : 0]];
@@ -1009,10 +1009,10 @@
       pillars: {
         title: pillarMark(res),
         sections: [
-          { head: '네 기둥 한눈에', paras: pillarsParas },
+          { head: '타고난 네 글자', paras: pillarsParas },
           { head: '일·돈 버는 방식', paras: workParas },
-          { head: '연애·갈등 패턴', paras: loveParas },
-          { head: '오래 가는 관계 조건', paras: relateParas }
+          { head: '연애할 때, 부딪힐 때', paras: loveParas },
+          { head: '오래 보는 사이', paras: relateParas }
         ]
       },
       ilgan: ilgan,
@@ -1031,7 +1031,7 @@
     STAT_DEF: STAT_DEF, TERM_NAME: TERM_NAME, MONTH_LINE: MONTH_LINE, MONTH_SEASON: MONTH_SEASON,
     termJD: termJD, solarMonth: solarMonth, jdOfUTC: jdOfUTC,
     calcSaju: calcSaju, analyze: analyze, computeFortune: computeFortune, computeStats: computeStats,
-    tendencyText: tendencyText, ilganCompat: ilganCompat, deepReading: deepReading,
+    tendencyText: tendencyText, ilganCompat: ilganCompat, ilganRelation: ilganRelation, ILGAN_SCORE: ILGAN_SCORE, deepReading: deepReading,
     chartLine: chartLine, pillarLabel: pillarLabel, pillarHan: pillarHan, pillarMark: pillarMark,
     seoulNow: seoulNow, parseDateStr: parseDateStr, tenGod: tenGod, branchRel: branchRel,
     makeInvite: makeInvite, parseInvite: parseInvite, b64urlEnc: b64urlEnc, b64urlDec: b64urlDec,
