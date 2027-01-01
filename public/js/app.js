@@ -1,12 +1,12 @@
-/* Nook v9c · option SKY4 · 첫 화면 + 고정 그라데이션 스크림 위 활자 가로 스와이프 덱
-   (0 오늘의 운세 → 1 성향 → 2 신살 → 3 스탯 → 4 기둥 → 5 궁합·오늘 → Nook world)
+/* Nook v9c · option SKY6 · 첫 화면 + 오늘의 운세 4장(전체운 → 재물운 → 직장운 → 연애·대인관계) → 월드 입장
+   + 우상단 ≡ 「운세 보기」 드로어(상세 운세 6종 · 10년 인생 그래프 · 신살·스탯·기둥·궁합)
    · transform: translate3d 로만 트랙을 움직인다(스크롤·스냅 없음) · GPU 합성 전용
    · 드래그/트랜지션 중에는 캔버스·쉬머 애니메이션을 멈춘다 */
 (function () {
   'use strict';
   var S = window.Nook9Saju, V = window.Nook9Vfx;
   var $ = function (id) { return document.getElementById(id); };
-  var LS = { profile: 'nook9.profile' };
+  var LS = { profile: 'nook9.profile', gender: 'nook6.gender' };
   function lsGet(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   function clampNum(v, a, b) { return v < a ? a : (v > b ? b : v); }
@@ -14,7 +14,9 @@
   var state = {
     screen: 'cover', page: 0, profile: null,
     res: null, analyze: null, fortune: null, stats: null, ilgan: null, tendency: null, deep: null, now: null,
-    shActive: null, pages: []
+    shActive: null, pages: [],
+    topics: null, gender: 'female', detail: null, menuOpen: false, daeun: null, daeunSel: 0,
+    yearR: null, wealthR: null, loveR: null, careerR: null
   };
   var ambient = null, field = null;
 
@@ -78,8 +80,12 @@
     state.ilgan = S.ilganCompat(state.res, state.analyze);
     state.tendency = S.tendencyText(state.res, state.analyze);
     state.deep = S.deepReading(state.res, state.analyze, state.fortune);
+    state.topics = S.computeTodayTopics(state.res, state.analyze, state.fortune, state.now);
     state.shActive = null;
+    state.daeun = null; state.daeunSel = 0;
+    state.yearR = null; state.wealthR = null; state.loveR = null; state.careerR = null;
     state.pages = [];
+    if (state.detail) closeDetail();
     if ($('deck')) $('deck').innerHTML = '';
   }
 
@@ -106,6 +112,42 @@
       + '<p class="p0-date">' + fmtDateLong(now) + '<span class="p0-score">· ' + state.fortune.score + '점</span></p>'
       + '<p class="p0-text">' + state.fortune.text + '</p>'
       + '<p class="p0-weak"><span>보완이 필요한 오행</span><b>' + weak + '(' + S.ELEM_HAN[weak] + ')</b></p>';
+  }
+
+  /* 오늘의 재물운 · 직장운 · 연애·대인관계 (SKY6 덱 2~4장) */
+  function pageTodayWealth() {
+    var t = state.topics.wealth;
+    return '<p class="kicker sheen">오늘의 재물운</p>'
+      + '<h2 class="pg-title sheen">' + t.title + '</h2>'
+      + '<p class="tk-line"><b>' + t.score + '</b>점<span>·</span>' + t.tg + ' 일진</p>'
+      + t.paras.map(function (x) { return '<p class="pg-line tk-p">' + x + '</p>'; }).join('')
+      + '<div class="hr-sheen"></div>'
+      + '<div class="sec"><h3 class="sec-head">오늘의 재물 한 수</h3>'
+      + '<p class="td-row"><em>할 일</em>' + t.doIt + '</p>'
+      + '<p class="td-row"><em>피할 일</em>' + t.avoid + '</p></div>'
+      + '<p class="pg-fine">' + t.meta + '</p>';
+  }
+  function pageTodayWork() {
+    var t = state.topics.work;
+    return '<p class="kicker sheen">오늘의 직장운</p>'
+      + '<h2 class="pg-title sheen">' + t.title + '</h2>'
+      + '<p class="tk-line"><b>' + t.score + '</b>점<span>·</span>' + t.tg + ' 일진</p>'
+      + t.paras.map(function (x) { return '<p class="pg-line tk-p">' + x + '</p>'; }).join('')
+      + '<div class="hr-sheen"></div>'
+      + '<div class="sec"><h3 class="sec-head">오늘의 일처리</h3>'
+      + '<p class="td-row"><em>할 일</em>' + t.doIt + '</p>'
+      + '<p class="td-row"><em>피할 일</em>' + t.avoid + '</p></div>'
+      + '<p class="pg-fine">' + t.meta + '</p>';
+  }
+  function pageTodayLove() {
+    var lv = state.topics.love, sc = state.topics.social;
+    return '<p class="kicker sheen">오늘의 연애 · 대인관계</p>'
+      + '<h2 class="pg-title sheen">' + lv.title + '</h2>'
+      + '<div class="sec tk-sec"><h3 class="sec-head">오늘의 연애운 <em class="tk-sc">' + lv.score + '점</em></h3>'
+      + lv.paras.map(function (x) { return '<p class="pg-line tk-p">' + x + '</p>'; }).join('') + '</div>'
+      + '<div class="hr-sheen"></div>'
+      + '<div class="sec tk-sec"><h3 class="sec-head">오늘의 대인관계 <em class="tk-sc">' + sc.score + '점</em></h3>'
+      + sc.paras.map(function (x) { return '<p class="pg-line tk-p">' + x + '</p>'; }).join('') + '</div>';
   }
 
   /* ① 성향 · 제목·태그 3개·4단락 */
@@ -228,12 +270,10 @@
   function buildDeck() {
     var host = $('deck'); host.innerHTML = ''; state.pages = []; slideEls = []; state.page = 0;
     addPage('p0', pageFortune());
-    addPage('p1', pageChar());
-    if (owned().length) addPage('p2', pageShinsal(), owned().length >= 3 ? 'many' : '');
-    addPage('p3', pageStats());
-    addPage('p4', pageTendency());
-    addPage('p5', pageIlgan());
-    addPage('p6', pageEnter(), 'enter');
+    addPage('p1', pageTodayWealth());
+    addPage('p2', pageTodayWork());
+    addPage('p3', pageTodayLove());
+    addPage('p4', pageEnter(), 'enter');
     var d = $('dots'); d.innerHTML = '';
     state.pages.forEach(function (id, i) {
       var b = document.createElement('button'); b.className = 'dot' + (i === 0 ? ' active' : ''); b.setAttribute('data-i', i);
@@ -303,11 +343,7 @@
     fxPaused = false;
     document.body.classList.remove('fx-paused');
     if (ambient && ambient.resume) ambient.resume();
-    var id = state.pages[state.page];
-    if (state.screen === 'deck' && id === 'p2' && owned().length) {
-      if (field && field.on) { if (field.resume) field.resume(); }
-      else if (field) field.play(state.shActive || owned()[0].id);
-    } else if (field && field.on) field.stop();
+    if (field && field.on) field.stop();
   }
   function finishTransition() {
     clearTimeout(animTimer); animTimer = 0;
@@ -346,12 +382,7 @@
     for (var k = 0; k < dots.length; k++) dots[k].classList.toggle('active', k === i);
     for (var s = 0; s < slideEls.length; s++) slideEls[s].classList.toggle('active', s === i);
     var nh = $('nextHint'); if (nh) nh.classList.toggle('hidden', i >= pageCount() - 1);   // 마지막 장에서는 숨김
-    if (!fxPaused) {
-      var id = state.pages[i];
-      if (id === 'p2' && owned().length) {
-        if (field) field.play(state.shActive || owned()[0].id);
-      } else if (field && field.on) field.stop();
-    }
+    if (!fxPaused && field && field.on) field.stop();
     updateFade(slideEls[i]);
   }
 
@@ -444,6 +475,8 @@
     });
     document.addEventListener('keydown', function (e) {
       if (state.screen !== 'deck') return;
+      if (state.menuOpen) { if (e.key === 'Escape') closeMenu(); return; }
+      if (state.detail) { if (e.key === 'Escape') closeDetail(); return; }
       if (e.key === 'ArrowRight') goPage(state.page + 1);
       if (e.key === 'ArrowLeft') goPage(state.page - 1);
       if (e.key === 'Escape') goCover();
@@ -458,7 +491,7 @@
   function pickShinsal(id) {
     if (!owned().some(function (s) { return s.id === id; })) return;
     state.shActive = id;
-    var items = document.querySelectorAll('#deck .sh-item');
+    var items = document.querySelectorAll('#detailBody .sh-item');
     for (var i = 0; i < items.length; i++) items[i].classList.toggle('active', items[i].getAttribute('data-sh') === id);
     if (field && field.on && !fxPaused) field.play(id);
   }
@@ -582,6 +615,242 @@
     });
   }
 
+  /* =========================================================
+     SKY6 · 우상단 ≡ 「운세 보기」 드로어 + 상세 운세 6종 + 기존 기능(신살·스탯·기둥·궁합)
+     ========================================================= */
+  var CUR_YEAR = 2027;
+  var DETAIL_IDS = ['persona', 'year', 'wealth', 'love', 'career', 'graph', 'shinstats', 'pillars', 'compat'];
+
+  function chipsHtml(chips) {
+    return '<div class="d-chips">' + chips.map(function (c) {
+      return '<span class="d-chip"><em>' + c[0] + '</em><b>' + c[1] + '</b></span>';
+    }).join('') + '</div>';
+  }
+  function detailReadingHtml(r, kind) {
+    var h = '<p class="kicker sheen">' + r.kicker + '</p>'
+      + '<h2 class="pg-title sm sheen">' + r.title + '</h2>';
+    if (r.score !== null && r.score !== undefined) {
+      h += '<p class="tk-line"><b>' + r.score + '</b>점' + (r.scoreLabel ? '<span>·</span>' + r.scoreLabel : '') + '</p>';
+    }
+    if (r.chips) h += chipsHtml(r.chips);
+    h += r.paras.map(function (s) { return '<p class="pg-line tk-p">' + s + '</p>'; }).join('');
+    if (r.lukLine) h += '<p class="pg-fine">' + r.lukLine + '</p>';
+    if (r.doIt) {
+      h += '<div class="hr-sheen"></div><div class="sec"><h3 class="sec-head">' + (kind === 'year' ? '2027년 이렇게 써라' : '한 해 이렇게 써라') + '</h3>'
+        + '<p class="td-row"><em>할 일</em>' + r.doIt + '</p>'
+        + '<p class="td-row"><em>피할 일</em>' + r.avoid + '</p></div>';
+    }
+    return h;
+  }
+
+  function ensureDaeun(force) {
+    if (force || !state.daeun) state.daeun = window.Nook9Saju.daeunReading(state.res, state.analyze, state.profile, state.gender, CUR_YEAR);
+    return state.daeun;
+  }
+  function graphSvgHtml(d) {
+    var W = 320, H = 152, L = 16, R = 16, T = 18, B = 36;
+    var list = d.list, n = list.length;
+    var plotW = W - L - R, plotH = H - T - B, minS = 30, maxS = 95;
+    function px(i) { return n > 1 ? L + plotW * i / (n - 1) : W / 2; }
+    function py(s) { return T + plotH * (1 - (s - minS) / (maxS - minS)); }
+    var pts = list.map(function (it, i) { return [px(i), py(it.score)]; });
+    var line = '';
+    if (n > 1) {
+      line = 'M' + pts[0][0].toFixed(1) + ',' + pts[0][1].toFixed(1);
+      for (var i = 0; i < n - 1; i++) {
+        var p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+        var c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+        var c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+        line += ' C' + c1x.toFixed(1) + ',' + c1y.toFixed(1) + ' ' + c2x.toFixed(1) + ',' + c2y.toFixed(1) + ' ' + p2[0].toFixed(1) + ',' + p2[1].toFixed(1);
+      }
+    }
+    var baseY = T + plotH;
+    var area = line + ' L' + pts[n - 1][0].toFixed(1) + ',' + baseY + ' L' + pts[0][0].toFixed(1) + ',' + baseY + ' Z';
+    var svg = '<svg class="g-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="10년 대운 곡선">'
+      + '<defs><linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(230,198,144,.34)"/><stop offset="1" stop-color="rgba(230,198,144,0)"/></linearGradient></defs>'
+      + '<line class="g-base" x1="' + L + '" y1="' + baseY + '" x2="' + (W - R) + '" y2="' + baseY + '"/>'
+      + '<path class="g-area" d="' + area + '"/>'
+      + '<path class="g-line" d="' + line + '"/>';
+    list.forEach(function (it, i) {
+      var sel = i === state.daeunSel, cur = i === d.curIdx;
+      svg += '<circle class="g-dot' + (sel ? ' sel' : '') + (cur ? ' cur' : '') + '" cx="' + pts[i][0].toFixed(1) + '" cy="' + pts[i][1].toFixed(1) + '" r="' + (sel ? 4.4 : 2.9) + '"/>';
+      svg += '<text class="g-lab' + (sel ? ' sel' : '') + '" x="' + pts[i][0].toFixed(1) + '" y="' + (H - 14) + '" text-anchor="middle">' + it.startAge + '세</text>';
+      svg += '<text class="g-val' + (sel ? ' sel' : '') + '" x="' + pts[i][0].toFixed(1) + '" y="' + Math.max(11, pts[i][1] - 8).toFixed(1) + '" text-anchor="middle">' + it.score + '</text>';
+    });
+    for (var k = 0; k < n; k++) {
+      var x0 = k === 0 ? L - 4 : (pts[k - 1][0] + pts[k][0]) / 2;
+      var x1 = k === n - 1 ? W - R + 4 : (pts[k][0] + pts[k + 1][0]) / 2;
+      svg += '<rect class="dc-hit" data-i="' + k + '" x="' + x0.toFixed(1) + '" y="4" width="' + (x1 - x0).toFixed(1) + '" height="' + (H - 6) + '" fill="rgba(0,0,0,0)" pointer-events="all" role="button" tabindex="0" aria-label="제' + (k + 1) + '대운 ' + list[k].ko + ' ' + list[k].startAge + '세부터 ' + list[k].score + '점" aria-pressed="' + (k === state.daeunSel ? 'true' : 'false') + '"></rect>';
+    }
+    svg += '</svg>';
+    return svg;
+  }
+  function graphPanelHtml(d) {
+    var dec = d.list[state.daeunSel] || d.list[0];
+    var years = window.Nook9Saju.yearFlow(state.res, state.analyze, dec, CUR_YEAR);
+    var h = '<div class="dp-head"><span class="dp-idx">제' + dec.n + '대운</span><span class="dp-name">' + dec.ko + '(' + dec.hanja + ')</span><span class="dp-age">' + dec.startAge + '~' + dec.endAge + '세</span><span class="dp-years">' + dec.startYear + '~' + dec.endYear + '</span></div>'
+      + '<p class="dp-score"><b>' + dec.score + '점</b><span>' + dec.headline + '</span></p>'
+      + '<p class="pg-line tk-p">' + dec.text + '</p>'
+      + '<h3 class="sec-head yf-head">1년 흐름</h3><div class="year-flow">';
+    years.forEach(function (y) {
+      h += '<div class="yf-row' + (y.cur ? ' cur' : '') + '" data-year="' + y.year + '">'
+        + '<div class="yf-l1"><span class="yf-year">' + y.year + (y.cur ? ' · 올해' : '') + '</span><span class="yf-pillar">' + y.ko + '(' + y.hanja + ')</span><span class="yf-tg">' + y.tg + '</span><span class="yf-score">' + y.score + '점</span></div>'
+        + '<div class="yf-bar"><i style="width:' + y.score + '%"></i></div>'
+        + '<p class="yf-line">' + y.line + '</p>'
+        + '</div>';
+    });
+    h += '</div>';
+    return h;
+  }
+  function graphHtml() {
+    ensureDaeun();
+    var d = state.daeun;
+    var h = '<p class="kicker sheen">10년 인생 그래프</p>'
+      + '<h2 class="pg-title sm sheen">인생의 큰 곡선</h2>'
+      + '<div class="g-top"><p class="g-sub">첫 대운 ' + d.startYears + '세' + (d.startMonths ? ' ' + d.startMonths + '개월' : '') + ' 무렵 시작<span>·</span>' + d.dirKo + '</p>'
+      + '<div class="g-gender" role="group" aria-label="성별">'
+      + '<button type="button" data-g="male" aria-pressed="' + (d.gender === 'male' ? 'true' : 'false') + '">남</button>'
+      + '<button type="button" data-g="female" aria-pressed="' + (d.gender === 'female' ? 'true' : 'false') + '">여</button>'
+      + '</div></div>'
+      + '<div class="g-wrap">' + graphSvgHtml(d) + '</div>'
+      + '<div id="daeunPanel" class="daeun-panel">' + graphPanelHtml(d) + '</div>'
+      + '<p class="pg-fine">' + (d.hourKnown ? '태어난 시각까지 반영했다. ' : '태어난 시각을 모르는 사주라 정오 기준으로 셈했다. ') + '대운은 태어난 때부터 다음 절입(또는 지난 절입)까지의 날짜를 3일=1년으로 세어 시작 나이를 정하고, 월주를 기준으로 간지를 열 칸씩 옮겨 나눴다. 곡선 점수는 대운 간지와 내 사주 오행·십성·지지 관계로 계산했다.</p>';
+    return h;
+  }
+  function detailHtml(id) {
+    var SA = window.Nook9Saju;
+    if (id === 'persona') return { cls: 'd-persona', html: pageChar() };
+    if (id === 'year') {
+      if (!state.yearR) state.yearR = SA.yearReading(state.res, state.analyze, state.deep, CUR_YEAR);
+      return { cls: 'd-year', html: detailReadingHtml(state.yearR, 'year') };
+    }
+    if (id === 'wealth') {
+      if (!state.wealthR) state.wealthR = SA.wealthReading(state.res, state.analyze, state.stats);
+      return { cls: 'd-wealth', html: detailReadingHtml(state.wealthR, 'wealth') };
+    }
+    if (id === 'love') {
+      if (!state.loveR) state.loveR = SA.loveReading(state.res, state.analyze, state.stats, SA.ilganCompat(state.res, state.analyze));
+      return { cls: 'd-love', html: detailReadingHtml(state.loveR, 'love') };
+    }
+    if (id === 'career') {
+      if (!state.careerR) state.careerR = SA.careerReading(state.res, state.analyze, state.stats);
+      return { cls: 'd-career', html: detailReadingHtml(state.careerR, 'career') };
+    }
+    if (id === 'graph') {
+      if (state.daeunSel === null || state.daeunSel === undefined) state.daeunSel = 0;
+      return { cls: 'd-graph', html: graphHtml() };
+    }
+    if (id === 'shinstats') {
+      var many = owned().length >= 3 ? ' many' : '';
+      return { cls: 'd-shinstats slide-p2 slide-p3' + many, html: '<p class="kicker sheen">신살 · 스탯</p>' + (owned().length ? pageShinsal() : '') + pageStats() };
+    }
+    if (id === 'pillars') return { cls: 'd-pillars slide-p4', html: pageTendency() };
+    if (id === 'compat') return { cls: 'd-compat slide-p5', html: pageIlgan() };
+    return { cls: '', html: '' };
+  }
+  function markMenuActive(id) {
+    var items = document.querySelectorAll('#menuDrawer .menu-item');
+    for (var i = 0; i < items.length; i++) items[i].classList.toggle('on', items[i].getAttribute('data-detail') === id);
+  }
+  function renderDetailBody(id) {
+    var body = $('detailBody');
+    if (!state.res) { body.className = 'detail-body'; body.innerHTML = '<p class="pg-line">생년월일을 먼저 넣어 주세요.</p>'; return; }
+    var out = detailHtml(id);
+    body.className = 'detail-body ' + out.cls;
+    body.innerHTML = out.html;
+    drawDynamic();
+  }
+  function openDetail(id) {
+    if (DETAIL_IDS.indexOf(id) < 0) return;
+    if (state.screen !== 'deck') return;
+    if (!state.res) { toast('생년월일을 먼저 넣어 주세요.'); return; }
+    if (animTimer) { clearTimeout(animTimer); animTimer = 0; deck.classList.remove('animating'); resumeFx(); }
+    dragging = null;
+    closeMenu();
+    if (id === 'graph') { state.daeun = null; ensureDaeun(); state.daeunSel = state.daeun.curIdx; }
+    state.detail = id;
+    document.body.setAttribute('data-detail', id);
+    if (field && field.on) field.stop();
+    var dv = $('detailView'); dv.classList.add('open'); dv.setAttribute('aria-hidden', 'false');
+    var sc = $('detailScroll'); if (sc) sc.scrollTop = 0;
+    renderDetailBody(id);
+    markMenuActive(id);
+  }
+  function closeDetail() {
+    if (!state.detail) return;
+    state.detail = null;
+    document.body.removeAttribute('data-detail');
+    var dv = $('detailView'); if (dv) { dv.classList.remove('open'); dv.setAttribute('aria-hidden', 'true'); }
+    markMenuActive(null);
+    if (state.screen === 'deck' && deck) goPage(0, true);
+  }
+  function openMenu() {
+    if (state.screen !== 'deck' || state.menuOpen) return;
+    state.menuOpen = true;
+    $('menuScrim').classList.add('open');
+    $('menuDrawer').classList.add('open');
+    $('menuDrawer').setAttribute('aria-hidden', 'false');
+    $('btnMenu').setAttribute('aria-expanded', 'true');
+    markMenuActive(state.detail);
+  }
+  function closeMenu() {
+    if (!state.menuOpen) return;
+    state.menuOpen = false;
+    $('menuScrim').classList.remove('open');
+    $('menuDrawer').classList.remove('open');
+    $('menuDrawer').setAttribute('aria-hidden', 'true');
+    $('btnMenu').setAttribute('aria-expanded', 'false');
+  }
+  function selectDaeun(i) {
+    if (state.detail !== 'graph') return;
+    var d = ensureDaeun();
+    i = clampNum(i, 0, d.list.length - 1);
+    if (i === state.daeunSel) return;
+    state.daeunSel = i;
+    var wrap = document.querySelector('#detailBody .g-wrap');
+    var panel = $('daeunPanel');
+    if (wrap) wrap.innerHTML = graphSvgHtml(d);
+    if (panel) panel.innerHTML = graphPanelHtml(d);
+  }
+  function setGender(g) {
+    g = g === 'male' ? 'male' : 'female';
+    state.gender = g; lsSet(LS.gender, g);
+    state.daeun = null;
+    if (state.detail === 'graph') {
+      ensureDaeun();
+      state.daeunSel = state.daeun.curIdx;
+      var body = $('detailBody');
+      var sc = $('detailScroll');
+      body.className = 'detail-body d-graph';
+      body.innerHTML = graphHtml();
+      if (sc) sc.scrollTop = 0;
+      drawDynamic();
+    }
+  }
+  function bindMenu() {
+    $('btnMenu').addEventListener('click', function () { if (state.menuOpen) closeMenu(); else openMenu(); });
+    $('menuScrim').addEventListener('click', function () { closeMenu(); });
+    $('menuClose').addEventListener('click', function () { closeMenu(); });
+    $('menuDrawer').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.menu-item') : null;
+      if (b) openDetail(b.getAttribute('data-detail'));
+    });
+    $('menuToday').addEventListener('click', function () {
+      closeMenu(); closeDetail();
+      if (state.screen === 'deck' && deck) goPage(0, true);
+    });
+    $('detailBody').addEventListener('click', function (e) {
+      var g = e.target.closest ? e.target.closest('.g-gender button') : null;
+      if (g) { setGender(g.getAttribute('data-g')); return; }
+      var hit = e.target.closest ? e.target.closest('.dc-hit') : null;
+      if (hit) { selectDaeun(+hit.getAttribute('data-i')); return; }
+    });
+    $('detailBody').addEventListener('keydown', function (e) {
+      var hit = e.target.closest ? e.target.closest('.dc-hit') : null;
+      if (hit && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectDaeun(+hit.getAttribute('data-i')); }
+    });
+  }
+
   /* ---------- 부트 ---------- */
   function boot() {
     buildDateSelects('in');
@@ -589,9 +858,11 @@
       var p = JSON.parse(lsGet(LS.profile, 'null'));
       if (p && p.date && S.parseDateStr(p.date)) state.profile = { date: p.date, hour: (p.hour === null || p.hour === undefined) ? null : +p.hour, nick: String(p.nick || '').slice(0, 10) };
     } catch (e) {}
+    state.gender = lsGet(LS.gender, 'female') === 'male' ? 'male' : 'female';
     if (state.profile) { computeAll(); setForm(state.profile); }
     renderCover();
     bindDeck();
+    bindMenu();
 
     ambient = new V.Ambient($('ambCanvas'), { hue: 42, sat: 52, light: 84, n: 20, alpha: 0.30 }); ambient.start();
     field = new V.ShinsalField($('shinCanvas'), { intensity: 0.85, glowX: 0.5, glowY: 0.42 });
@@ -616,6 +887,8 @@
     });
     $('btnBack').addEventListener('click', function () {
       if (state.screen !== 'deck') return;
+      if (state.menuOpen) { closeMenu(); return; }
+      if (state.detail) { closeDetail(); return; }
       if (state.page <= 0) goCover(); else goPage(state.page - 1);
     });
   }
@@ -631,6 +904,9 @@
     enterWorldScreen: enterWorldScreen,
     finishLeaveWorld: finishLeaveWorld,
     fillProfile: function (prof) { state.profile = prof; lsSet(LS.profile, JSON.stringify(prof)); computeAll(); renderCover(); },
+    openMenu: openMenu, closeMenu: closeMenu, openDetail: openDetail, closeDetail: closeDetail,
+    selectDaeun: selectDaeun, setGender: setGender,
+    detail: function () { return { id: state.detail, menuOpen: state.menuOpen, gender: state.gender, sel: state.daeunSel }; },
     hero: {
       state: function () { return { done: introDone, active: hero.active, played: hero.played, phase: hero.phase, shown: !!(hero.root && hero.root.classList.contains('on')) }; },
       skip: function () { heroFinish(); }
