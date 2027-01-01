@@ -1,8 +1,8 @@
 /* Nook 3D · 달빛 초원 — main: 렌더러·카메라·이동·전환(0.4s)·문/옷장/사운드 연결 + 검증용 window.__nook */
 import * as THREE from 'three';
-import { buildNightEnv, radialGlowTexture } from './env.js';
+import { buildNightEnv, buildDayEnv, radialGlowTexture } from './env.js';
 import { MeadowWorld, GATES, MEADOW_RADIUS, GATE_TRIGGER } from './world.js';
-import { RoomStage, ROOM_INFO } from './rooms.js';
+import { RoomStage, ROOM_INFO, ROOM_WALK_RADIUS, ROOM_FLOOR_RADIUS, ROOM_SCALE } from './rooms.js';
 import { Character, CHAR_FACE_Y, CHAR_BODY_Y, CHAR_HEIGHT, GESTURE_IDS } from './character.js';
 import { Controls } from './controls.js';
 import { NookAudio } from './audio.js';
@@ -13,6 +13,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const TRANSITION_DUR = 0.4;
 const MAX_SPEED = 2.9;
+const MEADOW_EXPOSURE = 1.0;
 
 const el = {
   canvas: $('#stage'), loader: $('#loader'), ldFill: $('#ldFill'),
@@ -71,17 +72,18 @@ async function boot() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
-  renderer.setClearColor(0x040915, 1);
+  renderer.setClearColor(0x9cc8ee, 1);
   resize();
   camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.05, 420);
 
-  // 2) 치트키 #2 — 야간 호수 HDR 환경맵(PMREM)
+  // 2) 환경맵 — 오행 방은 기존 야간 호수 HDR(PMREM), 푸른 초원 광장은 낮 하늘·구름·해 환경맵
   const envTex = buildNightEnv(renderer);
+  const dayEnvTex = buildDayEnv(renderer, 1.0);
   if (el.ldFill) el.ldFill.style.width = '30%';
 
-  // 3) 무대
+  // 3) 무대 — 푸른 초원(낮)
   world = new MeadowWorld();
-  world.scene.environment = envTex;
+  world.scene.environment = dayEnvTex;
   world.scene.environmentIntensity = 0.85;
   world.setDpr(renderer.getPixelRatio());
   rooms = new RoomStage(envTex);
@@ -103,13 +105,13 @@ async function boot() {
   const shadowTex = radialGlowTexture(128, [[0, 1], [0.4, 0.78], [0.78, 0.26], [1, 0]]);
   blobShadow = new THREE.Mesh(
     new THREE.PlaneGeometry(1.15, 0.92).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: shadowTex, color: 0x000000, transparent: true, opacity: 0.62, depthWrite: false })
+    new THREE.MeshBasicMaterial({ map: shadowTex, color: 0x0b2436, transparent: true, opacity: 0.34, depthWrite: false })
   );
   blobShadow.position.y = 0.021;
   charFx.add(blobShadow);
   groundRing = new THREE.Mesh(
     new THREE.RingGeometry(0.52, 0.60, 64).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0xfbecb1, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color: 0xf2f9ff, transparent: true, opacity: 0.30, blending: THREE.AdditiveBlending, depthWrite: false })
   );
   groundRing.position.y = 0.028;
   charFx.add(groundRing);
@@ -313,8 +315,8 @@ function enterRoom(id) {
     S.activeRoom = id;
     audio.playScene(id);
     setRoomUi(id);
-    // 방 기본 시점
-    cam.yaw = 0.17 + (id === 'water' ? -0.1 : 0); cam.pitch = 0.11; cam.dist = cam.distTarget = 3.2;
+    // 방 기본 시점 — 넓어진 방(반경 21.6m)이 한눈에 보이도록 조금 뒤에서
+    cam.yaw = 0.17 + (id === 'water' ? -0.1 : 0); cam.pitch = 0.15; cam.dist = cam.distTarget = 7.4;
     cam.vyaw = 0; cam.vpitch = 0;
   });
 }
@@ -330,6 +332,7 @@ function exitRoom() {
     const r = Math.hypot(g.x, g.z);
     const ix = -g.x / r, iz = -g.z / r;
     char.root.position.set(g.x + ix * 1.9, 0, g.z + iz * 1.9);
+    char.root.scale.setScalar(1);
     char.root.rotation.y = Math.atan2(ix, iz);
     vel.x = 0; vel.z = 0; vel.heading = char.root.rotation.y;
     char.play(null); char.setWalk(0);
@@ -351,7 +354,7 @@ function sim(dt, first = false) {
   simTransition(dt);
 
   const busy = !!(S.transition && S.transition.active);
-  const canMove = S.mode === 'meadow' && !closet.isOpen && !busy;
+  const canMove = (S.mode === 'meadow' || S.mode === 'room') && !closet.isOpen && !busy;
   const joyOn = canMove;
   const orbitOn = !busy;
   if (joyOn !== lastJoyEnabled) { controls.setJoyEnabled(joyOn); lastJoyEnabled = joyOn; }
@@ -383,16 +386,17 @@ function sim(dt, first = false) {
   if (Math.abs(vel.z) < 0.003) vel.z = 0;
   const speed = Math.hypot(vel.x, vel.z);
 
-  if (S.mode === 'meadow') {
+  if (S.mode === 'meadow' || S.mode === 'room') {
     let nx = char.root.position.x + vel.x * dt;
     let nz = char.root.position.z + vel.z * dt;
-    // 호수 경계(원형 초원 가장자리) 충돌
+    // 경계 충돌: 초원은 호수 가장자리(원형), 방 안은 넓어진 방의 둘레(ROOM_WALK_RADIUS)
+    const bound = S.mode === 'room' ? ROOM_WALK_RADIUS : MEADOW_RADIUS;
     const rr = Math.hypot(nx, nz);
-    if (rr > MEADOW_RADIUS) {
-      nx = (nx / rr) * MEADOW_RADIUS; nz = (nz / rr) * MEADOW_RADIUS;
+    if (rr > bound) {
+      nx = (nx / rr) * bound; nz = (nz / rr) * bound;
       // 경계 바깥 방향 속도 제거
-      const dot = (vel.x * nx + vel.z * nz) / MEADOW_RADIUS;
-      if (dot > 0) { vel.x -= (nx / MEADOW_RADIUS) * dot; vel.z -= (nz / MEADOW_RADIUS) * dot; }
+      const dot = (vel.x * nx + vel.z * nz) / bound;
+      if (dot > 0) { vel.x -= (nx / bound) * dot; vel.z -= (nz / bound) * dot; }
     }
     char.root.position.x = nx; char.root.position.z = nz;
     if (speed > 0.12) {
@@ -406,11 +410,11 @@ function sim(dt, first = false) {
   } else {
     vel.heading = char.root.rotation.y;
   }
-  const walkAmt = S.mode === 'meadow' ? clamp(speed / 2.1, 0, 1) : 0;
+  const walkAmt = (S.mode === 'meadow' || S.mode === 'room') ? clamp(speed / 2.1, 0, 1) : 0;
   char.setWalk(walkAmt);
   const stepsBefore = char.steps;
   char.update(dt, time);
-  if (char.steps > stepsBefore && S.mode === 'meadow') audio.step(clamp(speed / MAX_SPEED, 0.3, 1));
+  if (char.steps > stepsBefore && (S.mode === 'meadow' || S.mode === 'room')) audio.step(clamp(speed / MAX_SPEED, 0.3, 1));
 
   // ── 무대 업데이트 ──
   if (S.mode === 'meadow') {
@@ -420,9 +424,9 @@ function sim(dt, first = false) {
     const jumpH = Math.max(0, char.anim.position.y);
     const sq = 1 / (1 + jumpH * 1.2);
     blobShadow.scale.set(sq, 1, sq);
-    blobShadow.material.opacity = 0.62 * (0.65 + 0.35 * sq);
+    blobShadow.material.opacity = 0.34 * (0.65 + 0.35 * sq);
     groundRing.rotation.y += dt * 0.25;
-    groundRing.material.opacity = 0.26 + 0.12 * (0.5 + 0.5 * Math.sin(time * 1.4)) + 0.1 * walkAmt;
+    groundRing.material.opacity = 0.16 + 0.08 * (0.5 + 0.5 * Math.sin(time * 1.4)) + 0.08 * walkAmt;
     const rs = 1 + 0.04 * Math.sin(time * 1.4);
     groundRing.scale.set(rs, 1, rs);
     // 문 앞에 들어가면 자동으로 빨려듦
@@ -494,7 +498,9 @@ function updateGateLabels() {
 }
 
 function render() {
-  const scene = S.mode === 'room' && S.activeRoom ? rooms.rooms[S.activeRoom].scene : world.scene;
+  const inRoom = S.mode === 'room' && !!S.activeRoom;
+  const scene = inRoom ? rooms.rooms[S.activeRoom].scene : world.scene;
+  renderer.toneMappingExposure = inRoom ? 1.03 : MEADOW_EXPOSURE;   // 방은 기존 밤 무드 유지, 광장은 푸른 초원 낮 노출
   renderer.render(scene, camera);
   S.frames++;
   fpsFrames++;
@@ -552,11 +558,12 @@ function getState() {
     closet: closet.state(),
     gates: gs,
     env: {
-      hdri: 'night-lake-hdri-pmrem', pmrem: true, hasEnvironment: !!(world.scene.environment),
-      environmentIntensity: world.scene.environmentIntensity, equirect: 'Float32 512x256 → PMREM',
+      hdri: (world.scene.environment && world.scene.environment.name) || 'day-blue-meadow-hdri-pmrem', pmrem: true, hasEnvironment: !!(world.scene.environment),
+      environmentIntensity: world.scene.environmentIntensity, equirect: 'Float32 512x256 → PMREM', roomHdri: (rooms && rooms.rooms && rooms.rooms.water && rooms.rooms.water.scene.environment && rooms.rooms.water.scene.environment.name) || 'night-lake-hdri-pmrem',
     },
-    meadow: { radius: MEADOW_RADIUS, grassCount: world.grass.count, lanterns: world.lanterns.length, gateCount: world.gates.length, fireflies: true, lakeShader: true, skyDome: true, stars: 1100, mountains: 3 },
+    meadow: { radius: MEADOW_RADIUS, grassCount: world.grass.count, lanterns: world.lanterns.length, gateCount: world.gates.length, fireflies: true, lakeShader: true, skyDome: true, stars: 1100, starsVisible: world.stars.visible, mountains: world.mountains.length, clouds: world.clouds.clouds.length, flowers: world.flowers.geometry.attributes.position.count, exposure: MEADOW_EXPOSURE },
     room,
+    roomBounds: { floorRadius: ROOM_FLOOR_RADIUS, walkRadius: ROOM_WALK_RADIUS, scale: ROOM_SCALE },
     translucent: char.translucent ? { ...char.translucent } : null,
     hint: !el.hint.classList.contains('off'),
     muted: audio.muted,
@@ -619,6 +626,7 @@ window.__nook = {
     return true;
   },
   setJoy(x, y) { controls.setJoy(x, y); return { x, y }; },
+  debugRoom(id) { const r = rooms && rooms.rooms && rooms.rooms[id]; if (!r) return null; return { scale: [+r.stage.scale.x.toFixed(2), +r.stage.scale.y.toFixed(2), +r.stage.scale.z.toFixed(2)], floorRadius: r.floorRadius, walkRadius: r.walkRadius, props: r.stage.children.length }; },
   hideHint() { hideHint(); },
   hideLoader() { el.loader.classList.add('hide'); },
   constants: { CHAR_HEIGHT, CHAR_FACE_Y, CHAR_BODY_Y, TRANSITION_DUR, MEADOW_RADIUS, GATE_TRIGGER, MAX_SPEED },

@@ -128,6 +128,30 @@ function computeWeldedNormals(geo) {
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
 }
 
+/** 절차적 걷기용 정점 가중치 — 정적 GLB(스켈레톤 없음)라 다리 영역 정점을 엉덩이 피벗 기준으로 셰이더에서 회전시킨다.
+ *  aLeg = (weight 0..1, side -1 왼다리 / +1 오른다리). 다리: y < -0.10, |x| 0.024..0.086, (y>-0.19 구간은 |z|<0.046 만 — 망토 밑단 제외) */
+const LEG_SMOOTH = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+export function computeLegWeights(geo) {
+  const pos = geo.attributes.position;
+  const arr = new Float32Array(pos.count * 2);
+  let strong = 0, solid = 0;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const ax = Math.abs(x);
+    const wY = LEG_SMOOTH(-0.100, -0.150, y);                // -0.10 위 0 → -0.15 아래 1
+    const wX = LEG_SMOOTH(0.014, 0.024, ax) * (1 - LEG_SMOOTH(0.090, 0.102, ax));
+    const zcut = 1 - LEG_SMOOTH(0.046, 0.064, Math.abs(z));    // 망토 밑단(|z| 큼) 제외
+    const wZ = 1 + (zcut - 1) * LEG_SMOOTH(-0.205, -0.190, y); // y<-0.205(부츠 앞코 포함)는 1
+    const w = wY * wX * wZ;
+    arr[i * 2] = w;
+    arr[i * 2 + 1] = x < 0 ? -1 : 1;
+    if (w > 0.5) strong++;
+    if (w > 0.99) solid++;
+  }
+  geo.setAttribute('aLeg', new THREE.BufferAttribute(arr, 2));
+  return { strong, solid, verts: pos.count };
+}
+
 export class Character {
   constructor() {
     this.root = new THREE.Group();
@@ -141,16 +165,20 @@ export class Character {
       uAmberColor: { value: new THREE.Color('#ffb166') }, // 석등 호박빛 (실루엣 아래쪽)
       uRimStrength: { value: 0.82 },
       uMove: { value: 0 },
+      uWalkPhase: { value: 0 },   // 절차적 걷기 위상 (좌우 다리 번갈아)
+      uWalkAmp: { value: 0 },     // 걷기 강도 0..1
     };
+    this.legInfo = null;
     // 반투명 수치 — 몸통은 살짝 비치고(0.86), 실루엣 테두리는 프레넬로 1.0까지 또렷해지며 달빛·호박빛으로 빛난다
     this.translucent = {
-      bodyAlpha: 0.87, backAlpha: 0.18,
-      rimBoost: 0.66, softBoost: 0.02,
-      backRimBoost: 0.24, backSoftBoost: 0.009,
+      // 3차 "더 몽환적으로": 공기처럼 옅은 몸통(0.80) + 더 넓고 강한 Fresnel 달빛·호박빛 림 + 실루엣 발광
+      bodyAlpha: 0.80, backAlpha: 0.20,
+      rimBoost: 1.02, softBoost: 0.045,
+      backRimBoost: 0.30, backSoftBoost: 0.012,
       rimColor: '#93b8f5', amberColor: '#ffb166', amberMix: 1.0,
-      fresPow: 3.2, alphaPow: 2.2, edgeGain: 1.55,
+      fresPow: 2.6, alphaPow: 2.4, edgeGain: 1.9,
       // 멀리(기본 플레이 거리)일수록 유령/정령 질감이 읽히도록: 프레넬 더 넓게·림 강하게·몸통 알파 살짝 낮게 + 옅은 달빛 베일
-      ghostRim: 1.6, ghostAlphaDrop: 0.10, ghostFresDrop: 1.15, ghostEdge: 0.9, ghostVeil: 0.19, ghostVeilAmber: 0.5,
+      ghostRim: 2.0, ghostAlphaDrop: 0.11, ghostFresDrop: 1.05, ghostEdge: 1.3, ghostVeil: 0.24, ghostVeilAmber: 0.55,
       frontDepthWrite: false, backDepthWrite: false,
       frontDepthFunc: 'equal', frontTransparent: true, backTransparent: true,
       renderOrderBack: 1, renderOrderDepth: 2, renderOrderFront: 3, renderOrderDecal: 4,
@@ -215,15 +243,17 @@ export class Character {
       vertices += g.attributes.position ? g.attributes.position.count : 0;
       triangles += (g.index ? g.index.count : g.attributes.position.count) / 3;
       if (!g.attributes.normal) { computeWeldedNormals(g); computedNormals = true; }
+      if (!g.attributes.aLeg) this.legInfo = computeLegWeights(g);
       const map = atlasTex;
       // ── 앞면 패스: 반투명(0.86) + 실루엣 Fresnel 달빛/호박빛 ──
       const matFront = new THREE.MeshStandardMaterial({
         map, color: new THREE.Color('#ffffff'),
         roughness: 0.76, metalness: 0.0, envMapIntensity: 0.78,
+        emissive: new THREE.Color('#26365e'), emissiveIntensity: 0.42,   // 몽환: 먹빛 망토가 밤하늘 실크처럼 은은히 빛나게
         transparent: true, opacity: 1.0, depthWrite: false, depthFunc: THREE.EqualDepth, side: THREE.FrontSide,
       });
       matFront.onBeforeCompile = (shader) => this._injectShader(shader, { u: this.matU.front });
-      matFront.customProgramCacheKey = () => 'nook-trellis-fresnel-v3-front';
+      matFront.customProgramCacheKey = () => 'nook-trellis-fresnel-v5-front';
       o.material = matFront;
       o.frustumCulled = false;
       o.renderOrder = T.renderOrderFront;
@@ -236,7 +266,7 @@ export class Character {
         transparent: true, opacity: 1.0,
       });
       matDepth.onBeforeCompile = (shader) => this._injectSway(shader);
-      matDepth.customProgramCacheKey = () => 'nook-trellis-depth-v1';
+      matDepth.customProgramCacheKey = () => 'nook-trellis-depth-v2';
       const depthMesh = new THREE.Mesh(g, matDepth);
       depthMesh.name = 'nook-depth-prepass';
       depthMesh.frustumCulled = false;
@@ -247,10 +277,11 @@ export class Character {
       const matBack = new THREE.MeshStandardMaterial({
         map, color: new THREE.Color('#b8c0d2'),
         roughness: 0.86, metalness: 0.0, envMapIntensity: 0.6,
+        emissive: new THREE.Color('#2a3c68'), emissiveIntensity: 0.55,
         transparent: true, opacity: 1.0, depthWrite: T.backDepthWrite, side: THREE.BackSide,
       });
       matBack.onBeforeCompile = (shader) => this._injectShader(shader, { u: this.matU.back });
-      matBack.customProgramCacheKey = () => 'nook-trellis-fresnel-v3-back';
+      matBack.customProgramCacheKey = () => 'nook-trellis-fresnel-v5-back';
       const backMesh = new THREE.Mesh(g, matBack);
       backMesh.name = 'nook-back-shell';
       backMesh.frustumCulled = false;
@@ -304,6 +335,7 @@ export class Character {
       atlas: 'assets/nook_outfit10_atlas_fixed.png',
       translucent: { ...this.translucent, passes: 3 },
       faceDecal: { ...decal.info, textureSize: faceTex.image ? [faceTex.image.width, faceTex.image.height] : null },
+      legMotion: { ...(this.legInfo || {}), method: 'procedural-vertex-shader', pivotY: -0.105, maxSwingRad: 0.60 },
     };
     return this.info;
   }
@@ -312,16 +344,32 @@ export class Character {
   _injectSway(shader) {
     shader.uniforms.uTime = this.uniforms.uTime;
     shader.uniforms.uMove = this.uniforms.uMove;
-    shader.vertexShader = 'uniform float uTime;\nuniform float uMove;\nvarying float vLocalY;\n' + shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      `#include <begin_vertex>
+    shader.uniforms.uWalkPhase = this.uniforms.uWalkPhase;
+    shader.uniforms.uWalkAmp = this.uniforms.uWalkAmp;
+    shader.vertexShader = ('uniform float uTime;\nuniform float uMove;\nuniform float uWalkPhase;\nuniform float uWalkAmp;\nattribute vec2 aLeg;\nvarying float vLocalY;\n' + shader.vertexShader)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+       // 절차적 걷기: 다리 영역 법선도 같은 각도로 (aLeg.x 가중치)
+       {
+         float nkAng = sin(uWalkPhase) * aLeg.y * 0.60 * uWalkAmp * aLeg.x;
+         float nkC = cos(nkAng), nkS = sin(nkAng);
+         objectNormal = vec3(objectNormal.x, objectNormal.y * nkC - objectNormal.z * nkS, objectNormal.y * nkS + objectNormal.z * nkC);
+       }`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
        vLocalY = position.y;   // 실루엣 아래쪽(망토 끝·다리)에 호박빛 림을 주기 위한 로컬 높이
        // 치트키 #4 — 옷자락·머리카락이 밤바람에 아주 살짝 흔들림 (위쪽일수록 크게)
        float hf = smoothstep(-0.2, 0.5, transformed.y);
        float swA = 0.0042 + 0.0095 * uMove;
        transformed.x += sin(uTime * 1.35 + transformed.y * 4.2) * swA * hf;
-       transformed.z += cos(uTime * 1.05 + transformed.y * 3.4) * swA * 0.62 * hf;`
-    );
+       transformed.z += cos(uTime * 1.05 + transformed.y * 3.4) * swA * 0.62 * hf;
+       // 절차적 걷기: 엉덩이 피벗(y=-0.105, z=-0.005) 기준으로 좌우 다리를 번갈아 앞뒤로 회전 (위상 반대, 보폭은 uWalkAmp=걸음 속도 연동)
+       {
+         float nkAng = sin(uWalkPhase) * aLeg.y * 0.60 * uWalkAmp * aLeg.x;
+         float nkC = cos(nkAng), nkS = sin(nkAng);
+         float py = transformed.y - (-0.105);
+         float pz = transformed.z - (-0.005);
+         transformed.y = -0.105 + py * nkC - pz * nkS;
+         transformed.z = -0.005 + py * nkS + pz * nkC;
+       }`);
   }
 
   _injectShader(shader, cfg = {}) {
@@ -412,6 +460,7 @@ export class Character {
     }
     this.walk = clamp01(this.walkSpring.v);
     this.uniforms.uMove.value = this.walk;
+    this.uniforms.uWalkAmp.value = this.walk;
 
     // 제스처 타임라인
     let g = null, gu = 0;
@@ -426,6 +475,7 @@ export class Character {
     const wf = 6.4 + 1.8 * this.walk;
     const prevPhase = this.walkPhase;
     this.walkPhase += dt * wf * (0.25 + 0.75 * this.walk);
+    this.uniforms.uWalkPhase.value = this.walkPhase;
     if (this.walk > 0.25) {
       const idx = Math.floor(this.walkPhase / Math.PI);
       if (idx !== this._lastStepIdx) { this._lastStepIdx = idx; this.steps++; }
@@ -493,6 +543,10 @@ export class Character {
       animY: +this.anim.position.y.toFixed(3),
       scaleY: +this.sp.sy.v.toFixed(3),
       steps: this.steps,
+      legSwing: +(Math.sin(this.walkPhase) * this.walk).toFixed(3),
+      legPhase: +this.walkPhase.toFixed(3),
+      legAmp: +this.walk.toFixed(3),
+      legDeg: +(Math.sin(this.walkPhase) * this.walk * 0.60 * 180 / Math.PI).toFixed(1),
     };
   }
 }

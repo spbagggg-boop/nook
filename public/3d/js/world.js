@@ -97,37 +97,93 @@ function buildGateStoneGeometry() {
   return BufferGeometryUtils.mergeGeometries(parts, false);
 }
 
-/* ───────────────────────── 초승달 + 후광 ───────────────────────── */
+/* ───────────────────────── 해 + 후광 (푸른 초원의 낮 해) ───────────────────────── */
 function buildMoon() {
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false,
     blending: THREE.AdditiveBlending,
-    uniforms: { uColor: { value: new THREE.Color('#fbecb1') } },
+    uniforms: { uColor: { value: new THREE.Color('#fff6dc') } },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: `
       varying vec2 vUv; uniform vec3 uColor;
       void main(){
         vec2 p = (vUv - 0.5) * 2.0;
         float r = length(p);
-        float halo = exp(-r*r*4.2)*0.16 + exp(-r*r*16.0)*0.30;
-        vec2 mc = p - vec2(-0.02, 0.0);
-        float R = 0.255;
-        float d1 = smoothstep(R, R-0.022, length(mc));
-        float d2 = smoothstep(R*0.93, R*0.93-0.02, length(mc - vec2(0.105, 0.058)));
-        float crescent = clamp(d1 - d2, 0.0, 1.0);
-        // 달 표면 살짝 그라데이션
-        float grad = 0.86 + 0.14 * smoothstep(-0.25, 0.25, mc.y);
-        vec3 col = uColor * (halo * 1.0 + crescent * 1.55 * grad);
-        float a = clamp(halo * 1.25 + crescent, 0.0, 1.0);
+        float halo = exp(-r*r*3.2)*0.30 + exp(-r*r*11.0)*0.42 + exp(-r*r*42.0)*0.55;
+        float disc = smoothstep(0.150, 0.118, r);
+        // 부드러운 빛살 (십자 광선)
+        float rays = (exp(-abs(p.x) * 26.0) * exp(-abs(p.y) * 3.0) + exp(-abs(p.y) * 26.0) * exp(-abs(p.x) * 3.0)) * 0.35;
+        vec3 col = uColor * (halo * 1.15 + disc * 1.7 + rays);
+        float a = clamp(halo * 1.25 + disc + rays * 0.6, 0.0, 1.0);
         gl_FragColor = vec4(col, a);
         ${OUT_GLSL}
       }`,
   });
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(54, 54), mat);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), mat);
   m.position.copy(MOON_DIR).multiplyScalar(128);
   m.lookAt(0, 2, 0);
   m.renderOrder = -8;
   return m;
+}
+
+/* ───────────────────────── 구름 (절차적 puff 텍스처 — 외부 요청 0) ───────────────────────── */
+function cloudTexture(seed = 1, W = 512, H = 256) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  let s = seed * 7919 + 13;
+  const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  // 아래쪽 그늘진 밑단 → 위로 부푸는 흰 뭉게구름
+  const puffs = [];
+  const n = 26;
+  for (let i = 0; i < n; i++) {
+    const u = (i + rnd() * 0.8) / n;
+    const arch = Math.sin(u * Math.PI);
+    const x = W * (0.10 + 0.80 * u) + (rnd() - 0.5) * 26;
+    const r = H * (0.10 + 0.20 * arch) * (0.75 + rnd() * 0.6);
+    const y = H * 0.66 - arch * H * 0.24 * (0.55 + rnd() * 0.75);
+    puffs.push({ x, y, r });
+  }
+  // 밑단 그늘 (푸른 회색)
+  for (const p of puffs) {
+    const gr = g.createRadialGradient(p.x, p.y + p.r * 0.35, p.r * 0.1, p.x, p.y + p.r * 0.35, p.r * 0.95);
+    gr.addColorStop(0, 'rgba(156, 186, 224, 0.55)');
+    gr.addColorStop(1, 'rgba(156, 186, 224, 0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(p.x, p.y + p.r * 0.35, p.r * 0.95, 0, 6.283); g.fill();
+  }
+  // 흰 몸통
+  for (const p of puffs) {
+    const gr = g.createRadialGradient(p.x - p.r * 0.18, p.y - p.r * 0.22, p.r * 0.08, p.x, p.y, p.r);
+    gr.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    gr.addColorStop(0.62, 'rgba(252, 253, 255, 0.92)');
+    gr.addColorStop(1, 'rgba(246, 250, 255, 0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.283); g.fill();
+  }
+  return canvasToDataTexture(c, { srgb: true, flipY: true, mipmaps: true, anisotropy: 2 });
+}
+
+function buildClouds() {
+  const grp = new THREE.Group();
+  grp.name = 'nook-clouds';
+  const texs = [cloudTexture(1), cloudTexture(2), cloudTexture(3), cloudTexture(4)];
+  let seed = 91;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const clouds = [];
+  const N = 18;
+  for (let i = 0; i < N; i++) {
+    const az = (i / N) * Math.PI * 2 + (rnd() - 0.5) * 0.25;
+    const el = 0.10 + rnd() * 0.36;                     // 지평선 위 ~6°..26°
+    const R = 102 + rnd() * 16;
+    const w = 46 + rnd() * 44, h = w * 0.50;
+    const mat = new THREE.MeshBasicMaterial({ map: texs[i % texs.length], transparent: true, opacity: 0.86 + rnd() * 0.12, depthWrite: false, fog: false, color: 0xffffff });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    const x = Math.cos(el) * Math.cos(az) * R, y = Math.max(9, Math.sin(el) * R + 6), z = Math.cos(el) * Math.sin(az) * R;
+    m.position.set(x, y, z);
+    m.lookAt(0, y * 0.55, 0);
+    m.renderOrder = -7;
+    grp.add(m);
+    clouds.push({ m, az, el, R, w, h, sp: 0.004 + rnd() * 0.006, ph: rnd() * 6.28 });
+  }
+  return { grp, clouds };
 }
 
 /* ───────────────────────── 별 ───────────────────────── */
@@ -242,24 +298,31 @@ function buildMountainRing({ radius, height, yBase, ...opts }) {
 
 /* ───────────────────────── 초원 바닥 텍스처 (캔버스 이끼 얼룩) ───────────────────────── */
 function groundTexture(size = 1024) {
+  // 푸른 초원 바닥 — 밝은 청록·연둣빛 잔디 얼룩 + 작은 들꽃 점
   const c = document.createElement('canvas'); c.width = c.height = size;
   const g = c.getContext('2d');
-  g.fillStyle = '#0c2119'; g.fillRect(0, 0, size, size);
+  g.fillStyle = '#3f8f5c'; g.fillRect(0, 0, size, size);
   let s = 1234; const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
   for (let i = 0; i < 460; i++) {
     const x = rnd() * size, y = rnd() * size, r = 16 + rnd() * 92;
     const t = rnd();
-    const col = t < 0.42 ? `rgba(24, 54, 38, ${(0.10 + rnd() * 0.14).toFixed(3)})` : t < 0.75 ? `rgba(38, 78, 54, ${(0.07 + rnd() * 0.11).toFixed(3)})` : `rgba(7, 20, 17, ${(0.12 + rnd() * 0.16).toFixed(3)})`;
+    const col = t < 0.34 ? `rgba(96, 176, 108, ${(0.15 + rnd() * 0.16).toFixed(3)})` : t < 0.68 ? `rgba(132, 198, 116, ${(0.10 + rnd() * 0.14).toFixed(3)})` : `rgba(42, 108, 76, ${(0.12 + rnd() * 0.16).toFixed(3)})`;
     const gr = g.createRadialGradient(x, y, 0, x, y, r);
     gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill();
   }
-  for (let i = 0; i < 2800; i++) {
+  for (let i = 0; i < 3200; i++) {
     const x = rnd() * size, y = rnd() * size;
-    g.fillStyle = rnd() < 0.5 ? `rgba(56, 104, 72, ${(0.05 + rnd() * 0.08).toFixed(3)})` : `rgba(5, 14, 12, ${(0.08 + rnd() * 0.1).toFixed(3)})`;
+    g.fillStyle = rnd() < 0.55 ? `rgba(124, 192, 112, ${(0.07 + rnd() * 0.10).toFixed(3)})` : `rgba(34, 92, 66, ${(0.08 + rnd() * 0.10).toFixed(3)})`;
     g.fillRect(x, y, 1 + rnd() * 2, 1 + rnd() * 2);
   }
-  // 캔버스 픽셀을 DataTexture로 복사 (장시간 세션에서 캔버스가 비워져도 안전)
+  // 작은 들꽃 점 (바닥 텍스처에도 살짝)
+  for (let i = 0; i < 420; i++) {
+    const x = rnd() * size, y = rnd() * size, r = 1.2 + rnd() * 1.6;
+    const k = rnd();
+    g.fillStyle = k < 0.45 ? 'rgba(255, 240, 150, 0.85)' : k < 0.85 ? 'rgba(255, 255, 250, 0.85)' : 'rgba(255, 196, 208, 0.8)';
+    g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill();
+  }
   return canvasToDataTexture(c, { srgb: true, flipY: true, mipmaps: true, anisotropy: 4 });
 }
 
@@ -294,27 +357,27 @@ function buildLake() {
         float t = uTime;
         float rp = ripple(p, t);
         float farK = smoothstep(0.0, 70.0, z);
-        vec3 col = mix(vec3(0.012, 0.038, 0.080), vec3(0.028, 0.075, 0.165), farK);
+        // 푸른 초원의 호수 — 맑은 하늘빛 반사 (밤 호수가 아니라 낮의 푸른 물)
+        vec3 col = mix(vec3(0.10, 0.34, 0.52), vec3(0.20, 0.50, 0.74), farK);
         // 하늘 반사 잔물살
-        col += vec3(0.045, 0.095, 0.185) * (0.55 + 0.45 * rp) * (0.3 + 0.7 * farK);
-        // 달 반사 경로: x = z * (Moon.x / -Moon.z)
+        col += vec3(0.10, 0.17, 0.24) * (0.55 + 0.45 * rp) * (0.3 + 0.7 * farK);
+        // 해 반사 경로
         float pathX = z * uMoon.x;
         float wob = sin(z * 0.42 + t * 0.35) * 0.6 + rp * 0.55;
         float dx = abs(p.x - pathX + wob);
         float w = 0.75 + z * 0.028;
         float path = exp(-(dx * dx) / (w * w));
-        // 반짝이는 달 조각
         float g1 = pow(max(0.0, sin(p.x * 5.2 + t * 1.9 + rp * 3.0) * sin(z * 4.6 - t * 1.5 + rp * 2.4)), 10.0);
         float g2 = pow(max(0.0, vnoise(vec2(p.x * 3.4, z * 2.8 + t * 0.8)) * 1.35), 14.0);
         float glit = clamp(g1 * 0.8 + g2 * 1.6, 0.0, 1.0);
-        vec3 moonCol = vec3(1.0, 0.90, 0.68);
-        col += moonCol * path * (0.16 + 0.62 * glit);
-        col += vec3(0.22, 0.40, 0.68) * path * 0.22 * farK;
-        // 호숫가 얕은 물: 살짝 청록 + 잔물살
+        vec3 sunCol = vec3(1.0, 0.96, 0.84);
+        col += sunCol * path * (0.22 + 0.55 * glit);
+        col += vec3(0.30, 0.52, 0.74) * path * 0.22 * farK;
+        // 호숫가 얕은 물: 연한 청록
         float shore = exp(-z * 0.24);
-        col += vec3(0.018, 0.055, 0.06) * shore * (0.6 + 0.4 * rp);
+        col += vec3(0.05, 0.12, 0.10) * shore * (0.6 + 0.4 * rp);
         // 아주 먼 곳은 하늘 지평선 색으로
-        col = mix(col, vec3(0.075, 0.155, 0.315), smoothstep(62.0, 112.0, z) * 0.72);
+        col = mix(col, vec3(0.62, 0.80, 0.94), smoothstep(62.0, 112.0, z) * 0.80);
         gl_FragColor = vec4(col, 1.0);
         ${OUT_GLSL}
       }`,
@@ -369,8 +432,8 @@ function buildGrass(gatePositions) {
         transformed.z += cos(uTime * 1.1 + aPhase * 1.3 + aT) * 0.06 * swayK;`);
     shader.fragmentShader = 'varying float vTip;\n' + shader.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
-        diffuseColor.rgb *= mix(0.52, 1.12, vTip);
-        diffuseColor.rgb += vec3(0.008, 0.018, 0.03) * vTip;`);
+        diffuseColor.rgb *= mix(0.62, 1.18, vTip);
+        diffuseColor.rgb += vec3(0.025, 0.055, 0.02) * vTip;`);
   };
   mat.customProgramCacheKey = () => 'nook-grass-v1';
 
@@ -380,7 +443,7 @@ function buildGrass(gatePositions) {
   const phases = new Float32Array(COUNT);
   let seed = 1234567;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-  const cA = new THREE.Color('#0e2620'), cB = new THREE.Color('#193b2e'), cC = new THREE.Color('#24523c');
+  const cA = new THREE.Color('#2f7a52'), cB = new THREE.Color('#4b9c60'), cC = new THREE.Color('#79c274');
   let n = 0, guard = 0;
   while (n < COUNT && guard < COUNT * 8) {
     guard++;
@@ -400,7 +463,7 @@ function buildGrass(gatePositions) {
     const k = rnd();
     col.copy(cA).lerp(cB, Math.min(1, k * 1.6)).lerp(cC, Math.max(0, k - 0.7) * 1.6);
     // 먼 쪽(호수쪽) 풀은 달빛에 조금 밝게
-    col.multiplyScalar(0.80 + 0.22 * rnd());
+    col.multiplyScalar(0.86 + 0.22 * rnd());
     mesh.setColorAt(n, col);
     phases[n] = rnd() * Math.PI * 2;
     n++;
@@ -427,7 +490,10 @@ function buildFireflies() {
     pos[i * 3 + 2] = Math.sin(a) * r * 0.85 - 1.5;
     seed[i] = rnd() * 20;
     const warm = rnd();
-    col[i * 3] = 1.0; col[i * 3 + 1] = 0.86 + 0.1 * warm; col[i * 3 + 2] = 0.42 + 0.4 * warm;
+    // 푸른 초원의 떠도는 꽃잎·빛가루 (흰빛·연호박·연분홍)
+    if (warm < 0.62) { col[i * 3] = 1.0; col[i * 3 + 1] = 0.99; col[i * 3 + 2] = 0.94; }
+    else if (warm < 0.86) { col[i * 3] = 1.0; col[i * 3 + 1] = 0.94; col[i * 3 + 2] = 0.74; }
+    else { col[i * 3] = 1.0; col[i * 3 + 1] = 0.80; col[i * 3 + 2] = 0.86; }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -447,8 +513,8 @@ function buildFireflies() {
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
         float blink = pow(max(0.0, sin(uTime * (0.8 + fract(sd) * 0.9) + sd * 4.0)), 3.0);
-        vA = 0.18 + 0.82 * blink; vCol = aColor;
-        gl_PointSize = (8.0 + 8.0 * blink) * uDpr * (5.0 / max(1.0, -mv.z));
+        vA = 0.22 + 0.78 * blink; vCol = aColor;
+        gl_PointSize = (7.0 + 7.0 * blink) * uDpr * (5.0 / max(1.0, -mv.z));
       }`,
     fragmentShader: `
       varying vec3 vCol; varying float vA;
@@ -457,7 +523,7 @@ function buildFireflies() {
         float core = smoothstep(0.22, 0.0, d);
         float halo = smoothstep(0.5, 0.02, d) * 0.45;
         float a = clamp(core + halo, 0.0, 1.0) * vA;
-        gl_FragColor = vec4(vCol * (1.4 * core + halo) * vA, a);
+        gl_FragColor = vec4(vCol * (1.15 * core + halo * 0.8) * vA, a);
         ${OUT_GLSL}
       }`,
   });
@@ -487,17 +553,68 @@ function buildLanternTemplate() {
   return BufferGeometryUtils.mergeGeometries(parts, false);
 }
 
+/* ───────────────────────── 초원 들꽃 (노란·흰·분홍 작은 꽃 — Points) ───────────────────────── */
+function buildFlowers() {
+  const N = 900;
+  const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), size = new Float32Array(N);
+  let s = 7771;
+  const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  for (let i = 0; i < N; i++) {
+    const r = 1.5 + Math.sqrt(rnd()) * 14.8, a = rnd() * Math.PI * 2;
+    pos[i * 3] = Math.cos(a) * r;
+    pos[i * 3 + 1] = 0.10 + rnd() * 0.16;
+    pos[i * 3 + 2] = Math.sin(a) * r;
+    const k = rnd();
+    if (k < 0.42) { col[i * 3] = 1.0; col[i * 3 + 1] = 0.92; col[i * 3 + 2] = 0.42; }        // 노란 꽃
+    else if (k < 0.82) { col[i * 3] = 1.0; col[i * 3 + 1] = 1.0; col[i * 3 + 2] = 0.98; }   // 흰 꽃
+    else { col[i * 3] = 1.0; col[i * 3 + 1] = 0.72; col[i * 3 + 2] = 0.80; }                 // 분홍 꽃
+    size[i] = 0.045 + rnd() * 0.05;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false,
+    uniforms: { uDpr: { value: 1 }, uTime: { value: 0 } },
+    vertexShader: `
+      attribute vec3 aColor; attribute float aSize; uniform float uDpr; uniform float uTime; varying vec3 vCol; varying float vA;
+      void main(){
+        vec3 p = position;
+        p.x += sin(uTime * 0.9 + p.z * 0.7) * 0.035;
+        p.z += cos(uTime * 0.7 + p.x * 0.6) * 0.03;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        vCol = aColor; vA = 0.92;
+        gl_PointSize = aSize * uDpr * 780.0 / max(1.0, -mv.z);
+      }`,
+    fragmentShader: `
+      varying vec3 vCol; varying float vA;
+      void main(){
+        vec2 c = gl_PointCoord - 0.5; float d = length(c);
+        float petal = smoothstep(0.50, 0.18, d);
+        float core = smoothstep(0.16, 0.0, d);
+        vec3 col = mix(vCol * 0.92, vec3(1.0, 0.78, 0.25), core * 0.75);
+        gl_FragColor = vec4(col, petal * vA);
+        ${OUT_GLSL}
+      }`,
+  });
+  const pts = new THREE.Points(g, mat);
+  pts.frustumCulled = false;
+  return pts;
+}
+
 /* ───────────────────────── MeadowWorld ───────────────────────── */
 export class MeadowWorld {
   constructor() {
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog(0x0c1d3a, 26, 120);
+    this.scene.fog = new THREE.Fog(0xbfdcf5, 44, 185);
     this.time = 0;
     this.disposables = [];
 
     // ── 하늘 돔 + 달 + 별 + 산맥 + 호수 ──
     this.skyMat = skyDomeMaterial({
-      top: '#030a1c', mid: '#081b42', horizon: '#234a80', bottom: '#061022', moonColor: '#fbecb1', halo: 0.95,
+      top: '#2a6fd0', mid: '#5aa0e6', horizon: '#cfeafd', bottom: '#9cc8ee', moonColor: '#fff6dc', halo: 1.15,
     });
     const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 48, 24), this.skyMat);
     sky.renderOrder = -10;
@@ -508,12 +625,19 @@ export class MeadowWorld {
     this.scene.add(this.moon);
 
     this.stars = buildStars();
+    this.stars.visible = false;                 // 푸른 초원(낮) — 별 대신 해와 구름
     this.scene.add(this.stars);
 
+    this.clouds = buildClouds();
+    this.scene.add(this.clouds.grp);
+
     this.mountains = [
-      buildMountainRing({ radius: 118, height: 19, yBase: -2, colBase: '#203a63', colTop: '#33578b', colHaze: '#6389bd', freq: 4.6, seed: 3.1, amp: 0.46, base: 0.46, rimMix: 0.55 }),
-      buildMountainRing({ radius: 90, height: 13, yBase: -2, colBase: '#13294b', colTop: '#234370', colHaze: '#42679b', freq: 6.0, seed: 11.7, amp: 0.48, base: 0.44, rimMix: 0.42 }),
-      buildMountainRing({ radius: 66, height: 9, yBase: -2, colBase: '#0a1830', colTop: '#173056', colHaze: '#284a78', freq: 7.6, seed: 27.3, amp: 0.52, base: 0.42, rimMix: 0.38 }),
+      // 먼 아득한 푸른 산 (안개 낀 하늘빛)
+      buildMountainRing({ radius: 118, height: 24, yBase: -2, colBase: '#6f9fd0', colTop: '#9cc0e4', colHaze: '#e2eefb', freq: 4.6, seed: 3.1, amp: 0.46, base: 0.46, rimMix: 0.62 }),
+      buildMountainRing({ radius: 90, height: 15, yBase: -2, colBase: '#5a8cc2', colTop: '#8ab4dc', colHaze: '#cfe4f6', freq: 6.0, seed: 11.7, amp: 0.48, base: 0.44, rimMix: 0.52 }),
+      // 중경 초록 언덕 (호수 너머 완만한 푸른 초원 능선)
+      buildMountainRing({ radius: 60, height: 8.5, yBase: -1.0, colBase: '#4f9a6a', colTop: '#78bf82', colHaze: '#bfe6b4', freq: 3.6, seed: 21.3, amp: 0.40, base: 0.34, rimMix: 0.55 }),
+      buildMountainRing({ radius: 40, height: 5.2, yBase: -0.6, colBase: '#3f8b5f', colTop: '#66b378', colHaze: '#a8d99a', freq: 3.0, seed: 5.5, amp: 0.42, base: 0.24, rimMix: 0.45 }),
     ];
     for (const m of this.mountains) this.scene.add(m);
 
@@ -523,7 +647,7 @@ export class MeadowWorld {
     // ── 먼 능선/호수 아래를 받치는 어두운 대지 ──
     const shore = new THREE.Mesh(
       new THREE.CircleGeometry(140, 48).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: '#071120' })
+      new THREE.MeshBasicMaterial({ color: '#3a78a8' })
     );
     shore.position.y = -0.32;
     this.scene.add(shore);
@@ -538,9 +662,10 @@ export class MeadowWorld {
         void main(){
           vec3 col = texture2D(uMap, vUv).rgb;
           vec2 p = vW.xz; float r = length(p);
-          float moonSide = smoothstep(4.0, -16.0, p.y);
-          col += vec3(0.030, 0.060, 0.100) * moonSide * 0.6;
-          col *= mix(1.0, 0.5, smoothstep(11.5, 16.8, r));
+          // 해 쪽(-z, 왼쪽) 풀밭은 살짝 더 밝은 연둣빛
+          float sunSide = smoothstep(4.0, -16.0, p.y);
+          col += vec3(0.05, 0.06, 0.02) * sunSide * 0.5;
+          col *= mix(1.0, 0.78, smoothstep(12.0, 17.2, r));
           gl_FragColor = vec4(col, 1.0);
           ${OUT_GLSL}
         }`,
@@ -550,13 +675,13 @@ export class MeadowWorld {
     this.scene.add(ground);
 
     // 가운데 달빛 단상(원형 석판) — 은은한 안내
-    const plinthMat = new THREE.MeshStandardMaterial({ color: '#29374d', roughness: 0.7, metalness: 0.08, envMapIntensity: 0.7 });
+    const plinthMat = new THREE.MeshStandardMaterial({ color: '#8d99ab', roughness: 0.72, metalness: 0.05, envMapIntensity: 0.8 });
     const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.14, 1.24, 0.06, 48), plinthMat);
     plinth.position.y = 0.03;
     this.scene.add(plinth);
     const plinthRing = new THREE.Mesh(
       new THREE.RingGeometry(1.15, 1.21, 64).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: '#b8d4ff', transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: '#f2f8ff', transparent: true, opacity: 0.30, blending: THREE.AdditiveBlending, depthWrite: false })
     );
     plinthRing.position.y = 0.066;
     this.scene.add(plinthRing);
@@ -574,6 +699,8 @@ export class MeadowWorld {
     // ── 풀밭 InstancedMesh ──
     this.grass = buildGrass(GATES);
     this.scene.add(this.grass.mesh);
+    this.flowers = buildFlowers();
+    this.scene.add(this.flowers);
 
     // ── 반딧불 ──
     this.fireflies = buildFireflies();
@@ -582,12 +709,12 @@ export class MeadowWorld {
     // ── 공용 텍스처/재질 ──
     this.glowTex = radialGlowTexture(128);
     this.dotTex = softDotTexture(64);
-    this.stoneMat = new THREE.MeshStandardMaterial({ color: '#4b586e', roughness: 0.82, metalness: 0.04, envMapIntensity: 0.7 });
+    this.stoneMat = new THREE.MeshStandardMaterial({ color: '#9aa6b6', roughness: 0.84, metalness: 0.03, envMapIntensity: 0.8 });
 
     // ── 석등 3기 ──
     this.lanterns = [];
     this.lanternGeo = buildLanternTemplate();
-    this.lanternCoreMat = new THREE.MeshBasicMaterial({ color: '#ffd385' });
+    this.lanternCoreMat = new THREE.MeshBasicMaterial({ color: '#ffe9a8' });
     const lanternPos = [[-5.7, 3.6, 1.0], [6.3, 2.7, 0.9], [-2.9, -5.2, 1.0]];
     for (const [lx, lz] of lanternPos) {
       const grp = new THREE.Group();
@@ -599,14 +726,14 @@ export class MeadowWorld {
       core.position.y = 1.11;
       grp.add(core);
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: this.glowTex, color: 0xffb45a, transparent: true, opacity: 0.62,
+        map: this.glowTex, color: 0xffc36a, transparent: true, opacity: 0.42,
         blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: true,
       }));
       glow.position.y = 1.12; glow.scale.set(1.9, 1.9, 1);
       grp.add(glow);
       const pool = new THREE.Mesh(
         new THREE.CircleGeometry(1.9, 32).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ map: this.glowTex, color: 0xffa64a, transparent: true, opacity: 0.30, blending: THREE.AdditiveBlending, depthWrite: false })
+        new THREE.MeshBasicMaterial({ map: this.glowTex, color: 0xffbe66, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false })
       );
       pool.position.y = 0.075;
       grp.add(pool);
@@ -621,18 +748,19 @@ export class MeadowWorld {
     for (const g of this.gates) this.scene.add(g.group);
 
     // ── 기본 조명: 달빛 키 + 차가운 역광 + 하늘/땅 반구광 ──
-    this.hemi = new THREE.HemisphereLight(0x6288cc, 0x0f2019, 0.56);
+    // ── 푸른 초원 낮 조명: 밝은 하늘 반구광 + 따뜻한 해 키(왼쪽 위 앞) + 하늘 역광 + 초원 바운스 필 ──
+    this.hemi = new THREE.HemisphereLight(0xdcefff, 0x6aa25f, 1.02);
     this.scene.add(this.hemi);
-    const key = new THREE.DirectionalLight(0xf2e9dc, 1.5);   // 카메라 쪽 위에서 인물 얼굴을 비추는 달빛 키
-    key.position.set(3.2, 6.2, 7.5);
+    const key = new THREE.DirectionalLight(0xfff1d6, 2.35);  // 해 — 인물 얼굴·석문을 밝히는 키 (왼쪽 위 앞)
+    key.position.set(-4.6, 8.6, 6.8);
     this.scene.add(key);
-    const rim = new THREE.DirectionalLight(0x86b4ff, 1.05);  // 호수 너머 달에서 오는 차가운 역광
+    const rim = new THREE.DirectionalLight(0xbfe0ff, 0.85);  // 하늘에서 오는 서늘한 역광
     rim.position.set(-3.0, 4.0, -8.0);
     this.scene.add(rim);
-    const fill = new THREE.DirectionalLight(0xffd9a8, 0.34); // 석등의 옅은 호박빛 필
-    fill.position.set(-6.5, 2.0, 3.0);
+    const fill = new THREE.DirectionalLight(0xffedc8, 0.42); // 앞쪽 옅은 따뜻한 필
+    fill.position.set(6.5, 2.2, 4.0);
     this.scene.add(fill);
-    const back = new THREE.DirectionalLight(0xd4e0ff, 0.95); // 360°로 돌았을 때 등 망토·호박 띠가 보이도록 뒤쪽 필
+    const back = new THREE.DirectionalLight(0xe6f1ff, 0.78); // 360°로 돌았을 때 등 망토가 보이도록 뒤쪽 필
     back.position.set(2.4, 3.4, -7.5);
     this.scene.add(back);
     this.lights = { hemi: this.hemi, key, rim, fill, back };
@@ -652,8 +780,10 @@ export class MeadowWorld {
       blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide,
     });
 
-    // 메달리온 안쪽 은은한 원판 + 빛나는 룬 링 + 글리프
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.275, 32), addMat(0.20));
+    // 메달리온 안쪽: 낮 하늘에서도 룬이 또렷하도록 짙은 남보라 원판(일반 블렌딩) + 빛나는 룬 링 + 글리프
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.275, 32), new THREE.MeshBasicMaterial({
+      color: '#1b2c4e', transparent: true, opacity: 0.72, depthWrite: false, fog: false, side: THREE.DoubleSide,
+    }));
     disc.position.set(0, 2.76, 0.075);
     group.add(disc);
 
@@ -696,7 +826,7 @@ export class MeadowWorld {
 
     // 후광 스프라이트 (메달리온 뒤)
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: this.glowTex, color: col.clone(), transparent: true, opacity: 0.55,
+      map: this.glowTex, color: col.clone(), transparent: true, opacity: 0.45,
       blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
     }));
     halo.position.set(0, 2.76, 0.05);
@@ -764,6 +894,7 @@ export class MeadowWorld {
   setDpr(dpr) {
     this.stars.material.uniforms.uDpr.value = dpr;
     this.fireflies.material.uniforms.uDpr.value = dpr;
+    this.flowers.material.uniforms.uDpr.value = dpr;
   }
 
   update(dt, time) {
@@ -774,18 +905,25 @@ export class MeadowWorld {
     this.lake.material.uniforms.uTime.value = time;
     this.grass.uniforms.uTime.value = time;
     this.groundMat.uniforms.uTime.value = time;
+    this.flowers.material.uniforms.uTime.value = time;
+    // 구름 아주 느리게 흐름 (방위각 미세 이동)
+    for (const c of this.clouds.clouds) {
+      const a = c.az + time * c.sp * 0.12;
+      c.m.position.set(Math.cos(c.el) * Math.cos(a) * c.R, Math.max(9, Math.sin(c.el) * c.R + 6 + Math.sin(time * 0.05 + c.ph) * 0.6), Math.cos(c.el) * Math.sin(a) * c.R);
+      c.m.lookAt(0, c.m.position.y * 0.55, 0);
+    }
 
     // 석등 촛불 일렁임
     for (const l of this.lanterns) {
       const f = 0.78 + 0.14 * Math.sin(time * 7.3 + l.seed) + 0.08 * Math.sin(time * 13.7 + l.seed * 2.1);
-      l.glow.material.opacity = 0.54 * f + 0.08;
-      l.glow.scale.setScalar(1.75 + 0.22 * f);
-      l.pool.material.opacity = 0.24 + 0.1 * f;
+      l.glow.material.opacity = 0.30 * f + 0.06;
+      l.glow.scale.setScalar(1.45 + 0.16 * f);
+      l.pool.material.opacity = 0.16 + 0.07 * f;
     }
     // 석문 룬 숨쉬기 + 입자
     for (const g of this.gates) {
       const p = 0.5 + 0.5 * Math.sin(time * 1.1 + g.phase);
-      g.halo.material.opacity = 0.42 + 0.2 * p;
+      g.halo.material.opacity = 0.34 + 0.16 * p;
       g.halo.scale.setScalar(2.35 + 0.28 * p);
       g.glyph.material.opacity = 0.86 + 0.14 * p;
       g.ringGlow.material.opacity = 0.65 + 0.35 * p;

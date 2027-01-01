@@ -20,6 +20,20 @@ export function buildFaceDecal(uniforms) {
   const [x0, y0, x1, y1] = bbox;
   const dx = (x1 - x0) / (N - 1), dy = (y1 - y0) / (N - 1);
   const H = (i, j) => heights[Math.max(0, Math.min(N - 1, j)) * N + Math.max(0, Math.min(N - 1, i))];
+  // 노멀 전용으로 살짝 부드린 하이트 (UV 섬 경계의 z 단차가 음영 주름으로 보이지 않게) — 위치 z 는 실제 H 를 그대로 쓴다
+  const HS = new Float32Array(N * N);
+  for (let pass = 0; pass < 12; pass++) {
+    const src = pass === 0 ? heights : HS;
+    for (let j = 0; j < N; j++) {
+      for (let i = 0; i < N; i++) {
+        const i0 = Math.max(0, i - 1), i1 = Math.min(N - 1, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(N - 1, j + 1);
+        HS[j * N + i] = pass === 0
+          ? (src[j * N + i0] + 2 * src[j * N + i] + src[j * N + i1]) * 0.25
+          : (src[j0 * N + i] + 2 * src[j * N + i] + src[j1 * N + i]) * 0.25;
+      }
+    }
+  }
+  const HH = (i, j) => HS[Math.max(0, Math.min(N - 1, j)) * N + Math.max(0, Math.min(N - 1, i))];
 
   const pos = new Float32Array(N * N * 3);
   const nor = new Float32Array(N * N * 3);
@@ -30,8 +44,8 @@ export function buildFaceDecal(uniforms) {
       const x = x0 + i * dx, y = y0 + j * dy, z = H(i, j);
       const i0 = Math.max(0, i - 1), i1 = Math.min(N - 1, i + 1);
       const j0 = Math.max(0, j - 1), j1 = Math.min(N - 1, j + 1);
-      const dzdx = (H(i1, j) - H(i0, j)) / ((i1 - i0) * dx);
-      const dzdy = (H(i, j1) - H(i, j0)) / ((j1 - j0) * dy);
+      const dzdx = (HH(i1, j) - HH(i0, j)) / ((i1 - i0) * dx);
+      const dzdy = (HH(i, j1) - HH(i, j0)) / ((j1 - j0) * dy);
       const inv = 1 / Math.hypot(dzdx, dzdy, 1);
       const nx = -dzdx * inv, ny = -dzdy * inv, nz = inv;
       pos[k] = x + nx * offset;
@@ -70,8 +84,8 @@ export function buildFaceDecal(uniforms) {
     opacity: 0.95,
     depthWrite: false,
     side: THREE.FrontSide,
-    emissive: new THREE.Color('#ffc58a'),
-    emissiveIntensity: 0.45,
+    emissive: new THREE.Color('#ffcf9e'),
+    emissiveIntensity: 0.30,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
 
@@ -83,7 +97,7 @@ export function buildFaceDecal(uniforms) {
       '#include <begin_vertex>', '#include <begin_vertex>' + SWAY_GLSL
     );
   };
-  mat.customProgramCacheKey = () => 'nook-face-decal-v1';
+  mat.customProgramCacheKey = () => 'nook-face-decal-v5';
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'nook-face-decal';

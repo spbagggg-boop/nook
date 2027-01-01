@@ -2,8 +2,8 @@
    외부 이미지/HDR 파일 요청 0. */
 import * as THREE from 'three';
 
-/** 달 방향 — 호수 왼편 위 낮게 뜬 초승달 (왼쪽 문 옆 열린 하늘에 걸리고 호수 반사 경로도 왼쪽으로 이어진다) */
-export const MOON_DIR = new THREE.Vector3(-0.380, 0.126, -1).normalize();
+/** 해/달 방향 — 푸른 초원의 낮 해: 왼쪽 위 하늘에 걸려 초원과 호수에 빛기둥을 드리운다 (석문 뒤편) */
+export const MOON_DIR = new THREE.Vector3(-0.40, 0.30, -1).normalize();
 
 /**
  * 치트키 #2 — 실제 야간 호수 HDR 등방원통(equirectangular) 환경맵을 코드로 계산해
@@ -71,6 +71,67 @@ export function buildNightEnv(renderer) {
   tex.dispose();
   pmrem.dispose();
   rt.texture.name = 'night-lake-hdri-pmrem';
+  return rt.texture;
+}
+
+
+/**
+ * 푸른 초원(낮) 환경맵 — 파란 하늘·흰 구름띠·따뜻한 해 후광·초록 초원 반사.
+ * world.scene.environment 전용(오행 방은 기존 야간 호수 env 유지). 외부 HDR 0.
+ */
+export function buildDayEnv(renderer, gain = 1.0) {
+  const W = 512, H = 256;
+  const data = new Float32Array(W * H * 4);
+  const md = MOON_DIR;
+  for (let j = 0; j < H; j++) {
+    const v = (j + 0.5) / H;
+    const lat = (v - 0.5) * Math.PI;
+    const sy = Math.sin(lat), cl = Math.cos(lat);
+    for (let i = 0; i < W; i++) {
+      const u = (i + 0.5) / W;
+      const lon = (u - 0.5) * Math.PI * 2;
+      const sx = cl * Math.cos(lon), sz = cl * Math.sin(lon);
+      let r, g, b;
+      const dotSun = Math.max(0, sx * md.x + sy * md.y + sz * md.z);
+      if (sy >= 0) {
+        const k = Math.pow(Math.min(1, sy / 0.70), 0.72);
+        // 지평선 옅은 하늘빛 → 천정 쪽 진한 푸른 하늘
+        r = THREE.MathUtils.lerp(0.74, 0.17, k);
+        g = THREE.MathUtils.lerp(0.87, 0.42, k);
+        b = THREE.MathUtils.lerp(0.99, 0.86, k);
+        // 흰 구름띠 (지평선 위 낮게)
+        const band = Math.exp(-Math.pow((sy - 0.20) / 0.16, 2)) * (0.55 + 0.45 * Math.sin(lon * 9.0 + sy * 22.0));
+        r = THREE.MathUtils.lerp(r, 0.98, Math.max(0, band) * 0.55);
+        g = THREE.MathUtils.lerp(g, 0.99, Math.max(0, band) * 0.55);
+        b = THREE.MathUtils.lerp(b, 1.0, Math.max(0, band) * 0.55);
+        // 따뜻한 해 광휘 (HDR)
+        const halo = Math.pow(dotSun, 8) * 0.55 + Math.pow(dotSun, 60) * 1.8 + Math.pow(dotSun, 500) * 9.0 + Math.pow(dotSun, 3000) * 40.0;
+        r += halo * 1.02; g += halo * 0.97; b += halo * 0.82;
+      } else {
+        // 아래 = 초록 초원·호수 반사 (하늘 반사 + 초록 바닥)
+        const k = Math.pow(Math.min(1, -sy / 0.8), 0.7);
+        r = THREE.MathUtils.lerp(0.30, 0.15, k);
+        g = THREE.MathUtils.lerp(0.52, 0.34, k);
+        b = THREE.MathUtils.lerp(0.42, 0.24, k);
+        r += 0.05; g += 0.06; b += 0.05 * (1 - k);
+      }
+      const o = (j * W + i) * 4;
+      data[o] = r * gain; data[o + 1] = g * gain; data[o + 2] = b * gain; data[o + 3] = 1.0;
+    }
+  }
+  const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.FloatType);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.LinearSRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const rt = pmrem.fromEquirectangular(tex);
+  tex.dispose();
+  pmrem.dispose();
+  rt.texture.name = 'day-blue-meadow-hdri-pmrem';
   return rt.texture;
 }
 

@@ -1,7 +1,7 @@
 /* Nook 3D · WebAudio 절차적 사운드 — 외부 오디오 파일 0
    달빛 호수 앰비언스 + 5개 오행 ASMR 충전실(숲바람·모닥불·대지 울림·싱잉볼·빗소리) + UI 탭 차임 + 발소리 */
 
-const SCENE_LABEL = { meadow: '달빛 호수', wood: '목 · 숲바람', fire: '화 · 모닥불', earth: '토 · 대지 울림', metal: '금 · 싱잉볼', water: '수 · 빗소리' };
+const SCENE_LABEL = { meadow: '푸른 초원', wood: '목 · 숲바람', fire: '화 · 모닥불', earth: '토 · 대지 울림', metal: '금 · 싱잉볼', water: '수 · 빗소리' };
 
 export class NookAudio {
   constructor() {
