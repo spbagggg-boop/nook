@@ -104,12 +104,16 @@
      ========================================================= */
   function owned() { return state.analyze ? state.analyze.shinsal : []; }
 
-  /* 0 오늘의 운세 · 생년월일을 넣고 → 를 누르면 바로 나오는 첫 장 (Nook · 오늘 날짜 · 작은 점수 · 운세 · 보완 오행) */
+  /* 0 오늘의 운세 · 생년월일을 넣고 → 를 누르면 바로 나오는 첫 장 (Nook · 오늘 날짜 · 작은 점수 · 운세 · 강약·용신 칩 · 보완 오행) */
   function pageFortune() {
     var now = state.now || S.seoulNow();
-    var weak = state.analyze.primary;
+    var weak = state.analyze.primary, st = state.analyze.strength, ys = state.analyze.ys;
+    var chips = [['강약', st.label + ' ' + st.score + '점'], ['용신', ys.yong + '(' + S.ELEM_HAN[ys.yong] + ')'], ['희신', ys.hui + '(' + S.ELEM_HAN[ys.hui] + ')']];
     return '<p class="p0-wm">Nook</p>'
       + '<p class="p0-date">' + fmtDateLong(now) + '<span class="p0-score">· ' + state.fortune.score + '점</span></p>'
+      + '<div class="d-chips p0-chips">' + chips.map(function (c) {
+        return '<span class="d-chip"><em>' + c[0] + '</em><b>' + c[1] + '</b></span>';
+      }).join('') + '</div>'
       + '<p class="p0-text">' + state.fortune.text + '</p>'
       + '<p class="p0-weak"><span>보완이 필요한 오행</span><b>' + weak + '(' + S.ELEM_HAN[weak] + ')</b></p>';
   }
@@ -156,6 +160,7 @@
     var h = '<p class="kicker sheen">' + p.kicker + '</p>'
       + '<h2 class="pg-title sheen">' + p.title + '</h2>'
       + '<p class="tags">' + p.tags.map(function (t) { return '<span>' + t + '</span>'; }).join('<i>·</i>') + '</p>'
+      + (p.chips ? chipsHtml(p.chips) : '')
       + p.paras.map(function (s) { return '<p class="pg-line">' + s + '</p>'; }).join('');
     return h;
   }
@@ -690,6 +695,7 @@
     var years = window.Nook9Saju.yearFlow(state.res, state.analyze, dec, CUR_YEAR);
     var h = '<div class="dp-head"><span class="dp-idx">제' + dec.n + '대운</span><span class="dp-name">' + dec.ko + '(' + dec.hanja + ')</span><span class="dp-age">' + dec.startAge + '~' + dec.endAge + '세</span><span class="dp-years">' + dec.startYear + '~' + dec.endYear + '</span></div>'
       + '<p class="dp-score"><b>' + dec.score + '점</b><span>' + dec.headline + '</span></p>'
+      + '<p class="dp-ym">' + dec.startYM + '에 바뀌어 ' + dec.endYM + '까지 이어진다</p>'
       + '<p class="pg-line tk-p">' + dec.text + '</p>'
       + '<h3 class="sec-head yf-head">1년 흐름</h3><div class="year-flow">';
     years.forEach(function (y) {
@@ -707,6 +713,9 @@
     var d = state.daeun;
     var h = '<p class="kicker sheen">10년 인생 그래프</p>'
       + '<h2 class="pg-title sm sheen">인생의 큰 곡선</h2>'
+      + '<div class="d-chips g-chips">' + state.deep.persona.chips.map(function (c) {
+        return '<span class="d-chip"><em>' + c[0] + '</em><b>' + c[1] + '</b></span>';
+      }).join('') + '</div>'
       + '<div class="g-top"><p class="g-sub">첫 대운 ' + d.startYears + '세' + (d.startMonths ? ' ' + d.startMonths + '개월' : '') + ' 무렵 시작<span>·</span>' + d.dirKo + '</p>'
       + '<div class="g-gender" role="group" aria-label="성별">'
       + '<button type="button" data-g="male" aria-pressed="' + (d.gender === 'male' ? 'true' : 'false') + '">남</button>'
@@ -714,7 +723,7 @@
       + '</div></div>'
       + '<div class="g-wrap">' + graphSvgHtml(d) + '</div>'
       + '<div id="daeunPanel" class="daeun-panel">' + graphPanelHtml(d) + '</div>'
-      + '<p class="pg-fine">' + (d.hourKnown ? '태어난 시각까지 반영했다. ' : '태어난 시각을 모르는 사주라 정오 기준으로 셈했다. ') + '대운은 태어난 때부터 다음 절입(또는 지난 절입)까지의 날짜를 3일=1년으로 세어 시작 나이를 정하고, 월주를 기준으로 간지를 열 칸씩 옮겨 나눴다. 곡선 점수는 대운 간지와 내 사주 오행·십성·지지 관계로 계산했다.</p>';
+      + '<p class="pg-fine">' + (d.hourKnown ? '태어난 시각까지 반영했다. ' : '태어난 시각을 모르는 사주라 정오 기준으로 셈했다. ') + '대운은 태어난 때부터 다음 절입(또는 지난 절입)까지의 날짜를 3일=1년으로 세어 시작 나이와 바뀌는 달을 정하고, 월주를 기준으로 간지를 열 칸씩 옮겨 나눴다. 곡선 점수는 대운 간지가 내 용신·희신·기신 가운데 어디에 드는지, 지지의 합·충·형·파·해와 공망, 조후를 함께 넣어 계산했다.</p>';
     return h;
   }
   function detailHtml(id) {
