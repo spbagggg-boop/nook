@@ -74,7 +74,24 @@
     var y = Math.max(top, Math.min(WALK_MAX_Y, py));
     return [x, y];
   }
-  function seatFor(sid) { var s = SEATS[hashStr(String(sid)) % SEATS.length]; return clampWalk(CX + s[0], CY + s[1]); }
+  function seatFor(sid, taken) {
+    // sid 해시로 고른 자리부터 살펴, 이미 누가 서 있는 자리(56px 안)는 건너뛰고 빈 자리를 잡는다
+    var n = SEATS.length, h = hashStr(String(sid)) % n, k, i;
+    for (k = 0; k < n; k++) {
+      var s = SEATS[(h + k) % n];
+      var c = clampWalk(CX + s[0], CY + s[1]);
+      var free = true;
+      if (taken) for (i = 0; i < taken.length; i++) { if (Math.sqrt(Math.pow(taken[i].x - c[0], 2) + Math.pow(taken[i].y - c[1], 2)) < 56) { free = false; break; } }
+      if (free) return c;
+    }
+    var s0 = SEATS[h]; return clampWalk(CX + s0[0], CY + s0[1]);
+  }
+  function takenSpots() {
+    var out = [];
+    if (W.me) out.push({ x: W.me.x, y: W.me.y });
+    for (var id in W.players) out.push({ x: W.players[id].x, y: W.players[id].y });
+    return out;
+  }
   function imgX(wx) { return CX + wx * U; }
   function imgY(wz) { return CY + wz * U; }
   function wxOf(px) { return (px - CX) / U; }
@@ -220,11 +237,27 @@
   function onState(snap) {
     if (!W.active || !snap) return;
     var occ = snap.occupants || [], seen = {}, i;
+    // 다른 사람들이 앉은 자리(서버에 올라와 있는 자리) · 내가 난 뒤 들어온 사람이 내 자리와 겹치면 내가 비켜 선다
+    var otherPos = [];
+    for (i = 0; i < occ.length; i++) { var oo = occ[i]; if (oo.id !== W.sid && !(oo.x === 0 && oo.z === 0)) otherPos.push([imgX(oo.x), imgY(oo.z)]); }
     for (i = 0; i < occ.length; i++) {
       var o = occ[i]; seen[o.id] = 1;
       if (o.id === W.sid) {
         if (o.ds !== W.myStem || o.db !== W.myBranch) sendProfile();          // 처음 접속 · 다시 이어질 때 내 공개 표식 올리기
-        if (o.x === 0 && o.z === 0) sendMoveTo(W.me.x, W.me.y);              // 서버에 내 자리가 비어 있으면 지금 자리 알리기
+        if (o.x === 0 && o.z === 0) {
+          // 내 자리가 아직 서버에 없을 때 · 이미 누가 앉은 자리와 56px 안으로 겹치면 빈 자리로 비켜서서 알린다
+          if (W.me && !W.seatAdjusted) {
+            var clash = false;
+            for (var q = 0; q < otherPos.length; q++) if (Math.sqrt(Math.pow(otherPos[q][0] - W.me.x, 2) + Math.pow(otherPos[q][1] - W.me.y, 2)) < 56) { clash = true; break; }
+            if (clash) {
+              W.seatAdjusted = true;
+              var st2 = seatFor(W.sid, otherPos.map(function (xy) { return { x: xy[0], y: xy[1] }; }));
+              W.me.x = st2[0]; W.me.y = st2[1]; W.me.tx = st2[0]; W.me.ty = st2[1]; W.me.walk = null; W.me.walking = false;
+              place(W.me);
+            }
+          }
+          sendMoveTo(W.me.x, W.me.y);
+        }
         applyPose(W.me, o.pose || '');
         W.sitting = (o.pose === 'sit');
         var sb = $('wSit');
@@ -237,7 +270,7 @@
       var p = W.players[o.id];
       if (!p) {
         p = newPlayer(o.id, o.ds, o.db, false);
-        var st = (o.x === 0 && o.z === 0) ? seatFor(o.id) : [imgX(o.x), imgY(o.z)];
+        var st = (o.x === 0 && o.z === 0) ? seatFor(o.id, takenSpots()) : [imgX(o.x), imgY(o.z)];
         p.x = st[0]; p.y = st[1]; p.tx = st[0]; p.ty = st[1];
         if (o.dir < -0.3) p.face = -1; else if (o.dir > 0.3) p.face = 1;
         applyFace(p);
@@ -569,7 +602,7 @@
     if (W.selected && W.autoSel) {
       var p = W.players[W.selected];
       if (!p || distU(W.me, p) > 4.8) deselect();
-    } else if (!W.selected && now - W.selCheckAt > 180) {
+    } else if (!W.selected && !W.me.walk && now - W.selCheckAt > 180) {
       W.selCheckAt = now;
       var best = null, bd = 2.2;
       for (var k in W.players) {
@@ -590,6 +623,7 @@
     W.myStem = a.dayStem; W.myBranch = a.dayBranch;
     W.sid = getSid();
     W.active = true; W.count = 0; W.selected = ''; W.autoSel = false; W.barKey = '';
+    W.seatAdjusted = false;
     W.chatOpen = false; W.sitting = false; W.pendingTouch = null;
     W.touchCool = 0; W.chatCool = 0; W.lampCool = 0; W.selCheckAt = 0; W.last = 0;
     $('wTravelers').innerHTML = ''; $('wRings').innerHTML = ''; $('wFx').innerHTML = '';
@@ -600,7 +634,7 @@
     $('wTalk').classList.remove('on'); $('wTalk').setAttribute('aria-pressed', 'false');
     W.players = {};
     W.me = newPlayer(W.sid, W.myStem, W.myBranch, true);
-    var st = seatFor(W.sid);
+    var st = seatFor(W.sid, null);
     W.me.x = st[0]; W.me.y = st[1]; W.me.tx = st[0]; W.me.ty = st[1];
     layout();
     place(W.me);
