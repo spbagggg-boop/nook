@@ -229,17 +229,10 @@ def main():
                      "Cape.L", "Cape.R"):
             pb[name].keyframe_insert(data_path="rotation_euler", frame=f)
 
-    # smooth interpolation for every curve (API differs between Blender versions)
-    try:
-        for fc in action.fcurves:
-            for kp in fc.keyframe_points:
-                kp.interpolation = 'BEZIER'
-    except Exception as e:
-        log("fcurve smooth note:", e)
-
+    # (Blender 5.x layered actions no longer expose action.fcurves — keys are already set)
     bpy.ops.object.mode_set(mode='OBJECT')
     scene.frame_set(1)
-    log("walk action keyed, fcurves:", len(action.fcurves))
+    log("walk action keyed")
 
     # ---------------------------------------------------------------------- export
     out_dir = os.path.join(os.path.expanduser("~"), "Downloads")
