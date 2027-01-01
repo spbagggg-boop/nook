@@ -699,6 +699,35 @@
     conqMe: '{o}은 나를 누르는 사람이다. 배울 점이 많지만 오래 곁에 두면 맞추느라 지친다. 적당히 거리를 두고 가끔 보는 사이가 오히려 오래 간다.'
   };
 
+  // ---- SKY5 · 일주(일간+일지) 전체 궁합: 천간 관계 + 일지 육합/반합/충/원진/파/형 ----
+  var ILJU_BR_LABEL = { '육합': '육합', '반합': '반합', '충': '충', '원진': '원진', '파': '파', '형': '형' };
+  var ILJU_BR_DELTA = { '육합': 12, '반합': 6, '충': -12, '원진': -7, '파': -6, '형': -4 };
+  function iljuBranch(meB, thB) {
+    var brs = branchRel(meB, thB);
+    var sam = samhapWith(meB, thB);
+    var out = [], i;
+    if (brs.indexOf('육합') >= 0) out.push('육합');
+    if (sam) out.push('반합');
+    for (i = 0; i < brs.length; i++) if (brs[i] !== '육합') out.push(brs[i]);
+    return out;
+  }
+  function iljuCompat(meS, meB, thS, thB) {
+    var rel = ilganRelation(meS, thS);
+    var base = ILGAN_SCORE[rel] + (thS % 3);
+    var brs = iljuBranch(meB, thB);
+    var delta = 0, i;
+    for (i = 0; i < brs.length; i++) delta += (ILJU_BR_DELTA[brs[i]] || 0);
+    var total = Math.max(30, Math.min(99, Math.round(base + delta)));
+    var goodStem = (rel === 'hap' || rel === 'gensMe' || rel === 'meGens');
+    var clash = brs.indexOf('충') >= 0;
+    var brGood = brs.indexOf('육합') >= 0 || brs.indexOf('반합') >= 0;
+    var tier = '';
+    if (rel === 'hap' || total >= 88 || (goodStem && brGood && !clash)) tier = 'top';
+    else if ((goodStem && !clash) || (rel === 'same' && brGood) || total >= 77) tier = 'good';
+    var basis = ILGAN_BASIS[rel] + (brs.length ? ' · ' + brs[0] : '');
+    return { rel: rel, brs: brs, brKey: brs.length ? brs[0] : '', stemScore: base, total: total, tier: tier, basis: basis };
+  }
+
   function ilganCompat(res, a) {
     var me = a.dayStem, meKo = STEM_KO[me] + '(' + STEM_HANJA[me] + ')';
     var list = [];
@@ -1035,7 +1064,7 @@
     STAT_DEF: STAT_DEF, TERM_NAME: TERM_NAME, MONTH_LINE: MONTH_LINE, MONTH_SEASON: MONTH_SEASON,
     termJD: termJD, solarMonth: solarMonth, jdOfUTC: jdOfUTC,
     calcSaju: calcSaju, analyze: analyze, computeFortune: computeFortune, computeStats: computeStats,
-    tendencyText: tendencyText, ilganCompat: ilganCompat, ilganRelation: ilganRelation, ILGAN_SCORE: ILGAN_SCORE, ILGAN_BASIS: ILGAN_BASIS, deepReading: deepReading,
+    tendencyText: tendencyText, ilganCompat: ilganCompat, ilganRelation: ilganRelation, ilganScore: ilganRelation, ILGAN_SCORE: ILGAN_SCORE, ILGAN_BASIS: ILGAN_BASIS, iljuCompat: iljuCompat, iljuBranch: iljuBranch, samhapWith: samhapWith, deepReading: deepReading,
     chartLine: chartLine, pillarLabel: pillarLabel, pillarHan: pillarHan, pillarMark: pillarMark,
     seoulNow: seoulNow, parseDateStr: parseDateStr, tenGod: tenGod, branchRel: branchRel,
     makeInvite: makeInvite, parseInvite: parseInvite, b64urlEnc: b64urlEnc, b64urlDec: b64urlDec,

@@ -201,8 +201,15 @@
       + (td.relLine ? '<p class="td-row"><em>일지</em>' + td.relLine + '</p>' : '')
       + '</div>';
     h += '<p class="pg-fine">' + ig.summary + '</p>';
-    h += '<button id="btnWorld" class="world-enter" type="button" aria-label="Nook world 입장"><span>Nook world</span><i aria-hidden="true">→</i></button>';
     return h;
+  }
+
+  /* ⑥ 월드 입장하기 · 마지막 장. 글씨 없이 배경 정중앙에 단독 버튼 하나 */
+  function pageEnter() {
+    return '<div class="enter-page">'
+      + '<p class="enter-kicker">Nook world</p>'
+      + '<button id="btnWorld" class="enter-btn" type="button" aria-label="월드 입장하기"><span>월드 입장하기</span></button>'
+      + '</div>';
   }
 
   var slideEls = [];
@@ -226,6 +233,7 @@
     addPage('p3', pageStats());
     addPage('p4', pageTendency());
     addPage('p5', pageIlgan());
+    addPage('p6', pageEnter(), 'enter');
     var d = $('dots'); d.innerHTML = '';
     state.pages.forEach(function (id, i) {
       var b = document.createElement('button'); b.className = 'dot' + (i === 0 ? ' active' : ''); b.setAttribute('data-i', i);
@@ -473,19 +481,25 @@
   }
 
   /* ---------- Nook world (밤 호수 2.5D 광장) · 같은 페이지 안의 화면 전환 ---------- */
+  /* 게임 오프닝처럼: 페이드아웃 → 로딩(프리로드) → 페이드인 은 world.js 의 NookWorld.open() 이 맡는다 */
   function openWorld() {
     if (!state.profile || !state.res) return;
-    if (fxPaused) { /* 이미 멈춰 있으면 그대로 */ } else { pauseFx(); }
+    if (window.NookWorld) window.NookWorld.open();
+  }
+  /* world.js 가 프리로드를 마치고 암전 너머에서 세계를 켤 때 부른다 */
+  function enterWorldScreen() {
+    if (!fxPaused) pauseFx();
     if (field && field.on) field.stop();
     state.screen = 'world'; document.body.setAttribute('data-screen', 'world');
     if (window.NookWorld) window.NookWorld.enter();
   }
-  function leaveWorld() {
-    if (window.NookWorld) window.NookWorld.leave();
+  /* world.js 가 페이드아웃 뒤 덱 p6(월드 입장하기)으로 되돌릴 때 부른다 */
+  function finishLeaveWorld() {
+    if (!state.pages.length) buildDeck();
     state.screen = 'deck'; document.body.setAttribute('data-screen', 'deck');
     deckW = deck.clientWidth || deckW;
     if (fxPaused) resumeFx();
-    goPage(pageCount() - 1, true);   // 돌아오면 덱의 마지막 장
+    goPage(pageCount() - 1, true);
   }
 
   /* ---------- 부트 ---------- */
@@ -502,12 +516,20 @@
     ambient = new V.Ambient($('ambCanvas'), { hue: 42, sat: 52, light: 84, n: 20, alpha: 0.30 }); ambient.start();
     field = new V.ShinsalField($('shinCanvas'), { intensity: 0.85, glowX: 0.5, glowY: 0.42 });
 
-    $('btnMain').addEventListener('click', function () {
+    function submitProfile() {
       var prof = readProfile();
-      if (!S.parseDateStr(prof.date)) { toast('생년월일을 다시 살펴봐 주세요.'); return; }
+      if (!S.parseDateStr(prof.date)) { toast('생년월일을 다시 살펴봐 주세요.'); return false; }
       state.profile = prof; lsSet(LS.profile, JSON.stringify(prof));
       computeAll(); renderCover();
-      openDeck(0);   // 중간 화면 없이 바로 0번 장(오늘의 운세)으로
+      return true;
+    }
+    $('btnMain').addEventListener('click', function () {   // 사주 보기 → 덱 p0 부터
+      if (!submitProfile()) return;
+      openDeck(0);
+    });
+    $('btnWorldDirect').addEventListener('click', function () {   // 월드 입장 → 오프닝 트랜지션으로 바로 초원
+      if (!submitProfile()) return;
+      openWorld();
     });
     $('btnBack').addEventListener('click', function () {
       if (state.screen !== 'deck') return;
@@ -523,7 +545,8 @@
     goPage: goPage,
     pickShinsal: pickShinsal,
     openWorld: openWorld,
-    leaveWorld: leaveWorld,
+    enterWorldScreen: enterWorldScreen,
+    finishLeaveWorld: finishLeaveWorld,
     fillProfile: function (prof) { state.profile = prof; lsSet(LS.profile, JSON.stringify(prof)); computeAll(); renderCover(); },
     debug: function () { return { x: x, deckW: deckW, fxPaused: fxPaused, animating: !!animTimer, dragging: !!dragging,
       ambPaused: !!(ambient && ambient._paused), ambOn: !!(ambient && ambient.on), fieldPaused: !!(field && field._paused), fieldOn: !!(field && field.on), lift: liftNow }; }
