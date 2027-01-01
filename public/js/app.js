@@ -286,11 +286,18 @@
     deck.style.transform = 'translate3d(' + (-x).toFixed(2) + 'px, 0, 0)';
     resumeFx();
   }
+  function resetScrollOf(sl) {
+    if (!sl) return;
+    var sc = sl.querySelector('.scroller');
+    if (sc && sc.scrollTop !== 0) sc.scrollTop = 0;
+  }
   function goPage(i, instant) {
     if (!deck || !pageCount()) return;
     i = clampNum(i, 0, pageCount() - 1);
     clearTimeout(animTimer); animTimer = 0;
+    var moved = i !== state.page;
     state.page = i;
+    if (moved) resetScrollOf(slideEls[i]);   // 새 장은 언제나 첫 줄부터 — 위가 잘린 채로 도착하지 않는다
     updatePageState();
     var target = i * deckW;
     if (instant || prefersReduced() || !deckW) {
@@ -426,6 +433,7 @@
     if (!state.pages.length) buildDeck();
     state.screen = 'deck'; document.body.setAttribute('data-screen', 'deck');
     deckW = deck.clientWidth || $('device').clientWidth || 390;
+    for (var k = 0; k < slideEls.length; k++) resetScrollOf(slideEls[k]);   // 덱에 들어올 때는 다섯 장 모두 맨 위에서 시작
     requestAnimationFrame(function () { if (deck) goPage(page || 0, true); });
     setTimeout(function () { if (deck) { deckW = deck.clientWidth || deckW; goPage(page || 0, true); refreshFades(); } }, 80);
   }
