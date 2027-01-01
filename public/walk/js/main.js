@@ -127,7 +127,7 @@ const FRAG = {
 /* ------------------------------------------------------------ particles */
 const P_VERT = /* glsl */`
 attribute float aSize; attribute float aPhase; attribute float aSpeed; attribute float aBright; attribute float aK;
-uniform float uTime, uZoom, uCamX, uCamY, uWC; uniform vec2 uView;
+uniform float uTime, uZoom, uCamX, uCamY, uWC, uOrb; uniform vec2 uView;
 varying float vA;
 void main() {
   float span = 310.0;
@@ -137,7 +137,7 @@ void main() {
   float fade = smoothstep(0.0, 0.10, cyc) * smoothstep(1.0, 0.78, cyc);
   float tw = 0.62 + 0.38 * sin(uTime * (1.4 + aPhase * 2.6) + aPhase * 40.0);
   vA = fade * tw * aBright;
-  float sx = (x - uWC - (uCamX - uWC) * aK) * uZoom;
+  float sx = (x - uWC - (uCamX - uWC) * aK + uOrb * aK) * uZoom;
   float sy = (uCamY - y) * uZoom;
   gl_Position = vec4(sx / (uView.x * 0.5), sy / (uView.y * 0.5), 0.0, 1.0);
   gl_PointSize = max(1.6, aSize * uZoom * (0.85 + 0.55 * fade));
@@ -256,6 +256,7 @@ async function boot() {
     vertexShader: P_VERT, fragmentShader: P_FRAG,
     uniforms: {
       uTime: U.uTime, uView: U.uView, uCamX: U.uCamX, uCamY: U.uCamY, uWC: U.uWC, uZoom: U.uZoom,
+      uOrb: { value: 0 },
       uColor: { value: new THREE.Vector3(0.72, 0.86, 1.0) },
     },
     transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -267,6 +268,7 @@ async function boot() {
 
   /* ── 캐릭터 (입체 3D) ── */
   const traveler = new Traveler();
+  await traveler.ready;   // 리깅 GLB(Nook 캐릭터) 로드
   tick();
 
   /* ── 상태 ── */
@@ -274,10 +276,10 @@ async function boot() {
     charX: WC, charY: 878, camX: WC, camY: 690,
     zoomBase: 1, zoomUser: 1, zoom: 1,
     yaw: Math.PI, targetYaw: Math.PI, manualYaw: false,
+    orbit: 0, orbitTarget: 0, tilt: 0, panOrbit: 0,
     walk: 0, phase: 0, time: 0,
     vw: 1, vh: 1,
     joyX: 0, joyY: 0, keys: { x: 0, y: 0 },
-    dragYawVel: 0,
   };
 
   function computeZoomBase() {
@@ -334,19 +336,29 @@ async function boot() {
   joyZone.addEventListener('pointercancel', joyEnd);
   joyZone.addEventListener('lostpointercapture', joyEnd);
 
-  /* ── 입력: 화면 드래그(캐릭터 360° 회전) · 핀치(확대) ── */
+  /* ── 입력: 화면 드래그(월드·시점 회전) · 핀치(확대) ──
+   * 끄는 방향으로 장면이 따라 움직이고(배경 레이어는 시차 k 만큼 다른 속도로 흐름),
+   * 여행자는 그 회전에 맞춰 몸을 돌린다. pointerdown 은 화면 어디서든(조이스틱·버튼 제외),
+   * move/up 은 window 에서 받아 캡처가 풀려도 끊기지 않게 한다. */
+  const ORBIT_RATE = 0.0105;   // rad / px
+  const ORBIT_K = 423;         // 1 rad 회전에 배경이 흐르는 art px (k=1 레이어 기준) — π 회전에 1330px
+  const TURN_MAX = Math.PI * 1.04;
+  const TILT_RATE = 1.35;      // art px / px — 위로 ~300px 밀면 하늘 끝(art top)까지 올려다본다
   const pts = new Map();
-  let pinchStart = 0, zoomStart = 1, dragId = null, lastX = 0, moved = 0;
-  canvas.addEventListener('pointerdown', (e) => {
-    canvas.setPointerCapture?.(e.pointerId);
+  let pinchStart = 0, zoomStart = 1, dragId = null, moved = 0;
+  const dragStart = (e) => {
+    if (e.target && e.target.closest && e.target.closest('#joyZone, .dock-btn')) return;
+    if (e.button != null && e.button !== 0 && e.pointerType === 'mouse') return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pts.size === 1) { dragId = e.pointerId; lastX = e.clientX; moved = 0; }
-    else if (pts.size === 2) {
+    if (pts.size === 1) {
+      dragId = e.pointerId; moved = 0;
+      try { canvas.setPointerCapture?.(e.pointerId); } catch (_) {}
+    } else if (pts.size === 2) {
       const [a, b] = [...pts.values()];
       pinchStart = Math.hypot(a.x - b.x, a.y - b.y); zoomStart = st.zoomUser; dragId = null;
     }
-  });
-  canvas.addEventListener('pointermove', (e) => {
+  };
+  const dragMove = (e) => {
     if (!pts.has(e.pointerId)) return;
     const p = pts.get(e.pointerId);
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
@@ -354,26 +366,26 @@ async function boot() {
     if (pts.size === 2 && pinchStart > 0) {
       const [a, b] = [...pts.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
-      if (d > 10) {
-        st.zoomUser = clamp(zoomStart * (d / pinchStart), minZoomUser(), 2.6);
-      }
+      if (d > 10) st.zoomUser = clamp(zoomStart * (d / pinchStart), minZoomUser(), 2.6);
     } else if (pts.size === 1 && e.pointerId === dragId) {
-      moved += Math.abs(dx);
-      if (moved > 4) {
-        st.yaw += dx * 0.0125;      // 끌면 캐릭터가 그 자리에서 한 바퀴
-        st.targetYaw = st.yaw;
-        st.manualYaw = true;
+      moved += Math.abs(dx) + Math.abs(dy);
+      if (moved > 3) {
+        st.orbitTarget += dx * ORBIT_RATE;          // 좌우: 오른쪽으로 끌면 장면이 오른쪽으로 돌며 따라 온다
+        st.tilt = clamp(st.tilt + dy * TILT_RATE, -420, 160);   // 상하: 위로 밀면 하늘로 시선, 아래로 당기면 아래로
         hideHint();
       }
     }
-  });
+  };
   const ptrEnd = (e) => {
     pts.delete(e.pointerId);
     if (pts.size < 2) pinchStart = 0;
     if (e.pointerId === dragId) dragId = null;
   };
-  canvas.addEventListener('pointerup', ptrEnd);
-  canvas.addEventListener('pointercancel', ptrEnd);
+  window.addEventListener('pointerdown', dragStart, { passive: true });
+  window.addEventListener('pointermove', dragMove, { passive: true });
+  window.addEventListener('pointerup', ptrEnd, { passive: true });
+  window.addEventListener('pointercancel', ptrEnd, { passive: true });
+  window.addEventListener('blur', () => { pts.clear(); dragId = null; pinchStart = 0; });
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     st.zoomUser = clamp(st.zoomUser * Math.exp(-e.deltaY * 0.0012), minZoomUser(), 2.6);
@@ -385,8 +397,8 @@ async function boot() {
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
     if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 'a', 's', 'd'].includes(k)) { keysDown.add(k); e.preventDefault(); }
-    if (k === 'q') st.yaw -= 0.14;
-    if (k === 'e') st.yaw += 0.14;
+    if (k === 'q') st.orbitTarget -= 0.14;
+    if (k === 'e') st.orbitTarget += 0.14;
   });
   window.addEventListener('keyup', (e) => keysDown.delete(e.key.toLowerCase()));
 
@@ -397,10 +409,11 @@ async function boot() {
   hint.addEventListener('click', () => { hint.classList.add('off'); });
   setTimeout(() => hint.classList.add('dim'), 9000);
   $('#btnCenter').addEventListener('click', () => {
-    st.charX = WC; st.charY = 878; st.targetYaw = Math.PI; st.manualYaw = false; st.yaw = st.yaw; st.zoomUser = 1;
+    st.charX = WC; st.charY = 878; st.targetYaw = Math.PI; st.manualYaw = false; st.zoomUser = 1;
+    st.orbitTarget = 0; st.tilt = 0;
   });
   $('#btnView').addEventListener('click', () => {
-    st.zoomUser = 1; st.targetYaw = Math.PI; st.manualYaw = false;
+    st.zoomUser = 1; st.orbitTarget = 0; st.tilt = 0; st.targetYaw = Math.PI; st.manualYaw = false;
   });
 
   /* ── 메인 루프 ── */
@@ -430,6 +443,10 @@ async function boot() {
       st.charY = clamp(st.charY - iy * SPD * 0.62 * dt, ymin, YMAX);
       st.manualYaw = false;
       st.targetYaw = Math.atan2(ix, -iy);
+      // 걸으면 시점이 캐릭터 뒤로 천천히 돌아온다
+      st.orbitTarget *= Math.max(0, 1 - dt * 2.4);
+      st.tilt *= Math.max(0, 1 - dt * 2.4);
+      if (Math.abs(st.orbitTarget) < 0.003) st.orbitTarget = 0;
       hideHint();
     }
     // 걷기 강도
@@ -449,20 +466,34 @@ async function boot() {
     const zoom = st.zoom;
     const halfW = st.vw * 0.5 / zoom, halfH = st.vh * 0.5 / zoom;
     const k = kOf(st.charX, st.charY);
+    // 시점 회전 — 끌면 캐릭터는 단상 위에서 축이 되어 돌고, 배경 레이어가 시차 k 만큼 다른 속도로 흘러 '월드가 돈다'.
+    // 카메라는 캐릭터를 따라가되(단상·캐릭터 고정), 배경만 궤도만큼(최대 ±1330 art px) 넓게 흐른다.
+    st.orbitTarget = clamp(st.orbitTarget, -TURN_MAX, TURN_MAX);
+    st.orbit = lerp(st.orbit, st.orbitTarget, Math.min(1, dt * 11));
     let camTx = WC + (st.charX - WC) / k;
     if (2 * halfW >= WW) camTx = WC; else camTx = clamp(camTx, halfW, WW - halfW);
+    const avail = Math.max(0, Math.min(camTx - halfW, WW - halfW - camTx) * 0.95);
+    st.panOrbit = clamp(st.orbit * ORBIT_K, -avail, avail);    // 오른쪽으로 끌면(orbit+) 배경이 오른쪽으로 따라 온다
     let camTy = st.charY - 0.30 * st.vh / zoom;
     if (2 * halfH >= AH) camTy = AH / 2; else camTy = clamp(camTy, halfH + 2, AH - halfH - 2);
-    st.camX = lerp(st.camX, camTx, Math.min(1, dt * 6.5));
-    st.camY = lerp(st.camY, camTy, Math.min(1, dt * 4.0));
+    camTy = clamp(camTy + st.tilt, Math.min(halfH, AH - halfH), Math.max(halfH, AH - halfH));
+    st.camX = lerp(st.camX, camTx, Math.min(1, dt * 12));
+    st.camY = lerp(st.camY, camTy, Math.min(1, dt * 8.0));
 
     U.uCamX.value = st.camX; U.uCamY.value = st.camY; U.uZoom.value = zoom;
 
     // 구름은 아주 천천히 흐르며 스스로도 살짝 밀려 흐른다
+    // 배경 레이어: 구름의 느린 흐름 + 드래그 궤도(시차). 둑·단상은 캐릭터와 함께 고정된 발판.
     for (const lo of layerObjs) {
-      if (lo.name === 'cloudL') lo.uni.uPar.value = lo.L.driftAmp * Math.sin(st.time * 0.05 + 0.4) + 8.0 * Math.sin(st.time * 0.11);
-      else if (lo.name === 'cloudR') lo.uni.uPar.value = lo.L.driftAmp * Math.sin(st.time * 0.043 + 1.7) + 9.0 * Math.sin(st.time * 0.09 + 1.0);
+      let par = 0;
+      if (lo.name === 'cloudL') par = lo.L.driftAmp * Math.sin(st.time * 0.05 + 0.4) + 8.0 * Math.sin(st.time * 0.11);
+      else if (lo.name === 'cloudR') par = lo.L.driftAmp * Math.sin(st.time * 0.043 + 1.7) + 9.0 * Math.sin(st.time * 0.09 + 1.0);
+      if (lo.name === 'banks' || lo.name === 'dais') par += 0;
+      else if (lo.name === 'cloudL' || lo.name === 'cloudR') par += clamp(st.panOrbit * 0.034, -42, 42);
+      else par += st.panOrbit * lo.L.k;
+      lo.uni.uPar.value = par;
     }
+    pMat.uniforms.uOrb.value = st.panOrbit;
 
     // 캐릭터 화면 위치
     const sx = (st.charX - WC - (st.camX - WC) * k) * zoom + st.vw * 0.5;
@@ -472,7 +503,7 @@ async function boot() {
     const onDais = clamp((905 - st.charY) / 30, 0, 1) * clamp((290 - Math.abs(st.charX - DAIS_CX)) / 40, 0, 1);
 
     traveler.update(dt, {
-      time: st.time, walk: st.walk, phase: st.phase, yaw: st.yaw, onDais, zoom,
+      time: st.time, walk: st.walk, phase: st.phase, yaw: st.yaw + st.orbit, onDais, zoom,
     });
     traveler.place(sx, sy, charPx, st.vw, st.vh);
 
@@ -505,7 +536,9 @@ async function boot() {
       if (x != null) st.charX = x; if (y != null) st.charY = y;
       if (zoomU != null) st.zoomUser = zoomU; if (yaw != null) { st.yaw = yaw; st.targetYaw = yaw; st.manualYaw = true; }
       st.camX = WC + (st.charX - WC) / kOf(st.charX, st.charY); st.camY = st.charY - 0.30 * st.vh / (st.zoomBase * st.zoomUser);
+      st.orbit = st.orbitTarget = 0; st.tilt = 0;
     },
+    orbitTo(v) { st.orbitTarget = v; st.orbit = v; },
   };
 }
 
