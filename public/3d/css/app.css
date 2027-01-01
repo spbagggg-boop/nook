@@ -1,0 +1,249 @@
+/* Nook 3D · 달빛 초원 — 가로모드(844×390 주력, 1280×720 데스크톱) 글래스 UI. 세리프 없음(Pretendard Variable). */
+@font-face {
+  font-family: 'Pretendard Variable';
+  src: url('../fonts/PretendardVariable.woff2') format('woff2-variations');
+  font-weight: 45 920;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --ink: #f4eedd;
+  --ink-dim: rgba(236, 234, 224, 0.7);
+  --ink-faint: rgba(226, 232, 246, 0.46);
+  --amber: #f3c579;
+  --amber-soft: rgba(243, 197, 121, 0.18);
+  --line: rgba(186, 212, 255, 0.17);
+  --glass: linear-gradient(180deg, rgba(15, 28, 56, 0.6), rgba(6, 13, 28, 0.56));
+  --sans: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+  background: #040915; color: var(--ink);
+  font-family: var(--sans); font-weight: 500;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  user-select: none; -webkit-user-select: none; touch-action: none;
+  overscroll-behavior: none;
+}
+button { font-family: var(--sans); color: inherit; border: none; background: none; padding: 0; cursor: pointer; }
+img { -webkit-user-drag: none; }
+
+#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; outline: none; }
+#stage.dragging { cursor: grabbing; }
+#vignette {
+  position: fixed; inset: 0; pointer-events: none; z-index: 2;
+  background:
+    radial-gradient(130% 95% at 50% 44%, rgba(0, 0, 0, 0) 52%, rgba(2, 6, 16, 0.42) 100%),
+    linear-gradient(180deg, rgba(2, 6, 16, 0.42) 0%, rgba(2, 6, 16, 0) 18%, rgba(2, 6, 16, 0) 80%, rgba(2, 6, 16, 0.4) 100%);
+}
+
+.glass {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(14px) saturate(1.25);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+/* ───────── 로더 ───────── */
+#loader {
+  position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  background: radial-gradient(90% 80% at 50% 42%, #0d1d3c 0%, #060d1e 55%, #030712 100%);
+  transition: opacity 0.45s ease, visibility 0.45s ease;
+}
+#loader.hide { opacity: 0; visibility: hidden; pointer-events: none; }
+.ld-mark { display: flex; align-items: center; gap: 12px; }
+.ld-moon { width: 30px; height: 30px; filter: drop-shadow(0 0 10px rgba(246, 213, 148, 0.55)); }
+.ld-word { font-size: 30px; font-weight: 650; letter-spacing: 0.34em; padding-left: 0.34em; color: var(--ink); }
+.ld-sub { font-size: 12px; letter-spacing: 0.32em; padding-left: 0.32em; color: var(--ink-dim); }
+.ld-bar { width: 150px; height: 2px; margin-top: 12px; border-radius: 2px; background: rgba(190, 215, 255, 0.16); overflow: hidden; }
+.ld-bar i { display: block; height: 100%; width: 0%; border-radius: 2px; background: linear-gradient(90deg, #7fb2ff, #f6d594); transition: width 0.25s ease; }
+
+/* ───────── 상단 바 ───────── */
+#topBar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 0 14px; pointer-events: none;
+}
+#topBar > * { pointer-events: auto; }
+.brand { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 13px 0 11px; border-radius: 999px; transition: opacity 0.35s ease, transform 0.35s ease; }
+.brand-dot { width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 36% 34%, #fff7df 0%, #f3c579 55%, #b9813a 100%); box-shadow: 0 0 10px rgba(243, 197, 121, 0.65); }
+.brand-word { font-size: 12px; font-weight: 650; letter-spacing: 0.22em; }
+.brand-sub { font-size: 11px; letter-spacing: 0.06em; color: var(--ink-dim); padding-left: 2px; }
+body.room .brand { opacity: 0; transform: translateY(-6px); pointer-events: none; }
+
+.icon-btn { width: 36px; height: 36px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--ink); transition: background 0.2s, transform 0.15s, border-color 0.2s; }
+.icon-btn:hover { background: rgba(30, 52, 92, 0.66); }
+.icon-btn:active { transform: scale(0.94); }
+.icon-btn svg { width: 18px; height: 18px; }
+.icon-btn .ic-off { display: none; }
+body.muted .icon-btn .ic-on { display: none; }
+body.muted .icon-btn .ic-off { display: block; color: var(--ink-dim); }
+
+/* ───────── 방 상단 바 ───────── */
+#roomBar {
+  position: fixed; top: calc(10px + env(safe-area-inset-top, 0px)); left: 14px; z-index: 11;
+  display: flex; align-items: center; gap: 10px; padding: 5px 12px 5px 5px; border-radius: 999px;
+  transition: opacity 0.4s ease, transform 0.4s ease; max-width: calc(100vw - 78px);
+}
+#roomBar.off { opacity: 0; transform: translateY(-8px); pointer-events: none; }
+#btnBack { display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 0 12px 0 7px; border-radius: 999px; background: rgba(243, 197, 121, 0.14); border: 1px solid rgba(243, 197, 121, 0.28); color: var(--amber); font-size: 12px; font-weight: 600; letter-spacing: 0.01em; transition: background 0.2s; }
+#btnBack:hover { background: rgba(243, 197, 121, 0.24); }
+#btnBack svg { width: 16px; height: 16px; }
+.rb-title { display: flex; flex-direction: column; line-height: 1.12; }
+.rb-title b { font-size: 13px; font-weight: 650; letter-spacing: 0.01em; }
+.rb-title span { font-size: 10px; color: var(--ink-dim); letter-spacing: 0.02em; }
+.rb-tag { font-size: 9px; font-weight: 600; letter-spacing: 0.1em; color: var(--amber); padding: 3px 8px; border-radius: 999px; border: 1px solid rgba(243, 197, 121, 0.36); white-space: nowrap; }
+
+/* ───────── 오행 문 라벨 ───────── */
+#gateLabels { position: fixed; inset: 0; z-index: 9; pointer-events: none; }
+.gate-label {
+  position: absolute; transform: translate(-50%, -100%); pointer-events: auto;
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 10px 5px 9px; border-radius: 999px; white-space: nowrap;
+  background: rgba(6, 13, 28, 0.58); border: 1px solid rgba(190, 215, 255, 0.2);
+  backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+  transition: opacity 0.3s ease, background 0.2s ease, border-color 0.2s ease;
+  will-change: left, top, opacity;
+}
+.gate-label::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 1px; height: 8px; background: linear-gradient(180deg, var(--el), transparent); transform: translateX(-50%); opacity: 0.7; }
+.gate-label:hover { background: rgba(16, 32, 62, 0.82); border-color: var(--el); }
+.gate-label .gl-name { font-size: 11.5px; font-weight: 650; letter-spacing: 0.01em; color: var(--ink); line-height: 1; }
+.gl-arrow { font-size: 13px; line-height: 1; color: var(--ink-dim); margin-top: -1px; }
+.gl-dot { width: 6.5px; height: 6.5px; border-radius: 50%; background: var(--el); box-shadow: 0 0 9px var(--el), 0 0 2px var(--el); }
+.gate-label.hidden { opacity: 0; pointer-events: none; }
+
+/* ───────── 힌트 ───────── */
+#hint {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 8;
+  padding: 8px 16px; border-radius: 999px; font-size: 11px; letter-spacing: 0.01em; color: var(--ink-dim);
+  white-space: nowrap; transition: opacity 0.7s ease, transform 0.7s ease; cursor: pointer;
+}
+#hint.off { opacity: 0; transform: translate(-50%, 8px); pointer-events: none; }
+body.room #hint { opacity: 0; pointer-events: none; }
+
+/* ───────── 조이스틱 ───────── */
+#joyZone {
+  position: fixed; left: 0; bottom: 0; z-index: 12; width: 190px; height: 196px;
+  display: flex; align-items: flex-end; justify-content: flex-start;
+  padding: 0 0 calc(16px + env(safe-area-inset-bottom, 0px)) 18px;
+  touch-action: none; transition: opacity 0.35s ease, transform 0.35s ease;
+}
+#joy {
+  position: relative; width: 112px; height: 112px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 40%, rgba(130, 172, 255, 0.2), rgba(7, 15, 34, 0.5) 72%);
+  border: 1px solid rgba(190, 215, 255, 0.3);
+  box-shadow: inset 0 0 26px rgba(94, 146, 255, 0.18), 0 8px 20px rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+#joy::before { content: ''; position: absolute; inset: 15px; border-radius: 50%; border: 1px dashed rgba(190, 215, 255, 0.17); }
+#joy.on { border-color: rgba(214, 232, 255, 0.62); box-shadow: inset 0 0 30px rgba(120, 170, 255, 0.28), 0 8px 22px rgba(0, 0, 0, 0.4); }
+.joy-tick { position: absolute; width: 0; height: 0; opacity: 0.5; }
+.joy-tick.n { top: 8px; left: 50%; margin-left: -4px; border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 5px solid rgba(224, 236, 255, 0.75); }
+.joy-tick.s { bottom: 8px; left: 50%; margin-left: -4px; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid rgba(224, 236, 255, 0.5); }
+.joy-tick.e { right: 8px; top: 50%; margin-top: -4px; border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 5px solid rgba(224, 236, 255, 0.5); }
+.joy-tick.w { left: 8px; top: 50%; margin-top: -4px; border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-right: 5px solid rgba(224, 236, 255, 0.5); }
+#joyKnob {
+  position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; border-radius: 50%;
+  background: radial-gradient(circle at 36% 30%, #fdf7e7 0%, #d5e0f4 52%, #859dc9 100%);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.45), 0 0 20px rgba(160, 200, 255, 0.36), inset 0 -3px 6px rgba(40, 66, 112, 0.35);
+  transform: translate(-50%, -50%); pointer-events: none; transition: transform 0.1s linear;
+}
+#joy.on #joyKnob { transition: none; }
+body.room #joyZone, body.closet-open #joyZone { opacity: 0; transform: translateY(14px); pointer-events: none; }
+
+/* ───────── 옷장 버튼 ───────── */
+#btnCloset {
+  position: fixed; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 12;
+  display: inline-flex; align-items: center; gap: 7px; height: 44px; padding: 0 15px 0 13px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 650; letter-spacing: 0.02em; color: var(--ink);
+  transition: opacity 0.35s ease, transform 0.2s ease, background 0.2s ease; cursor: pointer;
+}
+#btnCloset:hover { background: linear-gradient(180deg, rgba(26, 46, 86, 0.7), rgba(10, 20, 40, 0.66)); }
+#btnCloset:active { transform: scale(0.96); }
+#btnCloset svg { width: 18px; height: 18px; color: var(--amber); }
+#btnCloset em { font-style: normal; font-size: 9.5px; font-weight: 700; letter-spacing: 0.02em; padding: 2px 6px; border-radius: 999px; background: var(--amber-soft); border: 1px solid rgba(243, 197, 121, 0.35); color: var(--amber); }
+body.room #btnCloset, body.closet-open #btnCloset { opacity: 0; transform: translateY(10px); pointer-events: none; }
+
+/* ───────── 페이드 ───────── */
+#fade { position: fixed; inset: 0; z-index: 50; background: #030712; opacity: 0; pointer-events: none; will-change: opacity; }
+
+/* ───────── 옷장 시트 ───────── */
+#closetSheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  height: min(77vh, 344px); padding: 9px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  border-radius: 22px 22px 0 0; border-bottom: none;
+  display: flex; flex-direction: column;
+  background: linear-gradient(180deg, rgba(12, 24, 50, 0.86), rgba(4, 10, 22, 0.92));
+  backdrop-filter: blur(20px) saturate(1.3); -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  transform: translateY(104%); opacity: 0; pointer-events: none;
+  transition: transform 0.4s cubic-bezier(0.22, 0.82, 0.26, 1), opacity 0.4s ease;
+  will-change: transform, opacity;
+  box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.45);
+}
+#closetSheet.open { transform: translateY(0); opacity: 1; pointer-events: auto; }
+.cs-head { display: flex; align-items: center; gap: 10px; height: 28px; margin-bottom: 6px; flex: none; }
+.cs-title { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.cs-title b { font-size: 14px; font-weight: 700; letter-spacing: 0.04em; }
+.cs-title span { font-size: 10.5px; color: var(--amber); font-weight: 600; letter-spacing: 0.02em; }
+.cs-legend { flex: 1; min-width: 0; font-size: 10px; letter-spacing: 0.005em; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-legend b { color: var(--ink); font-weight: 600; }
+#btnClosetClose { flex: none; width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-dim); background: rgba(255, 255, 255, 0.06); transition: background 0.2s; }
+#btnClosetClose:hover { background: rgba(255, 255, 255, 0.14); }
+#btnClosetClose svg { width: 14px; height: 14px; }
+
+#closetGrid {
+  flex: 1; min-height: 0; display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.outfit-card {
+  position: relative; min-height: 0; min-width: 0; display: flex; flex-direction: column; align-items: center;
+  padding: 4px 3px 3px; border-radius: 12px; overflow: hidden; text-align: center;
+  background: linear-gradient(180deg, rgba(34, 54, 92, 0.42), rgba(10, 18, 36, 0.52));
+  border: 1px solid rgba(170, 200, 255, 0.13);
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.14s ease;
+}
+.outfit-card:hover { border-color: rgba(190, 215, 255, 0.4); background: linear-gradient(180deg, rgba(44, 68, 112, 0.52), rgba(12, 22, 44, 0.6)); }
+.outfit-card:active { transform: scale(0.97); }
+.outfit-card.active {
+  border-color: rgba(243, 197, 121, 0.78);
+  background: linear-gradient(180deg, rgba(66, 52, 28, 0.55), rgba(16, 20, 32, 0.6));
+  box-shadow: 0 0 0 1px rgba(243, 197, 121, 0.24), 0 6px 16px rgba(0, 0, 0, 0.32), inset 0 0 20px rgba(243, 197, 121, 0.09);
+}
+.oc-num { position: absolute; top: 3px; left: 4px; z-index: 2; font-size: 8.5px; font-weight: 700; letter-spacing: 0.01em; line-height: 1.35; padding: 0 4px; border-radius: 6px; color: rgba(236, 242, 255, 0.78); background: rgba(4, 10, 22, 0.6); }
+.outfit-card.active .oc-num { color: #201607; background: var(--amber); }
+.oc-badge { position: absolute; top: 3px; right: 3px; z-index: 2; font-size: 6.5px; font-weight: 700; line-height: 1.5; padding: 0 4px; border-radius: 6px; color: #201607; background: var(--amber); letter-spacing: 0.02em; }
+.oc-thumb { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
+.oc-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.42)); pointer-events: none; }
+.outfit-card:not(.active) .oc-thumb img { opacity: 0.84; filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.42)) saturate(0.86) brightness(0.93); }
+.oc-txt { flex: none; display: flex; flex-direction: column; align-items: center; line-height: 1.08; margin-top: 2px; max-width: 100%; }
+.oc-txt b { font-size: 8px; font-weight: 650; letter-spacing: 0.01em; color: var(--ink-dim); }
+.oc-txt small { font-size: 6.5px; font-weight: 500; letter-spacing: -0.02em; color: var(--ink-faint); line-height: 1.05; }
+.outfit-card.active .oc-txt b { color: var(--amber); }
+.outfit-card.active .oc-txt small { color: rgba(243, 197, 121, 0.78); }
+
+/* ───────── 토스트 ───────── */
+#toast {
+  position: fixed; left: 50%; bottom: 70px; transform: translate(-50%, 8px); z-index: 45;
+  padding: 8px 15px; border-radius: 999px; font-size: 11.5px; letter-spacing: 0.01em;
+  background: rgba(8, 16, 34, 0.86); border: 1px solid rgba(186, 212, 255, 0.22); color: var(--ink);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  opacity: 0; pointer-events: none; transition: opacity 0.25s ease, transform 0.25s ease; white-space: nowrap;
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+body.room #toast { bottom: 26px; }
+
+/* ───────── 좁은 화면(세로/작은 창) 보정 ───────── */
+@media (max-width: 700px) {
+  #closetGrid { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: 108px; overflow-y: auto; }
+  .cs-legend { font-size: 9px; }
+  #hint { display: none; }
+}
+@media (max-height: 340px) {
+  #hint { display: none; }
+}
