@@ -238,9 +238,12 @@ body[data-screen="deck"] #bgDeck, body[data-screen="deck"] .deck-scrim { transfo
   touch-action: pan-y;
 }
 
-/* 글씨 영역 — 모든 슬라이드 같은 기준선 top 368 · left 26 에서 시작, 넘치면 자연스러운 세로 스크롤 */
+/* 글씨 영역 — 모든 슬라이드 같은 기준선 · left 26 에서 시작, 넘치면 자연스러운 세로 스크롤
+   390×844 표준 화면에서는 top 368px 그대로. 그보다 짧은 화면(아이폰 인앱 브라우저처럼 주소창·툴바에 높이를 뺏긴 화면)에서는
+   기준선이 화면 높이에 비례해 함께 내려와(43.6dvh = 844에서 368px) 달·구름·오행 문은 남기고 본문이 들어갈 곳을 넓힌다 */
 .scroller {
   position: absolute; left: 0; right: 0; top: 368px; bottom: 30px;
+  top: clamp(210px, 43.6dvh, 368px);
   overflow-y: auto; overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
@@ -250,18 +253,19 @@ body[data-screen="deck"] #bgDeck, body[data-screen="deck"] .deck-scrim { transfo
 }
 .scroller::-webkit-scrollbar { display: none; }
 
-/* 위·아래 페이드 힌트 — 더 읽을 내용이 있는 쪽에서 글씨만 마스크로 부드럽게 사라진다 (배경은 그대로 비친다) */
+/* 위·아래 페이드 힌트 — 더 읽을 내용이 있는 쪽에서 글씨 끝만 살짝 스며들 듯 사라진다 (배경은 그대로 비친다)
+   위쪽은 10px만: 한 줄이 반토막 나 듯 지워지지 않고, 스크롤을 내려도 첫 줄이 그대로 읽힌다 */
 .slide.can-down .scroller {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent 100%);
 }
 .slide.can-up .scroller {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 28px, #000 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 28px, #000 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 100%);
 }
 .slide.can-up.can-down .scroller {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 28px, #000 calc(100% - 26px), transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 28px, #000 calc(100% - 26px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 22px), transparent 100%);
 }
 
 /* 활자 — 왼쪽 기준선 하나, 모든 슬라이드 같은 top·left 에서 시작.
@@ -445,3 +449,80 @@ body.fx-paused .sheen, body.fx-paused .hr-sheen { animation-play-state: paused; 
   opacity: 0; pointer-events: none; transition: opacity .3s ease, transform .3s ease; z-index: 99;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* =========================================================
+   짧은 화면 보정 — 아이폰 인앱 브라우저(상단 주소바 + 하단 툴바)처럼 높이가 844보다 짧은 화면
+   기준선(top)은 위 .scroller 의 43.6dvh 가 화면 높이에 비례해 이미 내려오고,
+   여기서는 활자 크기와 사이 여백만 살짝 조여 ① 핵심 성향이 첫 진입 한 화면에 위쪽 잘림 없이 들어오게 한다
+   ========================================================= */
+@media (max-height: 760px) {
+  .scroller { bottom: 28px; padding-bottom: 14px; }
+  .kicker { margin-bottom: 4px; }
+  .pg-title { font-size: 36px; margin-bottom: 8px; }
+  .pg-title.sm { font-size: 25px; margin-bottom: 8px; }
+  .tags { margin-bottom: 11px; }
+  .pg-line { font-size: 14.2px; line-height: 1.62; }
+  .pg-line + .pg-line { margin-top: 6px; font-size: 13.9px; }
+
+  .sh-item + .sh-item { margin-top: 18px; padding-top: 14px; }
+  .sh-name { font-size: 32px; }
+  .slide-p2.many .sh-name { font-size: 30px; }
+  .sh-desc { font-size: 14px; line-height: 1.62; }
+  .sh-more { font-size: 13.2px; line-height: 1.58; }
+
+  .stat-row { padding: 3px 0 2.6px; }
+  .sr-val { font-size: 22px; }
+  .sr-read { font-size: 13.2px; line-height: 1.56; }
+  .stat-tips { margin-top: 10px; padding-top: 10px; }
+  .stat-tips li { font-size: 13px; line-height: 1.56; }
+
+  .slide-p4 .pg-title.sm { font-size: 24px; margin-bottom: 6px; }
+  .sec { margin-top: 11px; }
+  .prose { font-size: 13.1px; line-height: 1.6; margin-bottom: 6px; }
+
+  .ig-row { padding: 6px 0 5px; }
+  .slide-p5 .prose { font-size: 13.3px; line-height: 1.6; }
+  .slide-p5 .hr-sheen { margin: 11px 0 8px; }
+  .p5-fortune { font-size: 23px; }
+  .td-row { font-size: 13.3px; line-height: 1.58; margin-bottom: 6px; }
+  .pg-fine { margin-top: 11px; font-size: 12.2px; }
+}
+
+/* 그보다 더 짧은 화면(높이 600 이하, 아이폰 인앱 브라우저 실측 약 505~560) — 기준선을 39dvh까지 더 내리고 활자를 한 단계 더 조인다 */
+@media (max-height: 600px) {
+  .scroller { top: clamp(176px, 39dvh, 236px); bottom: 24px; padding-bottom: 10px; }
+  .kicker { font-size: 10.4px; letter-spacing: .26em; margin-bottom: 3px; }
+  .pg-title { font-size: 31px; line-height: 1.1; margin-bottom: 5px; }
+  .pg-title.sm { font-size: 22px; margin-bottom: 6px; }
+  .tags { font-size: 12px; margin-bottom: 7px; }
+  .pg-line { font-size: 13.4px; line-height: 1.52; }
+  .pg-line + .pg-line { margin-top: 5px; font-size: 13.2px; }
+
+  .sh-item + .sh-item { margin-top: 15px; padding-top: 12px; }
+  .sh-name { font-size: 28px; }
+  .slide-p2.many .sh-name { font-size: 27px; }
+  .sh-tag { font-size: 13px; }
+  .sh-basis { font-size: 11.8px; line-height: 1.55; margin-bottom: 6px; }
+  .sh-desc { font-size: 13.2px; line-height: 1.56; margin-bottom: 6px; }
+  .sh-more { font-size: 12.6px; line-height: 1.52; }
+
+  .stat-row { padding: 2.4px 0 2px; }
+  .sr-ko { font-size: 13.6px; }
+  .sr-val { font-size: 20px; }
+  .sr-read { font-size: 12.6px; line-height: 1.5; }
+  .stat-tips { margin-top: 8px; padding-top: 8px; }
+  .stat-tips li { font-size: 12.5px; line-height: 1.5; }
+
+  .slide-p4 .pg-title.sm { font-size: 21px; margin-bottom: 5px; }
+  .sec { margin-top: 9px; }
+  .sec-head { font-size: 11px; margin-bottom: 4px; }
+  .prose { font-size: 12.6px; line-height: 1.54; margin-bottom: 5px; }
+
+  .ig-row { padding: 5px 0 4px; }
+  .ig-names { font-size: 15px; }
+  .slide-p5 .prose { font-size: 12.7px; line-height: 1.54; }
+  .slide-p5 .hr-sheen { margin: 9px 0 7px; }
+  .p5-fortune { font-size: 20px; }
+  .td-row { font-size: 12.7px; line-height: 1.52; margin-bottom: 5px; }
+  .pg-fine { margin-top: 9px; font-size: 11.6px; line-height: 1.5; }
+}
