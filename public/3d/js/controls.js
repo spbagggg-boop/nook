@@ -58,13 +58,18 @@ export class Controls {
     joyZone.addEventListener('lostpointercapture', joyEnd);
 
     // ── 캔버스: 궤도 회전 · 핀치 줌 ──
+    // v7.1: canvas 위에서만 받지 않고 window에서 받는다 — 가장자리·비네트·빈 라벨 영역에서
+    //       시작한 손가락도 핀치 두 손가락으로 추적하고, 버튼·조이스틱·트레이 위에서 시작한
+    //       포인터는 가로채지 않는다(옛 joyZone 판·UI 버튼과 핀치가 서로 뺏기지 않게).
     const dist = () => {
       const a = [...this.pointers.values()];
       return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
     };
-    canvas.addEventListener('pointerdown', (e) => {
+    const isUiTarget = (t) => !!(t && t.closest && t.closest('button, #joy, .tray, #closetSheet, #roomBar, #topBar'));
+    const down = (e) => {
       if (!this.orbitEnabled) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (isUiTarget(e.target)) return;
       this.onGesture();
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
@@ -76,8 +81,8 @@ export class Controls {
         this.dragId = null;
         this.pinchPrev = dist();
       }
-    });
-    canvas.addEventListener('pointermove', (e) => {
+    };
+    const move = (e) => {
       const p = this.pointers.get(e.pointerId);
       if (!p) return;
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
@@ -92,7 +97,7 @@ export class Controls {
       } else if (this.dragId === e.pointerId) {
         this.onOrbit(dx, dy);
       }
-    });
+    };
     const up = (e) => {
       if (!this.pointers.has(e.pointerId)) return;
       this.pointers.delete(e.pointerId);
@@ -110,9 +115,30 @@ export class Controls {
         this.orbitDragging = true;
       }
     };
-    canvas.addEventListener('pointerup', up);
-    canvas.addEventListener('pointercancel', up);
+    window.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
     canvas.addEventListener('lostpointercapture', up);
+
+    // ── iOS Safari 핀치: 페이지(visual viewport) 확대를 막고, 포인터 이벤트 핀치가 들어오지 않는
+    //    경우에는 gesturechange(누적 scale)를 증분으로 바꿔 같은 줌을 적용한다 ──
+    let gScale = 1;
+    document.addEventListener('gesturestart', (e) => { gScale = 1; e.preventDefault(); }, { passive: false });
+    document.addEventListener('gesturechange', (e) => {
+      e.preventDefault();
+      if (!this.orbitEnabled) return;
+      const s = e.scale || 1;
+      if (this.pointers.size >= 2) { gScale = s; return; } // 포인터 핀치가 이미 처리 중 → 이중 적용 금지
+      if (gScale > 0 && s > 0) this.onZoom(Math.max(0.7, Math.min(1.4, gScale / s)));
+      gScale = s;
+      this.onGesture();
+    }, { passive: false });
+    document.addEventListener('gestureend', (e) => { gScale = 1; e.preventDefault(); }, { passive: false });
+    // 두 손가락 터치 이동은 브라우저 스크롤·페이지 확대로 넘기지 않는다(한 손가락은 그대로 통과)
+    window.addEventListener('touchmove', (e) => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+    // iOS 더블탭 확대 방지
+    document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
 
     // ── 휠 줌 ──
     canvas.addEventListener('wheel', (e) => {
