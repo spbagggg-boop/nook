@@ -1,0 +1,631 @@
+/* Nook 3D · 달빛 초원 — main: 렌더러·카메라·이동·전환(0.4s)·문/옷장/사운드 연결 + 검증용 window.__nook */
+import * as THREE from 'three';
+import { buildNightEnv, radialGlowTexture } from './env.js';
+import { MeadowWorld, GATES, MEADOW_RADIUS, GATE_TRIGGER } from './world.js';
+import { RoomStage, ROOM_INFO } from './rooms.js';
+import { Character, CHAR_FACE_Y, CHAR_BODY_Y, CHAR_HEIGHT, GESTURE_IDS } from './character.js';
+import { Controls } from './controls.js';
+import { NookAudio } from './audio.js';
+import { Closet } from './closet.js';
+
+const $ = (s) => document.querySelector(s);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const TRANSITION_DUR = 0.4;
+const MAX_SPEED = 2.9;
+
+const el = {
+  canvas: $('#stage'), loader: $('#loader'), ldFill: $('#ldFill'),
+  topBar: $('#topBar'), brand: $('#brand'), btnMute: $('#btnMute'),
+  roomBar: $('#roomBar'), btnBack: $('#btnBack'), roomTitle: $('#roomTitle'), roomSub: $('#roomSub'),
+  gateLabels: $('#gateLabels'), hint: $('#hint'),
+  joyZone: $('#joyZone'), joy: $('#joy'), joyKnob: $('#joyKnob'),
+  btnCloset: $('#btnCloset'), btnClosetClose: $('#btnClosetClose'),
+  closetSheet: $('#closetSheet'), closetGrid: $('#closetGrid'),
+  fade: $('#fade'), toast: $('#toast'),
+};
+
+const S = {
+  ready: false, mode: 'meadow', activeRoom: null,
+  time: 0, frames: 0, fps: 0, calls: 0, triangles: 0,
+  capture: false, transition: null, lastTransition: null,
+  hintAuto: true, gateCooldown: 0.4,
+};
+
+let renderer, camera, sceneEnv, world, rooms, char, controls, audio, closet;
+let charFx, blobShadow, groundRing;
+let fadeVal = 0;
+let capture = false;
+let lastFrame = performance.now(), fpsT = performance.now(), fpsFrames = 0;
+const cam = { yaw: 0.10, pitch: 0.10, dist: 8.2, distTarget: 8.2, targetY: 0.82, vyaw: 0, vpitch: 0 };
+let meadowView = null;
+const vel = { x: 0, z: 0, heading: 0 };
+let toastTimer = null;
+let lastGateEls = new Map();
+let tr = null;
+let lastJoyEnabled = null, lastOrbitEnabled = null;
+
+const gateById = Object.fromEntries(GATES.map((g) => [g.id, g]));
+
+async function waitFont() {
+  // 룬(목·화·토·금·수) 텍스처를 그리기 전에 Pretendard Variable 한글 글리프가 실제로 준비될 때까지 기다린다
+  const spec = '800 118px "Pretendard Variable"';
+  try {
+    for (let i = 0; i < 80; i++) {
+      try { await document.fonts.load(spec, '목화토금수'); } catch (e) { /* noop */ }
+      if (document.fonts.check(spec, '목화토금수')) break;
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    await document.fonts.ready;
+  } catch (e) { /* 폴트 폴백 */ }
+}
+
+async function boot() {
+  // 0) 폰트( Pretendard ) 준비 — 룬 텍스처가 같은 글꼴로 그려지도록
+  await waitFont();
+  if (el.ldFill) el.ldFill.style.width = '12%';
+
+  // 1) 렌더러
+  renderer = new THREE.WebGLRenderer({ canvas: el.canvas, antialias: true, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.04;
+  renderer.setClearColor(0x040915, 1);
+  resize();
+  camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.05, 420);
+
+  // 2) 치트키 #2 — 야간 호수 HDR 환경맵(PMREM)
+  const envTex = buildNightEnv(renderer);
+  if (el.ldFill) el.ldFill.style.width = '30%';
+
+  // 3) 무대
+  world = new MeadowWorld();
+  world.scene.environment = envTex;
+  world.scene.environmentIntensity = 0.85;
+  world.setDpr(renderer.getPixelRatio());
+  rooms = new RoomStage(envTex);
+  rooms.setDpr(renderer.getPixelRatio());
+  if (el.ldFill) el.ldFill.style.width = '48%';
+
+  // 4) 실제 .glb 캐릭터
+  char = new Character();
+  const info = await char.load('assets/nook_outfit10_trellis.glb', (p) => {
+    if (el.ldFill) el.ldFill.style.width = (48 + p * 44).toFixed(0) + '%';
+  });
+  world.scene.add(char.root);
+  char.root.position.set(0, 0, 0);
+  char.root.rotation.y = 0; // 정면(+Z) → 카메라(+Z)와 마주봄
+  vel.heading = 0;
+
+  // 발밑 부드러운 그림자 + 은은한 달빛 고리 (초원에서만)
+  charFx = new THREE.Group();
+  const shadowTex = radialGlowTexture(128, [[0, 1], [0.4, 0.78], [0.78, 0.26], [1, 0]]);
+  blobShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.15, 0.92).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: shadowTex, color: 0x000000, transparent: true, opacity: 0.62, depthWrite: false })
+  );
+  blobShadow.position.y = 0.021;
+  charFx.add(blobShadow);
+  groundRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.52, 0.60, 64).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xfbecb1, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  groundRing.position.y = 0.028;
+  charFx.add(groundRing);
+  world.scene.add(charFx);
+
+  // 5) 사운드 (절차적 WebAudio)
+  audio = new NookAudio();
+
+  // 6) 옷장
+  closet = new Closet({
+    sheet: el.closetSheet, grid: el.closetGrid,
+    onOpenChange: (open) => {
+      document.body.classList.toggle('closet-open', open);
+      if (open) { audio.ui('open'); controls.setJoy(0, 0); }
+      else audio.ui('close');
+      el.btnCloset.setAttribute('aria-label', open ? '옷장 닫기' : '옷장 열기');
+    },
+    onPick: (n, active, name) => {
+      if (active) { audio.ui('tap'); showToast('10번 · 먹빛 비대칭 망토를 입고 있어요'); }
+      else { audio.ui('deny'); showToast(`${n}번 옷은 준비 중 (0원 3D 변환 대기)`); }
+    },
+  });
+
+  // 7) 입력
+  controls = new Controls({
+    canvas: el.canvas, joyZone: el.joyZone, joy: el.joy, knob: el.joyKnob,
+    onGesture: () => { audio.resume(); },
+    onOrbit: (dx, dy) => {
+      if (S.transition && S.transition.active) return;
+      cam.yaw -= dx * 0.0075;
+      cam.pitch = clamp(cam.pitch + dy * 0.0046, -0.05, 1.02);
+      cam.vyaw = -dx * 0.0075; cam.vpitch = dy * 0.0046;
+    },
+    onOrbitEnd: () => { /* 관성은 sim에서 감쇠 */ },
+    onZoom: (factor) => {
+      if (S.transition && S.transition.active) return;
+      cam.distTarget = clamp(cam.distTarget * factor, 0.8, 12.5);
+      cam.vyaw = 0; cam.vpitch = 0;
+    },
+  });
+
+  // 8) 버튼·문 라벨·페이드
+  buildGateLabels();
+  bindUi();
+  window.addEventListener('resize', resize);
+
+  audio.playScene('meadow');
+
+  // 9) 첫 화면 준비 완료
+  renderer.compile(world.scene, camera);
+  sim(0.016, true);          // 카메라·라벨 첫 계산
+  render();
+  if (el.ldFill) el.ldFill.style.width = '100%';
+  S.ready = true;
+  window.__nook.ready = true;
+  document.body.classList.remove('loading');
+  document.body.classList.add('ready');
+  setTimeout(() => el.loader.classList.add('hide'), 120);
+  lastFrame = performance.now(); fpsT = performance.now();
+  requestAnimationFrame(tick);
+  return info;
+}
+
+/* ───────────────────────── UI 바인딩 ───────────────────────── */
+function bindUi() {
+  el.btnMute.addEventListener('click', () => {
+    audio.resume();
+    const m = audio.toggleMute();
+    document.body.classList.toggle('muted', m);
+    el.btnMute.setAttribute('aria-label', m ? '소리 켜기' : '소리 끄기');
+    el.btnMute.title = m ? '소리 켜기' : '소리 끄기';
+    if (!m) audio.ui('tap');
+    showToast(m ? '소리 꺼짐' : '소리 켜짐');
+  });
+  el.btnCloset.addEventListener('click', () => {
+    audio.resume();
+    if (S.transition && S.transition.active) return;
+    if (S.mode !== 'meadow') return;
+    closet.setOpen(!closet.isOpen);
+  });
+  el.btnClosetClose.addEventListener('click', () => closet.setOpen(false));
+  el.btnBack.addEventListener('click', () => { audio.resume(); exitRoom(); });
+  // 옷장 시트 바깥(위쪽 초원)을 누르면 닫기
+  el.canvas.addEventListener('pointerdown', () => { if (closet.isOpen) closet.setOpen(false); });
+  el.joyZone.addEventListener('pointerdown', () => { if (closet.isOpen) closet.setOpen(false); });
+  el.hint.addEventListener('click', () => hideHint());
+}
+
+function buildGateLabels() {
+  for (const g of GATES) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'gate-label hidden';
+    b.dataset.id = g.id;
+    b.style.setProperty('--el', g.color);
+    b.setAttribute('aria-label', `${g.name} — ${g.sub}, 들어가기`);
+    b.title = `${g.sub} · 들어가기`;
+    b.innerHTML = `<i class="gl-dot"></i><span class="gl-name">${g.name}</span><span class="gl-arrow">›</span>`;
+    b.addEventListener('click', () => {
+      audio.resume();
+      if (S.mode !== 'meadow' || (S.transition && S.transition.active) || closet.isOpen) return;
+      enterRoom(g.id);
+    });
+    el.gateLabels.appendChild(b);
+    lastGateEls.set(g.id, b);
+  }
+}
+
+function showToast(msg) {
+  el.toast.textContent = msg;
+  el.toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.toast.classList.remove('show'), 2200);
+}
+
+function hideHint() {
+  S.hintAuto = false;
+  el.hint.classList.add('off');
+}
+
+function resize() {
+  if (!renderer) return;
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(w, h, false);
+  if (camera) { camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  const dpr = renderer.getPixelRatio();
+  if (world) world.setDpr(dpr);
+  if (rooms) rooms.setDpr(dpr);
+}
+
+/* ───────────────────────── 0.4초 페이드 전환 ───────────────────────── */
+function startTransition(kind, id, swapFn) {
+  if (S.transition && S.transition.active) return;
+  const wall0 = performance.now();
+  S.transition = { active: true, phase: 'out', t: 0, dur: TRANSITION_DUR, kind, id, swapFn, wall0, wallMid: 0 };
+  el.fade.style.pointerEvents = 'auto';
+  if (kind === 'enter') audio.ui('gate'); else audio.ui('tap');
+}
+
+function simTransition(dt) {
+  const t = S.transition;
+  if (!t || !t.active) { if (fadeVal !== 0) { fadeVal = 0; el.fade.style.opacity = '0'; } return; }
+  t.t += dt;
+  if (t.phase === 'out') {
+    fadeVal = clamp(t.t / t.dur, 0, 1);
+    if (t.t >= t.dur - 1e-6) {
+      fadeVal = 1;
+      t.wallMid = performance.now();
+      t.outWallMs = t.wallMid - t.wall0;
+      t.swapFn();
+      t.phase = 'in';
+      t.t = 0;
+    }
+  } else {
+    fadeVal = 1 - clamp(t.t / t.dur, 0, 1);
+    if (t.t >= t.dur - 1e-6) {
+      fadeVal = 0;
+      const wallEnd = performance.now();
+      S.lastTransition = {
+        kind: t.kind, id: t.id, duration: t.dur, phases: ['out', 'in'],
+        outWallMs: Math.round(t.outWallMs), inWallMs: Math.round(wallEnd - t.wallMid), wallMs: Math.round(wallEnd - t.wall0),
+        simOut: t.dur, simIn: t.dur, at: Date.now(),
+      };
+      S.transition = null;
+      el.fade.style.pointerEvents = 'none';
+    }
+  }
+  el.fade.style.opacity = fadeVal.toFixed(3);
+}
+
+function setRoomUi(id) {
+  if (id) {
+    const info = ROOM_INFO[id];
+    el.roomTitle.textContent = info.title;
+    el.roomSub.textContent = info.sub;
+    el.roomBar.classList.remove('off');
+    el.roomBar.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('room');
+  } else {
+    el.roomBar.classList.add('off');
+    el.roomBar.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('room');
+  }
+}
+
+function enterRoom(id) {
+  if (S.mode !== 'meadow' || (S.transition && S.transition.active)) return;
+  if (closet.isOpen) closet.setOpen(false);
+  meadowView = { yaw: cam.yaw, pitch: cam.pitch, dist: cam.distTarget, target: cam.distTarget };
+  startTransition('enter', id, () => {
+    if (char.root.parent) char.root.parent.remove(char.root);
+    const room = rooms.rooms[id];
+    room.scene.add(char.root);
+    char.root.position.set(0, 0, 0);
+    char.root.rotation.y = 0;
+    char.play(null);
+    char.setWalk(0);
+    vel.x = 0; vel.z = 0;
+    S.mode = 'room';
+    S.activeRoom = id;
+    audio.playScene(id);
+    setRoomUi(id);
+    // 방 기본 시점
+    cam.yaw = 0.17 + (id === 'water' ? -0.1 : 0); cam.pitch = 0.11; cam.dist = cam.distTarget = 3.2;
+    cam.vyaw = 0; cam.vpitch = 0;
+  });
+}
+
+function exitRoom() {
+  if (S.mode !== 'room' || (S.transition && S.transition.active)) return;
+  const id = S.activeRoom;
+  startTransition('exit', id, () => {
+    if (char.root.parent) char.root.parent.remove(char.root);
+    world.scene.add(char.root);
+    const g = gateById[id];
+    // 문에서 안쪽으로 1.8m 물러난 자리로 — 바로 다시 빨려들지 않게
+    const r = Math.hypot(g.x, g.z);
+    const ix = -g.x / r, iz = -g.z / r;
+    char.root.position.set(g.x + ix * 1.9, 0, g.z + iz * 1.9);
+    char.root.rotation.y = Math.atan2(ix, iz);
+    vel.x = 0; vel.z = 0; vel.heading = char.root.rotation.y;
+    char.play(null); char.setWalk(0);
+    S.mode = 'meadow';
+    S.activeRoom = null;
+    audio.playScene('meadow');
+    setRoomUi(null);
+    if (meadowView) { cam.yaw = meadowView.yaw; cam.pitch = meadowView.pitch; cam.dist = cam.distTarget = meadowView.dist; }
+    cam.vyaw = 0; cam.vpitch = 0;
+    S.gateCooldown = 1.1;
+  });
+}
+
+/* ───────────────────────── 시뮬레이션 (결정적 스텝 가능) ───────────────────────── */
+function sim(dt, first = false) {
+  S.time += dt;
+  const time = S.time;
+
+  simTransition(dt);
+
+  const busy = !!(S.transition && S.transition.active);
+  const canMove = S.mode === 'meadow' && !closet.isOpen && !busy;
+  const joyOn = canMove;
+  const orbitOn = !busy;
+  if (joyOn !== lastJoyEnabled) { controls.setJoyEnabled(joyOn); lastJoyEnabled = joyOn; }
+  if (orbitOn !== lastOrbitEnabled) { controls.setOrbitEnabled(orbitOn); lastOrbitEnabled = orbitOn; }
+
+  // 카메라 궤도 관성
+  if (!controls.orbitDragging) {
+    const decay = Math.pow(0.0025, dt); // 빠르게 잦아듦
+    cam.yaw += cam.vyaw; cam.pitch = clamp(cam.pitch + cam.vpitch, -0.05, 1.02);
+    cam.vyaw *= decay; cam.vpitch *= decay;
+    if (Math.abs(cam.vyaw) < 1e-5) cam.vyaw = 0;
+    if (Math.abs(cam.vpitch) < 1e-5) cam.vpitch = 0;
+  }
+  cam.dist += (cam.distTarget - cam.dist) * (1 - Math.exp(-dt * 12));
+
+  // ── 이동 ──
+  let mv = { x: 0, y: 0, len: 0 };
+  if (canMove) mv = controls.moveVector();
+  const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
+  const rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
+  let dx = fx * mv.y + rx * mv.x, dz = fz * mv.y + rz * mv.x;
+  const dl = Math.hypot(dx, dz);
+  if (dl > 1) { dx /= dl; dz /= dl; }
+  const tvx = dx * MAX_SPEED, tvz = dz * MAX_SPEED;
+  const acc = 1 - Math.exp(-dt * 11);
+  vel.x += (tvx - vel.x) * acc;
+  vel.z += (tvz - vel.z) * acc;
+  if (Math.abs(vel.x) < 0.003) vel.x = 0;
+  if (Math.abs(vel.z) < 0.003) vel.z = 0;
+  const speed = Math.hypot(vel.x, vel.z);
+
+  if (S.mode === 'meadow') {
+    let nx = char.root.position.x + vel.x * dt;
+    let nz = char.root.position.z + vel.z * dt;
+    // 호수 경계(원형 초원 가장자리) 충돌
+    const rr = Math.hypot(nx, nz);
+    if (rr > MEADOW_RADIUS) {
+      nx = (nx / rr) * MEADOW_RADIUS; nz = (nz / rr) * MEADOW_RADIUS;
+      // 경계 바깥 방향 속도 제거
+      const dot = (vel.x * nx + vel.z * nz) / MEADOW_RADIUS;
+      if (dot > 0) { vel.x -= (nx / MEADOW_RADIUS) * dot; vel.z -= (nz / MEADOW_RADIUS) * dot; }
+    }
+    char.root.position.x = nx; char.root.position.z = nz;
+    if (speed > 0.12) {
+      const targetH = Math.atan2(vel.x, vel.z);
+      let d = targetH - vel.heading;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      vel.heading += d * (1 - Math.exp(-dt * 11));
+      char.root.rotation.y = vel.heading;
+    }
+  } else {
+    vel.heading = char.root.rotation.y;
+  }
+  const walkAmt = S.mode === 'meadow' ? clamp(speed / 2.1, 0, 1) : 0;
+  char.setWalk(walkAmt);
+  const stepsBefore = char.steps;
+  char.update(dt, time);
+  if (char.steps > stepsBefore && S.mode === 'meadow') audio.step(clamp(speed / MAX_SPEED, 0.3, 1));
+
+  // ── 무대 업데이트 ──
+  if (S.mode === 'meadow') {
+    world.update(dt, time);
+    // 발밑 그림자·고리
+    charFx.position.set(char.root.position.x, 0, char.root.position.z);
+    const jumpH = Math.max(0, char.anim.position.y);
+    const sq = 1 / (1 + jumpH * 1.2);
+    blobShadow.scale.set(sq, 1, sq);
+    blobShadow.material.opacity = 0.62 * (0.65 + 0.35 * sq);
+    groundRing.rotation.y += dt * 0.25;
+    groundRing.material.opacity = 0.26 + 0.12 * (0.5 + 0.5 * Math.sin(time * 1.4)) + 0.1 * walkAmt;
+    const rs = 1 + 0.04 * Math.sin(time * 1.4);
+    groundRing.scale.set(rs, 1, rs);
+    // 문 앞에 들어가면 자동으로 빨려듦
+    if (S.gateCooldown > 0) S.gateCooldown -= dt;
+    if (!busy && !closet.isOpen && S.gateCooldown <= 0) {
+      for (const g of world.gates) {
+        if (Math.hypot(char.root.position.x - g.pos.x, char.root.position.z - g.pos.y) < GATE_TRIGGER) {
+          enterRoom(g.def.id);
+          break;
+        }
+      }
+    }
+  } else if (S.activeRoom) {
+    rooms.update(S.activeRoom, time);
+  }
+
+  // ── 카메라 ──
+  updateCamera();
+  // 기본 플레이 거리(와이드)에서는 유령/정령 질감(넓은 달빛 림·옅은 베일·살짝 더 비침)이 읽히도록, 클로즈업에서는 0
+  char.setGhost(smoothstep(1.9, 4.6, cam.dist));
+  // ── 문 라벨 투영 ──
+  updateGateLabels();
+  // ── 힌트 자동 숨김 ──
+  if (S.hintAuto && S.time > 7.5) hideHint();
+}
+
+function updateCamera() {
+  const faceK = 1 - smoothstep(1.0, 2.4, cam.dist); // 가까우면 얼굴 높이로
+  cam.targetY = CHAR_BODY_Y + (CHAR_FACE_Y - CHAR_BODY_Y) * faceK;
+  const cx = char.root.position.x, cz = char.root.position.z;
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  const px = cx + Math.sin(cam.yaw) * cp * cam.dist;
+  const pz = cz + Math.cos(cam.yaw) * cp * cam.dist;
+  let py = cam.targetY + sp * cam.dist;
+  py = Math.max(py, 0.12);
+  camera.position.set(px, py, pz);
+  camera.lookAt(cx, cam.targetY, cz);
+  camera.updateMatrixWorld();
+}
+
+const _v = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+function updateGateLabels() {
+  const show = S.mode === 'meadow' && !closet.isOpen && !(S.transition && S.transition.active) && cam.dist > 2.1 && S.ready;
+  const w = window.innerWidth, h = window.innerHeight;
+  for (const g of world.gates) {
+    const b = lastGateEls.get(g.def.id);
+    if (!b) continue;
+    let vis = show;
+    let sx = 0, sy = 0;
+    if (vis) {
+      _v2.copy(g.anchor).applyMatrix4(camera.matrixWorldInverse);
+      if (_v2.z > -0.25) vis = false; // 카메라 등 뒤
+    }
+    if (vis) {
+      _v.copy(g.anchor).project(camera);
+      sx = (_v.x * 0.5 + 0.5) * w;
+      sy = (-_v.y * 0.5 + 0.5) * h;
+      if (_v.z > 1 || sx < 36 || sx > w - 36 || sy < 44 || sy > h - 96) vis = false;
+    }
+    g.screen = { x: Math.round(sx), y: Math.round(sy), visible: vis };
+    if (vis) {
+      b.style.left = sx.toFixed(1) + 'px';
+      b.style.top = sy.toFixed(1) + 'px';
+    }
+    b.classList.toggle('hidden', !vis);
+    b.tabIndex = vis ? 0 : -1;
+  }
+}
+
+function render() {
+  const scene = S.mode === 'room' && S.activeRoom ? rooms.rooms[S.activeRoom].scene : world.scene;
+  renderer.render(scene, camera);
+  S.frames++;
+  fpsFrames++;
+  const info = renderer.info.render;
+  S.calls = info.calls; S.triangles = info.triangles;
+}
+
+function tick(now) {
+  requestAnimationFrame(tick);
+  if (capture) { lastFrame = now; return; }
+  const dt = Math.min(0.25, Math.max(0.0001, (now - lastFrame) / 1000));
+  lastFrame = now;
+  if (S.ready) {
+    sim(dt);
+    render();
+  }
+  if (now - fpsT >= 500) {
+    S.fps = (fpsFrames * 1000) / (now - fpsT);
+    fpsFrames = 0; fpsT = now;
+  }
+}
+
+/* ───────────────────────── 검증·영상용 API ───────────────────────── */
+function getState() {
+  const cs = char.state();
+  const gs = world.gates.map((g) => ({
+    id: g.def.id, el: g.def.el, name: g.def.name, x: g.def.x, z: g.def.z, trigger: GATE_TRIGGER,
+    screenX: g.screen ? g.screen.x : -1, screenY: g.screen ? g.screen.y : -1,
+    visible: !!(g.screen && g.screen.visible),
+    labelHidden: lastGateEls.get(g.def.id)?.classList.contains('hidden') ?? true,
+  }));
+  const room = S.activeRoom ? ROOM_INFO[S.activeRoom] : null;
+  return {
+    ready: S.ready,
+    mode: S.mode,
+    activeRoom: S.activeRoom,
+    time: +S.time.toFixed(2),
+    transition: S.transition ? { active: S.transition.active, phase: S.transition.phase, t: +S.transition.t.toFixed(3), duration: S.transition.dur, kind: S.transition.kind, id: S.transition.id } : { active: false, duration: TRANSITION_DUR },
+    fadeOpacity: +fadeVal.toFixed(3),
+    lastTransition: S.lastTransition,
+    model: char.info,
+    render: {
+      frames: S.frames, fps: +S.fps.toFixed(1), calls: S.calls, triangles: S.triangles,
+      width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio || 1, pixelRatio: renderer ? renderer.getPixelRatio() : 1,
+    },
+    cam: {
+      yaw: +cam.yaw.toFixed(3), pitch: +cam.pitch.toFixed(3), dist: +cam.dist.toFixed(3), distTarget: +cam.distTarget.toFixed(3),
+      targetY: +cam.targetY.toFixed(3), x: +camera.position.x.toFixed(3), y: +camera.position.y.toFixed(3), z: +camera.position.z.toFixed(3),
+    },
+    char: {
+      x: +char.root.position.x.toFixed(3), z: +char.root.position.z.toFixed(3), y: +char.root.position.y.toFixed(3),
+      heading: +char.root.rotation.y.toFixed(3), speed: +Math.hypot(vel.x, vel.z).toFixed(3), ...cs,
+    },
+    audio: audio.getState(),
+    closet: closet.state(),
+    gates: gs,
+    env: {
+      hdri: 'night-lake-hdri-pmrem', pmrem: true, hasEnvironment: !!(world.scene.environment),
+      environmentIntensity: world.scene.environmentIntensity, equirect: 'Float32 512x256 → PMREM',
+    },
+    meadow: { radius: MEADOW_RADIUS, grassCount: world.grass.count, lanterns: world.lanterns.length, gateCount: world.gates.length, fireflies: true, lakeShader: true, skyDome: true, stars: 1100, mountains: 3 },
+    room,
+    translucent: char.translucent ? { ...char.translucent } : null,
+    hint: !el.hint.classList.contains('off'),
+    muted: audio.muted,
+  };
+}
+
+window.__nook = {
+  ready: false,
+  state: getState,
+  setCapture(b) {
+    capture = !!b; S.capture = capture;
+    if (!capture) { lastFrame = performance.now(); fpsT = performance.now(); fpsFrames = 0; }
+    return capture;
+  },
+  advance(dt = 1 / 60, doRender = true) {
+    sim(dt);
+    if (doRender) render();
+    return getState();
+  },
+  getView() { return { yaw: cam.yaw, pitch: cam.pitch, dist: cam.distTarget }; },
+  setView(v = {}) {
+    if (v.yaw != null) cam.yaw = v.yaw;
+    if (v.pitch != null) cam.pitch = clamp(v.pitch, -0.05, 1.02);
+    if (v.dist != null) cam.dist = cam.distTarget = clamp(v.dist, 0.8, 12.5);
+    if (v.distTarget != null) cam.distTarget = clamp(v.distTarget, 0.8, 12.5);
+    cam.vyaw = 0; cam.vpitch = 0;
+    updateCamera();
+    updateGateLabels();
+    return getState().cam;
+  },
+  setChar(o = {}) {
+    if (o.x != null) char.root.position.x = o.x;
+    if (o.z != null) char.root.position.z = o.z;
+    if (o.heading != null) { char.root.rotation.y = o.heading; vel.heading = o.heading; }
+    vel.x = 0; vel.z = 0;
+    updateCamera(); updateGateLabels();
+    return getState().char;
+  },
+  play(id) { char.play(id); return id; },
+  gestures: GESTURE_IDS,
+  enterGate(id) { if (S.mode === 'meadow') enterRoom(id); },
+  exitRoom() { exitRoom(); },
+  openCloset(b = true) { closet.setOpen(!!b); return closet.state(); },
+  setMuted(b) { const m = audio.setMuted(!!b); document.body.classList.toggle('muted', m); return m; },
+  setTranslucent(p) { return char.setTranslucent(p); },
+  setDecalVisible(b) { if (char.decal) char.decal.mesh.visible = !!b; return !!(char.decal && char.decal.mesh.visible); },
+  setFaceMat(o = {}) {
+    const m = char.decal && char.decal.mat; if (!m) return null;
+    if (o.emissiveIntensity != null) m.emissiveIntensity = +o.emissiveIntensity;
+    if (o.opacity != null) m.opacity = +o.opacity;
+    if (o.emissive) m.emissive.set(o.emissive);
+    return { emissiveIntensity: m.emissiveIntensity, opacity: m.opacity, emissive: '#' + m.emissive.getHexString() };
+  },
+  setPassVisible(o = {}) {
+    if (char.model) char.model.traverse((m) => {
+      if (m.name === 'nook-back-shell' && o.back != null) m.visible = !!o.back;
+      if (m.name === 'nook-depth-prepass' && o.depth != null) m.visible = !!o.depth;
+    });
+    if (char.decal && o.decal != null) char.decal.mesh.visible = !!o.decal;
+    return true;
+  },
+  setJoy(x, y) { controls.setJoy(x, y); return { x, y }; },
+  hideHint() { hideHint(); },
+  hideLoader() { el.loader.classList.add('hide'); },
+  constants: { CHAR_HEIGHT, CHAR_FACE_Y, CHAR_BODY_Y, TRANSITION_DUR, MEADOW_RADIUS, GATE_TRIGGER, MAX_SPEED },
+};
+
+boot().catch((err) => {
+  console.error('NOOK_BOOT_ERROR', err);
+  window.__nook.error = String(err && err.stack || err);
+  if (el.loader) el.loader.classList.remove('hide');
+});
