@@ -130,9 +130,13 @@ body.room #hint { opacity: 0; pointer-events: none; }
   display: flex; align-items: flex-end; justify-content: flex-start;
   padding: 0 0 calc(16px + env(safe-area-inset-bottom, 0px)) 18px;
   touch-action: none; transition: opacity 0.35s ease, transform 0.35s ease;
+  /* v7.1: 투명한 190×196 판이 옷걸이·사람·✦ 버튼과 칩 줄 위를 덮어 탭을 가로채던 문제 → 판은 통과시키고 조이스틱 원(#joy)만 받는다 */
+  pointer-events: none;
 }
 #joy {
   position: relative; width: 112px; height: 112px; border-radius: 50%;
+  pointer-events: auto;
+  touch-action: none;
   background: radial-gradient(circle at 50% 40%, rgba(130, 172, 255, 0.2), rgba(7, 15, 34, 0.5) 72%);
   border: 1px solid rgba(190, 215, 255, 0.3);
   box-shadow: inset 0 0 26px rgba(94, 146, 255, 0.18), 0 8px 20px rgba(0, 0, 0, 0.36);
@@ -140,6 +144,7 @@ body.room #hint { opacity: 0; pointer-events: none; }
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 #joy::before { content: ''; position: absolute; inset: 15px; border-radius: 50%; border: 1px dashed rgba(190, 215, 255, 0.17); }
+#joy::after { content: ''; position: absolute; inset: -8px; border-radius: 50%; } /* 손가락 터치 여유(눈에 안 보이는 8px) */
 #joy.on { border-color: rgba(214, 232, 255, 0.62); box-shadow: inset 0 0 30px rgba(120, 170, 255, 0.28), 0 8px 22px rgba(0, 0, 0, 0.4); }
 .joy-tick { position: absolute; width: 0; height: 0; opacity: 0.5; }
 .joy-tick.n { top: 8px; left: 50%; margin-left: -4px; border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 5px solid rgba(224, 236, 255, 0.75); }
@@ -155,6 +160,7 @@ body.room #hint { opacity: 0; pointer-events: none; }
 }
 #joy.on #joyKnob { transition: none; }
 body.room #joyZone, body.closet-open #joyZone { opacity: 0; transform: translateY(14px); pointer-events: none; }
+body.room #joy, body.closet-open #joy { pointer-events: none; }
 
 /* ───────── 옷장 버튼 → v5 하단 둥근 유리 독(.dock-btn)으로 통합 ───────── */
 body.room #dock, body.room #hairTray, body.room #motionTray, body.room #charLabel { opacity: 0; pointer-events: none; }
@@ -291,3 +297,37 @@ body.room #toast { bottom: 26px; }
 #dock #btnCloset { position: static; right: auto; bottom: auto; width: 42px; height: 42px; padding: 0; border-radius: 50%; color: rgba(250, 246, 236, .96); background: rgba(16, 30, 52, .42); border: 1px solid rgba(214, 236, 252, .26); }
 #dock #btnCloset:hover { background: rgba(30, 52, 84, .58); }
 #dock #btnCloset svg { width: 23px; height: 23px; color: inherit; }
+
+/* ───────── v7.1 폰 세로 화면: 조이스틱(왼쪽 18 + 112px) 오른쪽 자리에 칩 줄·머리 줄·독을 줄바꿈 배치 ─────────
+   가로(844×390)는 위 기본 배치 그대로. 세로에서는 트레이가 화면 가운데 정렬이라
+   왼쪽은 조이스틱에 가리고 오른쪽은 화면 밖으로 넘치던 문제를 조이스틱 오른쪽 기준(140px)으로 고정해 해결. */
+@media (orientation: portrait) {
+  :root { --joy-right: 140px; /* 조이스틱 왼쪽 18 + 지름 112 + 간격 10 */ }
+  .tray {
+    left: var(--joy-right); right: 10px; bottom: calc(62px + env(safe-area-inset-bottom, 0px));
+    transform: none; max-width: none; flex-wrap: wrap; justify-content: flex-start;
+    gap: 6px 5px; padding: 7px 8px; overflow: visible;
+  }
+  .tray.off { transform: translateY(8px); }
+  .hair-tray { overflow: visible; }
+  .motion-tray { gap: 6px 5px; }
+  .mchip { padding: 7px 8px 8px; font-size: 12px; }
+  .wh-btn { width: 42px; height: 50px; }
+  .wh-btn img { height: 42px; }
+  #dock {
+    left: var(--joy-right); right: 10px; transform: none; justify-content: center;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+}
+/* 좁은 가로 화면(≤600px, 예: 568×320): 같은 원칙으로 조이스틱 오른쪽에 붙여 겹침 제거 */
+@media (orientation: landscape) and (max-width: 600px) {
+  .tray { left: 140px; right: 10px; transform: none; max-width: none; flex-wrap: wrap; justify-content: flex-start; gap: 6px 5px; padding: 7px 8px; }
+  .tray.off { transform: translateY(8px); }
+  .mchip { padding: 7px 8px 8px; font-size: 12px; }
+  #dock { left: 140px; right: 10px; transform: none; justify-content: center; }
+}
+/* 가로로 넓지 않은 폰(601~700px): 칩 간격만 살짝 줄여 가운데 정렬 유지 */
+@media (orientation: landscape) and (min-width: 601px) and (max-width: 700px) {
+  .motion-tray { gap: 5px; padding: 6px 7px; }
+  .mchip { padding: 7px 8px 8px; font-size: 12px; }
+}
