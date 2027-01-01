@@ -1,0 +1,116 @@
+{
+ "W": 4000,
+ "H": 1344,
+ "x0": 1622,
+ "wc": 2000,
+ "layers": {
+  "sky": {
+   "file": "sky.jpg",
+   "rect": [
+    0,
+    0,
+    4000,
+    1344
+   ],
+   "worldScale": 2.0,
+   "opaque": true,
+   "k": 0.04
+  },
+  "cloudL": {
+   "file": "cloud_l.webp",
+   "rect": [
+    1002,
+    128,
+    1060,
+    472
+   ],
+   "k": 0.085,
+   "drift": 1.7,
+   "driftAmp": 14
+  },
+  "cloudR": {
+   "file": "cloud_r.webp",
+   "rect": [
+    2054,
+    296,
+    944,
+    304
+   ],
+   "k": 0.11,
+   "drift": -2.3,
+   "driftAmp": 18
+  },
+  "mtn_far": {
+   "file": "mtn_far.webp",
+   "rect": [
+    0,
+    540,
+    4000,
+    136
+   ],
+   "k": 0.16
+  },
+  "mtn_near": {
+   "file": "mtn_near.webp",
+   "rect": [
+    0,
+    596,
+    4000,
+    80
+   ],
+   "k": 0.23
+  },
+  "lake": {
+   "file": "lake.jpg",
+   "rect": [
+    0,
+    668,
+    4000,
+    292
+   ],
+   "opaque": true,
+   "k": 0.3
+  },
+  "meadow": {
+   "file": "meadow.webp",
+   "rect": [
+    0,
+    824,
+    4000,
+    520
+   ],
+   "k": 1.0
+  },
+  "banks": {
+   "file": "banks.webp",
+   "rect": [
+    1382,
+    700,
+    1236,
+    250
+   ],
+   "k": 0.58
+  },
+  "dais": {
+   "file": "dais.webp",
+   "rect": [
+    1748,
+    834,
+    506,
+    116
+   ],
+   "k": 0.78
+  }
+ },
+ "srcW": 756,
+ "srcH": 1344,
+ "art_center": [
+  2000.0,
+  690
+ ],
+ "lake_top": 668,
+ "dais_center": [
+  1971.5,
+  877.0
+ ]
+}
