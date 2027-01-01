@@ -236,6 +236,8 @@ class Handler(SimpleHTTPRequestHandler):
         ".png": "image/png",
         ".jpg": "image/jpeg",
         ".woff2": "font/woff2",
+        ".glb": "model/gltf-binary",
+        ".mjs": "text/javascript; charset=utf-8",
     }
 
     def __init__(self, *args, **kwargs):
