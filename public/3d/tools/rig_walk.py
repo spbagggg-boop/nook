@@ -114,7 +114,8 @@ def main():
 
     # ------------------------------------------------- bind mesh with our own weights
     # clean old groups / modifiers
-    mesh.vertex_groups.clear()
+    for g in list(mesh.vertex_groups):
+        mesh.vertex_groups.remove(g)
     for m in list(mesh.modifiers):
         if m.type == 'ARMATURE':
             mesh.modifiers.remove(m)
@@ -228,10 +229,13 @@ def main():
                      "Cape.L", "Cape.R"):
             pb[name].keyframe_insert(data_path="rotation_euler", frame=f)
 
-    # smooth interpolation for every curve
-    for fc in action.fcurves:
-        for kp in fc.keyframe_points:
-            kp.interpolation = 'BEZIER'
+    # smooth interpolation for every curve (API differs between Blender versions)
+    try:
+        for fc in action.fcurves:
+            for kp in fc.keyframe_points:
+                kp.interpolation = 'BEZIER'
+    except Exception as e:
+        log("fcurve smooth note:", e)
 
     bpy.ops.object.mode_set(mode='OBJECT')
     scene.frame_set(1)
