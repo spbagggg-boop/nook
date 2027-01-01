@@ -502,6 +502,86 @@
     goPage(pageCount() - 1, true);
   }
 
+  /* ---------- 히어로 오프닝 · 반딧불 Nook 영상 → 부드럽게 페이드아웃 → 첫 화면(cover) ----------
+     · 한 페이지 로드당 1회만(introDone) — 뒤로 돌아와도 다시 나오지 않고, 새로고침하면 처음부터 다시 나온다
+     · 자동재생이 막히거나 2초 안에 재생을 시작 못 하거나 에러가 나면 멈추지 않고 첫 화면으로 넘어간다 */
+  var introDone = false;
+  var hero = { active: false, played: false, phase: 'idle', root: null, video: null, to: [], iv: 0, lastT: -1, lastAt: 0 };
+
+  function heroFadeMs() {
+    var ms = 520;
+    try { var d = parseFloat(getComputedStyle(hero.root).transitionDuration) || 0.52; if (d > 0) ms = Math.round(d * 1000); } catch (e) {}
+    return ms;
+  }
+  function heroClearTimers() {
+    for (var i = 0; i < hero.to.length; i++) clearTimeout(hero.to[i]);
+    hero.to = [];
+    if (hero.iv) { clearInterval(hero.iv); hero.iv = 0; }
+  }
+  function heroHide() {
+    var root = hero.root, v = hero.video;
+    if (root) { root.classList.remove('on'); root.classList.add('done'); }
+    try {
+      if (v) { while (v.firstChild) v.removeChild(v.firstChild); v.removeAttribute('src'); v.load(); }   // <source> 를 덜어내고 디코더·버퍼를 놓아 준다
+    } catch (e) {}
+    hero.active = false; hero.played = false; hero.phase = 'done'; introDone = true;
+    document.body.setAttribute('data-hero', 'done');
+  }
+  function heroFinish(instant) {
+    if (!hero.active) { introDone = true; return; }
+    heroClearTimers();
+    hero.active = false; hero.phase = 'out'; introDone = true;
+    document.body.setAttribute('data-hero', 'out');
+    try { if (hero.video && !hero.video.paused) hero.video.pause(); } catch (e) {}
+    if (instant || !hero.root) { heroHide(); return; }
+    hero.root.classList.add('out');
+    hero.to.push(setTimeout(heroHide, heroFadeMs() + 60));
+  }
+  function heroOnPlaying() {
+    if (!hero.active || hero.played) return;
+    var v = hero.video;
+    hero.played = true; hero.phase = 'playing'; hero.lastT = -1; hero.lastAt = Date.now();
+    document.body.setAttribute('data-hero', 'playing');
+    var d = (isFinite(v.duration) && v.duration > 0) ? v.duration : 5.7;
+    hero.to.push(setTimeout(function () { if (hero.active) heroFinish(); }, Math.ceil(d * 1000) + 2200));   // ended 가 안 와도 여기서 첫 화면으로
+    hero.iv = setInterval(function () {
+      if (!hero.active) return;
+      if (document.hidden) { hero.lastAt = Date.now(); return; }        // 앱을 잠깐 벗어난 사이의 멈춤은 넘긴다
+      var t = v.currentTime;
+      if (t !== hero.lastT) { hero.lastT = t; hero.lastAt = Date.now(); return; }
+      if (Date.now() - hero.lastAt > 1300) heroFinish();                // 재생이 멈춰 있으면 첫 화면으로
+    }, 250);
+  }
+  function heroStart() {
+    if (introDone || hero.active) return;
+    var root = $('heroIntro'), v = $('heroVideo');
+    if (!root || !v) { introDone = true; return; }
+    hero.root = root; hero.video = v;
+    if (prefersReduced()) { introDone = true; hero.phase = 'reduced'; heroHide(); return; }   // 움직임 최소화 설정이면 영상 없이 첫 화면
+    hero.active = true; hero.phase = 'loading';
+    document.body.setAttribute('data-hero', 'on');
+    root.classList.add('on');
+    try { v.muted = true; v.defaultMuted = true; v.playsInline = true; } catch (e) {}
+    var p = null;
+    try { p = v.play(); } catch (e) {}
+    if (p && p.catch) p.catch(function () { if (hero.active && !hero.played) heroFinish(); });   // 자동재생이 막히면 바로 첫 화면으로
+    hero.to.push(setTimeout(function () { if (hero.active && !hero.played) heroFinish(); }, 2000));   // 2초 안에 재생을 시작 못 하면 안전하게 첫 화면으로
+  }
+  function heroBind() {
+    var v = $('heroVideo'), skip = $('heroSkip');
+    if (v) {
+      v.addEventListener('playing', heroOnPlaying);
+      v.addEventListener('ended', function () { if (hero.active) heroFinish(); });
+      v.addEventListener('error', function () { if (hero.active) heroFinish(); }, true);
+    }
+    if (skip) skip.addEventListener('click', function (e) { e.preventDefault(); if (hero.active) heroFinish(); });
+    document.addEventListener('visibilitychange', function () {
+      if (!hero.active || !hero.played || document.hidden || !hero.video) return;
+      var vv = hero.video; hero.lastAt = Date.now();
+      if (vv.paused && !vv.ended) { try { var q = vv.play(); if (q && q.catch) q.catch(function () {}); } catch (e) {} }
+    });
+  }
+
   /* ---------- 부트 ---------- */
   function boot() {
     buildDateSelects('in');
@@ -515,6 +595,9 @@
 
     ambient = new V.Ambient($('ambCanvas'), { hue: 42, sat: 52, light: 84, n: 20, alpha: 0.30 }); ambient.start();
     field = new V.ShinsalField($('shinCanvas'), { intensity: 0.85, glowX: 0.5, glowY: 0.42 });
+
+    heroBind();
+    heroStart();   // 첫 진입: 히어로 영상이 맨 먼저 재생 → 끝나면 부드럽게 첫 화면(cover)으로
 
     function submitProfile() {
       var prof = readProfile();
@@ -548,6 +631,10 @@
     enterWorldScreen: enterWorldScreen,
     finishLeaveWorld: finishLeaveWorld,
     fillProfile: function (prof) { state.profile = prof; lsSet(LS.profile, JSON.stringify(prof)); computeAll(); renderCover(); },
+    hero: {
+      state: function () { return { done: introDone, active: hero.active, played: hero.played, phase: hero.phase, shown: !!(hero.root && hero.root.classList.contains('on')) }; },
+      skip: function () { heroFinish(); }
+    },
     debug: function () { return { x: x, deckW: deckW, fxPaused: fxPaused, animating: !!animTimer, dragging: !!dragging,
       ambPaused: !!(ambient && ambient._paused), ambOn: !!(ambient && ambient.on), fieldPaused: !!(field && field._paused), fieldOn: !!(field && field.on), lift: liftNow }; }
   };
