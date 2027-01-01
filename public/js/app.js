@@ -1,0 +1,478 @@
+/* Nook v9c · option SKY3 — 첫 화면 + 고정 그라데이션 스크림 위 활자 가로 스와이프 덱
+   · transform: translate3d 로만 트랙을 움직인다(스크롤·스냅 없음) — GPU 합성 전용
+   · 드래그/트랜지션 중에는 캔버스·쉬머 애니메이션을 멈춘다 */
+(function () {
+  'use strict';
+  var S = window.Nook9Saju, V = window.Nook9Vfx;
+  var $ = function (id) { return document.getElementById(id); };
+  var LS = { profile: 'nook9.profile' };
+  function lsGet(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function clampNum(v, a, b) { return v < a ? a : (v > b ? b : v); }
+
+  var state = {
+    screen: 'cover', page: 0, editing: false, profile: null,
+    res: null, analyze: null, fortune: null, stats: null, ilgan: null, tendency: null, deep: null, now: null,
+    shActive: null, pages: []
+  };
+  var ambient = null, field = null;
+
+  /* ---------- 토스트 ---------- */
+  var toastTimer = 0;
+  function toast(msg, ms) {
+    var el = $('toast'); el.textContent = msg; el.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.classList.remove('show'); }, ms || 2000);
+  }
+
+  /* ---------- 날짜 셀렉트 ---------- */
+  function daysInMonth(y, m) { return new Date(Date.UTC(y, m, 0)).getUTCDate(); }
+  function hourLabel(h) {
+    var br = Math.floor(((h + 1) % 24) / 2);
+    return (h < 10 ? '0' + h : h) + '시 · ' + S.BRANCH_KO[br] + '시';
+  }
+  function rebuildDays(prefix, sel) {
+    var y = +$(prefix + 'Year').value, m = +$(prefix + 'Month').value, dSel = $(prefix + 'Day');
+    var n = daysInMonth(y, m), html = '';
+    for (var d = 1; d <= n; d++) html += '<option value="' + d + '"' + (d === Math.min(sel || 15, n) ? ' selected' : '') + '>' + d + '일</option>';
+    dSel.innerHTML = html;
+  }
+  function clampDay(prefix) { var dSel = $(prefix + 'Day'), prev = +dSel.value || 15; rebuildDays(prefix, prev); }
+  function buildDateSelects(prefix) {
+    var ySel = $(prefix + 'Year'), mSel = $(prefix + 'Month'), hSel = $(prefix + 'Hour');
+    var cur = new Date().getFullYear(), html = '';
+    for (var y = cur; y >= 1930; y--) html += '<option value="' + y + '"' + (y === 1990 ? ' selected' : '') + '>' + y + '년</option>';
+    ySel.innerHTML = html;
+    html = '';
+    for (var m = 1; m <= 12; m++) html += '<option value="' + m + '"' + (m === 6 ? ' selected' : '') + '>' + m + '월</option>';
+    mSel.innerHTML = html;
+    rebuildDays(prefix, 15);
+    html = '<option value="" selected>모름</option>';
+    for (var h = 0; h < 24; h++) html += '<option value="' + h + '">' + hourLabel(h) + '</option>';
+    hSel.innerHTML = html;
+    ySel.addEventListener('change', function () { clampDay(prefix); });
+    mSel.addEventListener('change', function () { clampDay(prefix); });
+  }
+  function setForm(prof) {
+    if (!prof) { $('inNick').value = ''; return; }
+    var parts = String(prof.date).split('-');
+    $('inYear').value = parts[0]; $('inMonth').value = +parts[1]; rebuildDays('in', +parts[2]);
+    $('inHour').value = prof.hour === null || prof.hour === undefined ? '' : String(prof.hour);
+    $('inNick').value = prof.nick || '';
+  }
+  function readProfile() {
+    var y = +$('inYear').value, m = +$('inMonth').value, d = +$('inDay').value, hv = $('inHour').value;
+    var nick = $('inNick').value.trim().slice(0, 10);
+    return { date: y + '-' + (m < 10 ? '0' + m : m) + '-' + (d < 10 ? '0' + d : d), hour: hv === '' ? null : +hv, nick: nick };
+  }
+
+  /* ---------- 계산 ---------- */
+  function computeAll() {
+    var p = state.profile; if (!p) return;
+    var pd = S.parseDateStr(p.date); if (!pd) return;
+    state.res = S.calcSaju(pd.y, pd.m, pd.d, p.hour === null ? null : p.hour, 0);
+    state.analyze = S.analyze(state.res);
+    state.now = S.seoulNow();
+    state.fortune = S.computeFortune(state.res, state.analyze, state.now);
+    state.stats = S.computeStats(state.res, state.analyze);
+    state.ilgan = S.ilganCompat(state.res, state.analyze);
+    state.tendency = S.tendencyText(state.res, state.analyze);
+    state.deep = S.deepReading(state.res, state.analyze, state.fortune);
+    state.shActive = null;
+    state.pages = [];
+    if ($('deck')) $('deck').innerHTML = '';
+  }
+
+  /* ---------- 첫 화면 ---------- */
+  function weekdayKo(y, m, d) { return ['일', '월', '화', '수', '목', '금', '토'][new Date(Date.UTC(y, m - 1, d)).getUTCDay()]; }
+  function fmtDateLong(n) { return n.y + '년 ' + n.m + '월 ' + n.d + '일 ' + weekdayKo(n.y, n.m, n.d) + '요일'; }
+  function toggle(el, show) { el.classList.toggle('hidden', !show); }
+  function renderCover() {
+    var has = !!state.profile && !state.editing;
+    toggle($('coverFortune'), has);
+    toggle($('coverInput'), !has);
+    ['btnScore', 'btnReset'].forEach(function (id) { toggle($(id), has); });
+    var now = S.seoulNow();
+    $('covDate').textContent = fmtDateLong(now);
+    if (has) {
+      $('fText').textContent = state.fortune.text;
+      $('fWeak').textContent = state.analyze.primary + '(' + S.ELEM_HAN[state.analyze.primary] + ')';
+      $('fScore').textContent = state.fortune.score;
+      document.body.setAttribute('data-water', state.analyze.primary);
+    } else {
+      $('fScore').textContent = '—';
+    }
+  }
+
+  /* =========================================================
+     덱 페이지 (5장)
+     ========================================================= */
+  function owned() { return state.analyze ? state.analyze.shinsal : []; }
+
+  /* ① 핵심 성향 — 제목·태그 3개·4단락 */
+  function pageChar() {
+    var p = state.deep.persona;
+    var h = '<p class="kicker sheen">' + p.kicker + '</p>'
+      + '<h2 class="pg-title sheen">' + p.title + '</h2>'
+      + '<p class="tags">' + p.tags.map(function (t) { return '<span>' + t + '</span>'; }).join('<i>·</i>') + '</p>'
+      + p.paras.map(function (s) { return '<p class="pg-line">' + s + '</p>'; }).join('');
+    return h;
+  }
+
+  /* ② 실제 보유 신살만 — 붙은 글자 근거 · 겉모습 · 강점 · 주의 */
+  function pageShinsal() {
+    var list = state.deep.shinsal;
+    if (!state.shActive) state.shActive = list[0].id;
+    return list.map(function (it) {
+      return '<div class="sh-item' + (it.id === state.shActive ? ' active' : '') + '" data-sh="' + it.id + '">'
+        + '<div class="sh-head"><h2 class="sh-name sheen">' + it.name + '</h2><p class="sh-tag">' + it.tagline + '</p></div>'
+        + '<p class="sh-basis">' + it.basis + '</p>'
+        + '<p class="sh-desc">' + it.desc + '</p>'
+        + '<p class="sh-more"><em>강점</em>' + it.strong + '</p>'
+        + '<p class="sh-more"><em>주의</em>' + it.caution + '</p>'
+        + '</div>';
+    }).join('');
+  }
+
+  /* ③ 헤어라인 스탯표 + 오행 오각형 + 높은/낮은 스탯 해석 + 부족 오행 보완법 */
+  function pageStats() {
+    var st = state.deep.stats;
+    var h = '<div class="stats-grid">';
+    h += '<div class="stat-table">';
+    st.rows.forEach(function (s) {
+      h += '<div class="stat-row"><span class="sr-ko">' + s.label + '</span><span class="sr-val">' + s.value + '</span></div>';
+    });
+    h += '</div>';
+    h += '<div class="pent-wrap"><canvas id="pentCanvas"></canvas></div>';
+    h += '<div class="stat-read">'
+      + '<p class="sr-read"><em>가장 높은 건</em><b>' + st.top.label + ' ' + st.top.value + '</b> ' + st.top.line + '</p>'
+      + '<p class="sr-read"><em>가장 낮은 건</em><b>' + st.low.label + ' ' + st.low.value + '</b> ' + st.low.line + '</p>'
+      + '</div>';
+    h += '<div class="stat-tips">'
+      + '<p class="tips-head">부족한 <b>' + st.elem + '(' + st.elemHan + ')</b> — 일상에서 채우는 두 가지</p>'
+      + '<ol>' + st.tips.map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ol>'
+      + '</div>';
+    h += '</div>';
+    return h;
+  }
+
+  /* ④ 기둥·성향 심화 — 네 단락 */
+  function pageTendency() {
+    var p = state.deep.pillars;
+    var h = '<h2 class="pg-title sm sheen">' + p.title + '</h2>';
+    p.sections.forEach(function (sec) {
+      h += '<div class="sec"><h3 class="sec-head">' + sec.head + '</h3>'
+        + sec.paras.map(function (t) { return '<p class="prose">' + t + '</p>'; }).join('')
+        + '</div>';
+    });
+    return h;
+  }
+
+  /* ⑤ 일간궁합 심화 + 오늘의 운세 실전 */
+  function pageIlgan() {
+    var ig = state.deep.ilgan, td = state.deep.today;
+    var h = '<h2 class="pg-title sm sheen">내 일간 ' + ig.meKo + '</h2>';
+    h += '<div class="ig-rows">'
+      + '<div class="ig-row"><span class="ig-lab">잘 맞는 일간</span><span class="ig-names">' + ig.goodNames + '</span></div>'
+      + '<div class="ig-row"><span class="ig-lab">안 맞는 일간</span><span class="ig-names">' + ig.badNames + '</span></div>'
+      + '</div>';
+    h += '<div class="sec">'
+      + '<h3 class="sec-head">가장 잘 맞는 대표 — ' + ig.good.ko + '(' + ig.good.hanja + ')</h3>'
+      + '<p class="prose">' + ig.good.text + '</p>'
+      + '<h3 class="sec-head">부딪히는 상대 — ' + ig.bad.ko + '(' + ig.bad.hanja + ')</h3>'
+      + '<p class="prose">' + ig.bad.text + '</p>'
+      + '</div>';
+    h += '<div class="hr-sheen"></div>';
+    h += '<p class="p5-fortune sheen">' + td.score + '점<span>·</span>' + td.tg + ' · ' + td.grp + '의 날</p>';
+    h += '<div class="sec today">'
+      + '<h3 class="sec-head">오늘 ' + td.ko + '일, 이렇게 써라</h3>'
+      + '<p class="td-row"><em>할 일</em>' + td.doIt + '</p>'
+      + '<p class="td-row"><em>피할 일</em>' + td.avoid + '</p>'
+      + '<p class="td-row"><em>한마디</em>' + td.word + '</p>'
+      + (td.relLine ? '<p class="td-row"><em>일지</em>' + td.relLine + '</p>' : '')
+      + '</div>';
+    h += '<p class="pg-fine">' + ig.summary + '</p>';
+    return h;
+  }
+
+  var slideEls = [];
+  function addPage(id, html, extraClass) {
+    var sec = document.createElement('article');
+    sec.className = 'slide slide-' + id + (extraClass ? ' ' + extraClass : '');
+    sec.setAttribute('data-page', id);
+    sec.innerHTML = '<div class="scroller"><div class="slide-body">' + html + '</div></div>';
+    $('deck').appendChild(sec);
+    state.pages.push(id);
+    slideEls.push(sec);
+    var sc = sec.querySelector('.scroller');
+    sc.addEventListener('scroll', function () { updateFade(sec); }, { passive: true });
+    return sec;
+  }
+  function buildDeck() {
+    var host = $('deck'); host.innerHTML = ''; state.pages = []; slideEls = []; state.page = 0;
+    addPage('p1', pageChar());
+    if (owned().length) addPage('p2', pageShinsal(), owned().length >= 3 ? 'many' : '');
+    addPage('p3', pageStats());
+    addPage('p4', pageTendency());
+    addPage('p5', pageIlgan());
+    var d = $('dots'); d.innerHTML = '';
+    state.pages.forEach(function (id, i) {
+      var b = document.createElement('button'); b.className = 'dot' + (i === 0 ? ' active' : ''); b.setAttribute('data-i', i);
+      b.setAttribute('role', 'tab'); b.setAttribute('aria-label', (i + 1) + ' / ' + state.pages.length); d.appendChild(b);
+    });
+    deckW = host.clientWidth || $('device').clientWidth || 390;
+    deck.classList.remove('animating');
+    applyX(0, false);
+    drawDynamic();
+    updatePageState(true);
+    requestAnimationFrame(refreshFades);
+  }
+  function drawDynamic() {
+    var pc = $('pentCanvas');
+    if (pc) {
+      var res = state.res;
+      var draw = function () { V.drawPentagon(pc, S.ELEMS, res.counts, {
+        stroke: 'rgba(244,242,236,0.94)', grid: 'rgba(154,208,230,0.26)', fill: 'rgba(154,208,230,0.12)',
+        label: 'rgba(240,236,224,0.92)', font: '500 12px "Pretendard Variable",sans-serif', labelGapX: 24, labelGapY: 19 }); };
+      draw();
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { draw(); refreshFades(); });
+    }
+  }
+
+  /* ---------- 세로 내부 스크롤 페이드 힌트 ---------- */
+  function updateFade(sl) {
+    if (!sl) return;
+    var sc = sl.querySelector('.scroller'); if (!sc) return;
+    var max = sc.scrollHeight - sc.clientHeight;
+    sl.classList.toggle('can-up', sc.scrollTop > 2);
+    sl.classList.toggle('can-down', max > 3 && sc.scrollTop < max - 2);
+  }
+  function refreshFades() { for (var i = 0; i < slideEls.length; i++) updateFade(slideEls[i]); }
+
+  /* =========================================================
+     덱 조작 — transform: translate3d 하나로 전부 처리
+     ========================================================= */
+  var deck = null, deckW = 0, x = 0, animTimer = 0, dragging = null, fxPaused = false, suppressClick = false;
+  function pageCount() { return state.pages.length; }
+  function prefersReduced() { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } }
+  function activeScroller() { return slideEls[state.page] ? slideEls[state.page].querySelector('.scroller') : null; }
+
+  function applyX(px, animate) {
+    x = px;
+    if (animate) deck.classList.add('animating'); else deck.classList.remove('animating');
+    deck.style.transform = 'translate3d(' + (-px).toFixed(2) + 'px, 0, 0)';
+  }
+  function pauseFx() {
+    if (fxPaused) return;
+    fxPaused = true;
+    document.body.classList.add('fx-paused');
+    if (ambient && ambient.pause) ambient.pause();
+    if (field && field.pause) field.pause();
+  }
+  function resumeFx() {
+    if (!fxPaused) return;
+    fxPaused = false;
+    document.body.classList.remove('fx-paused');
+    if (ambient && ambient.resume) ambient.resume();
+    var id = state.pages[state.page];
+    if (state.screen === 'deck' && id === 'p2' && owned().length) {
+      if (field && field.on) { if (field.resume) field.resume(); }
+      else if (field) field.play(state.shActive || owned()[0].id);
+    } else if (field && field.on) field.stop();
+  }
+  function finishTransition() {
+    clearTimeout(animTimer); animTimer = 0;
+    deck.classList.remove('animating');
+    x = state.page * deckW;
+    deck.style.transform = 'translate3d(' + (-x).toFixed(2) + 'px, 0, 0)';
+    resumeFx();
+  }
+  function goPage(i, instant) {
+    if (!deck || !pageCount()) return;
+    i = clampNum(i, 0, pageCount() - 1);
+    clearTimeout(animTimer); animTimer = 0;
+    state.page = i;
+    updatePageState();
+    var target = i * deckW;
+    if (instant || prefersReduced() || !deckW) {
+      deck.classList.remove('animating');
+      applyX(target, false);
+      if (fxPaused) resumeFx();
+      return;
+    }
+    pauseFx();
+    applyX(target, true);
+    animTimer = setTimeout(finishTransition, 360);
+  }
+  function updatePageState(force) {
+    var i = state.page;
+    var dots = $('dots').children;
+    for (var k = 0; k < dots.length; k++) dots[k].classList.toggle('active', k === i);
+    for (var s = 0; s < slideEls.length; s++) slideEls[s].classList.toggle('active', s === i);
+    if (!fxPaused) {
+      var id = state.pages[i];
+      if (id === 'p2' && owned().length) {
+        if (field) field.play(state.shActive || owned()[0].id);
+      } else if (field && field.on) field.stop();
+    }
+    updateFade(slideEls[i]);
+  }
+
+  function onDown(e) {
+    if (state.screen !== 'deck') return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (animTimer) finishTransition();
+    dragging = { id: e.pointerId, sx: e.clientX, sy: e.clientY, sx0: x, lastX: e.clientX, lastT: performance.now(), vx: 0, axis: null, t0: performance.now(), moved: false };
+  }
+  function onMove(e) {
+    var d = dragging; if (!d || e.pointerId !== d.id) return;
+    var dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+    if (!d.axis) {
+      if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
+      d.axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
+      if (d.axis === 'x') { pauseFx(); deck.classList.remove('animating'); }
+    }
+    if (d.axis !== 'x') return;
+    if (e.cancelable) e.preventDefault();
+    var now = performance.now();
+    var dt = now - d.lastT;
+    if (dt > 0) { d.vx = d.vx * 0.72 + ((e.clientX - d.lastX) / dt) * 0.28; d.lastX = e.clientX; d.lastT = now; }
+    var nx = d.sx0 - dx;
+    var maxX = (pageCount() - 1) * deckW;
+    if (nx < 0) nx = nx * 0.35; else if (nx > maxX) nx = maxX + (nx - maxX) * 0.35;
+    d.moved = true;
+    applyX(nx, false);
+  }
+  function onUp(e) {
+    var d = dragging; if (!d || e.pointerId !== d.id) return;
+    dragging = null;
+    if (d.axis !== 'x') { return; }
+    suppressClick = true;
+    setTimeout(function () { suppressClick = false; }, 80);
+    var W = deckW || 1;
+    var cur = x, dx = cur - d.sx0;
+    var vScroll = -d.vx;
+    var base = clampNum(Math.round(d.sx0 / W), 0, pageCount() - 1);
+    var target = base;
+    if (dx > W * 0.2 || (dx > 10 && vScroll > 0.35)) target = base + 1;
+    else if (dx < -W * 0.2 || (dx < -10 && vScroll < -0.35)) target = base - 1;
+    if (Math.abs(dx) > W * 1.15) target = Math.round(cur / W);
+    goPage(target);
+  }
+
+  var wheelAcc = 0, wheelLock = 0;
+  function bindDeck() {
+    deck = $('deck');
+    deck.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+
+    deck.addEventListener('wheel', function (e) {
+      if (state.screen !== 'deck') return;
+      var now = performance.now();
+      var hx = e.deltaX, vy = e.deltaY;
+      if (Math.abs(hx) > Math.abs(vy)) {
+        e.preventDefault();
+        if (now < wheelLock) return;
+        wheelAcc += hx;
+        if (Math.abs(wheelAcc) > 30) { var hd = wheelAcc > 0 ? 1 : -1; wheelAcc = 0; wheelLock = now + 420; goPage(state.page + hd); }
+        return;
+      }
+      var sc = e.target && e.target.closest ? e.target.closest('.scroller') : null;
+      if (sc) {
+        var max = sc.scrollHeight - sc.clientHeight;
+        if (max > 3 && ((vy > 0 && sc.scrollTop < max - 1) || (vy < 0 && sc.scrollTop > 1))) return; // 내용 스크롤에 맡긴다
+      }
+      e.preventDefault();
+      if (now < wheelLock) return;
+      wheelAcc += vy;
+      if (Math.abs(wheelAcc) > 34) {
+        var dir = wheelAcc > 0 ? 1 : -1; wheelAcc = 0; wheelLock = now + 620;
+        goPage(state.page + dir);
+      }
+    }, { passive: false });
+
+    deck.addEventListener('click', function (e) {
+      if (suppressClick) return;
+      var t = e.target.closest ? e.target.closest('.sh-item') : null; if (t) pickShinsal(t.getAttribute('data-sh'));
+    });
+    $('dots').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.dot') : null; if (b) goPage(+b.getAttribute('data-i'));
+    });
+    document.addEventListener('keydown', function (e) {
+      if (state.screen !== 'deck') return;
+      if (e.key === 'ArrowRight') goPage(state.page + 1);
+      if (e.key === 'ArrowLeft') goPage(state.page - 1);
+      if (e.key === 'Escape') goCover();
+    });
+    window.addEventListener('resize', function () {
+      deckW = deck.clientWidth || deckW;
+      drawDynamic();
+      if (state.screen === 'deck') goPage(state.page, true);
+      refreshFades();
+    });
+  }
+  function pickShinsal(id) {
+    if (!owned().some(function (s) { return s.id === id; })) return;
+    state.shActive = id;
+    var items = document.querySelectorAll('#deck .sh-item');
+    for (var i = 0; i < items.length; i++) items[i].classList.toggle('active', items[i].getAttribute('data-sh') === id);
+    if (field && field.on && !fxPaused) field.play(id);
+  }
+
+  /* ---------- 화면 전환 ---------- */
+  function openDeck(page) {
+    if (!state.profile) return;
+    if (!state.pages.length) buildDeck();
+    state.screen = 'deck'; document.body.setAttribute('data-screen', 'deck');
+    deckW = deck.clientWidth || $('device').clientWidth || 390;
+    requestAnimationFrame(function () { if (deck) goPage(page || 0, true); });
+    setTimeout(function () { if (deck) { deckW = deck.clientWidth || deckW; goPage(page || 0, true); refreshFades(); } }, 80);
+  }
+  function goCover() {
+    state.screen = 'cover'; document.body.setAttribute('data-screen', 'cover');
+    if (fxPaused) resumeFx();
+    if (field && field.on) field.stop();
+  }
+
+  /* ---------- 부트 ---------- */
+  function boot() {
+    buildDateSelects('in');
+    try {
+      var p = JSON.parse(lsGet(LS.profile, 'null'));
+      if (p && p.date && S.parseDateStr(p.date)) state.profile = { date: p.date, hour: (p.hour === null || p.hour === undefined) ? null : +p.hour, nick: String(p.nick || '').slice(0, 10) };
+    } catch (e) {}
+    if (state.profile) { computeAll(); setForm(state.profile); }
+    renderCover();
+    bindDeck();
+
+    ambient = new V.Ambient($('ambCanvas'), { hue: 42, sat: 52, light: 84, n: 20, alpha: 0.30 }); ambient.start();
+    field = new V.ShinsalField($('shinCanvas'), { intensity: 0.85, glowX: 0.5, glowY: 0.42 });
+
+    $('btnMain').addEventListener('click', function () {
+      if (state.profile && !state.editing) { openDeck(0); return; }
+      var prof = readProfile();
+      if (!S.parseDateStr(prof.date)) { toast('생년월일을 다시 살펴봐 주세요.'); return; }
+      state.profile = prof; lsSet(LS.profile, JSON.stringify(prof)); state.editing = false;
+      computeAll(); renderCover();
+      toast('오늘의 운세가 열렸습니다.');
+    });
+    $('btnReset').addEventListener('click', function () { state.editing = true; if (state.profile) setForm(state.profile); renderCover(); $('inYear').focus(); });
+    $('btnScore').addEventListener('click', function () { openDeck(0); });
+    $('btnBack').addEventListener('click', goCover);
+  }
+
+  /* ---------- 자동화/검증 API ---------- */
+  window.__nook9c = {
+    state: state,
+    goCover: goCover,
+    openDeck: openDeck,
+    goPage: goPage,
+    pickShinsal: pickShinsal,
+    fillProfile: function (prof) { state.profile = prof; state.editing = false; lsSet(LS.profile, JSON.stringify(prof)); computeAll(); renderCover(); },
+    debug: function () { return { x: x, deckW: deckW, fxPaused: fxPaused, animating: !!animTimer, dragging: !!dragging,
+      ambPaused: !!(ambient && ambient._paused), ambOn: !!(ambient && ambient.on), fieldPaused: !!(field && field._paused), fieldOn: !!(field && field.on) }; }
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
