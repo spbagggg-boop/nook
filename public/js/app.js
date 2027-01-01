@@ -179,6 +179,12 @@
       + '<div class="ig-row"><span class="ig-lab">잘 맞는 일간</span><span class="ig-names">' + ig.goodNames + '</span></div>'
       + '<div class="ig-row"><span class="ig-lab">안 맞는 일간</span><span class="ig-names">' + ig.badNames + '</span></div>'
       + '</div>';
+    // 잘 맞는 일간 5명을 오행 근거와 함께 한 명씩 (천간합 · 나를 돕는 일간 · 내가 돕는 일간)
+    h += '<ul class="ig-list" aria-label="잘 맞는 일간과 오행 근거">'
+      + ig.goodList.map(function (x) {
+        return '<li class="ig-item' + (x.rel === 'hap' ? ' top' : '') + '"><b>' + x.ko + '</b><em>' + x.basis + '</em><i>' + x.score + '</i></li>';
+      }).join('')
+      + '</ul>';
     h += '<div class="sec">'
       + '<h3 class="sec-head">가장 잘 맞는 대표: ' + ig.good.ko + '(' + ig.good.hanja + ')</h3>'
       + '<p class="prose">' + ig.good.text + '</p>'

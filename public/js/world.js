@@ -17,6 +17,8 @@
   var ELEM_C = { '목': '#93dcaa', '화': '#ff9d7c', '토': '#f0cf95', '금': '#e2e9f4', '수': '#8ec9ff' };
 
   var REL_TYPE = { hap: '영혼의 단짝', gensMe: '귀인', meGens: '시너지', same: '닮은꼴', meConq: '엇갈림', conqMe: '지침 주의' };
+  // 관계의 오행 근거 (saju.js 와 같은 문구) · 잘 맞는 관계는 천간합(1순위) + 나를 돕는 일간 2 + 내가 돕는 일간 2 = 모두 다섯
+  var REL_BASIS = S.ILGAN_BASIS || { hap: '천간합', gensMe: '나를 돕는 일간', meGens: '내가 돕는 일간', same: '같은 오행', meConq: '내가 이끄는 일간', conqMe: '나를 누르는 일간' };
   var REL_LINE = {
     hap: '천간으로 딱 붙는 합이다. 처음 만나도 오래 알던 사람처럼 말이 통하고, 한 사람이 흔들리면 다른 사람이 조용히 붙잡아 준다.',
     gensMe: '상대가 내게 힘을 보태 주는 사이다. 지칠 때 먼저 연락이 오고, 막힐 때 한 걸음 앞을 보는 한마디를 준다.',
@@ -124,15 +126,15 @@
   }
   function relWith(stem) {
     var rel = (stem === W.myStem) ? 'same' : S.ilganRelation(W.myStem, stem);
-    return { rel: rel, score: S.ILGAN_SCORE[rel] + (stem % 3) };
+    return { rel: rel, score: S.ILGAN_SCORE[rel] + (stem % 3), basis: REL_BASIS[rel] || '' };
   }
   function isMatch(rel) { return rel === 'hap' || rel === 'gensMe' || rel === 'meGens'; }
   function updateHead(p) {
     var el = p.el; if (!el) return;
     if (p.ds < 0) {
       p.stemEl.textContent = '';
-      el.classList.remove('match');
-      el.removeAttribute('data-stem'); el.setAttribute('data-rel', '');
+      el.classList.remove('match'); el.classList.remove('match-top');
+      el.removeAttribute('data-stem'); el.setAttribute('data-rel', ''); el.setAttribute('data-tier', '');
       if (!p.isMe && p.hitEl) p.hitEl.setAttribute('aria-label', '여행자');
       return;
     }
@@ -140,12 +142,15 @@
     p.stemEl.textContent = ko;
     el.setAttribute('data-stem', ko);
     el.style.setProperty('--el', ELEM_C[S.STEM_ELEM[p.ds]] || '#a9c3e0');
-    if (p.isMe) { el.classList.remove('match'); el.setAttribute('data-rel', 'me'); return; }
+    if (p.isMe) { el.classList.remove('match'); el.classList.remove('match-top'); el.setAttribute('data-rel', 'me'); el.setAttribute('data-tier', ''); return; }
     var r = relWith(p.ds);
     var m = isMatch(r.rel);
-    el.classList.toggle('match', m);          // 잘 맞는 사이 → 머리 위 전구빛
+    var top = r.rel === 'hap';
+    el.classList.toggle('match', m);            // 잘 맞는 일간(상생 둘 · 천간합) → 머리 위 전구빛
+    el.classList.toggle('match-top', top);      // 천간합이면 가장 선명한 골드 전구빛 + 강한 할로우
     el.setAttribute('data-rel', r.rel);
-    if (p.hitEl) p.hitEl.setAttribute('aria-label', '일간 ' + ko + ' 여행자' + (m ? ' · 나와 잘 맞는 사이' : ''));
+    el.setAttribute('data-tier', top ? 'top' : (m ? 'good' : ''));
+    if (p.hitEl) p.hitEl.setAttribute('aria-label', '일간 ' + ko + ' 여행자' + (top ? ' · 천간합' : (m ? ' · ' + r.basis : '')));
   }
   function applyPose(p, pose) {
     if (!p || !p.el) return;
@@ -420,7 +425,7 @@
   }
   function deselect() {
     W.selected = ''; W.autoSel = false; W.barKey = '';
-    var bar = $('wBar'); if (bar) { bar.classList.add('hidden'); bar.innerHTML = ''; }
+    var bar = $('wBar'); if (bar) { bar.classList.add('hidden'); bar.classList.remove('mini'); bar.innerHTML = ''; }
   }
   function renderBar() {
     var bar = $('wBar'); if (!bar) return;
@@ -433,8 +438,9 @@
     var m = isMatch(r.rel);
     bar.innerHTML = '<div class="w-bar-head"><span class="w-bar-who">일간 <b>' + S.STEM_KO[p.ds] + '</b></span>'
       + '<span class="w-bar-type' + (m ? ' match' : '') + '" id="wBarType">' + REL_TYPE[r.rel] + ' · ' + r.score + '</span></div>'
-      + '<p class="w-bar-line" id="wBarLine">' + REL_LINE[r.rel] + '</p>'
+      + '<p class="w-bar-line" id="wBarLine"><em class="w-basis">' + r.basis + '</em>' + REL_LINE[r.rel] + '</p>'
       + '<div class="w-bar-act"><button id="wTouch" class="w-chip" type="button">등불 맞대기</button></div>';
+    bar.classList.remove('mini');
     bar.classList.remove('hidden');
     $('wTouch').addEventListener('click', function (e) { e.stopPropagation(); doTouch(); });
   }
@@ -646,7 +652,7 @@
       var ps = [];
       for (var id in W.players) {
         var p = W.players[id], br = p.el.getBoundingClientRect(), bb = p.bubbleEl.getBoundingClientRect();
-        ps.push({ id: id, ds: p.ds, db: p.db, stem: p.stemEl.textContent, match: p.el.classList.contains('match'), rel: p.el.getAttribute('data-rel'),
+        ps.push({ id: id, ds: p.ds, db: p.db, stem: p.stemEl.textContent, match: p.el.classList.contains('match'), matchTop: p.el.classList.contains('match-top'), rel: p.el.getAttribute('data-rel'), tier: p.el.getAttribute('data-tier'),
           pose: p.pose, sx: scrX(p.x), sy: scrY(p.y), x: p.x, y: p.y, walking: p.walking, d: W.me ? distU(W.me, p) : -1,
           bubble: p.bubbleEl.textContent, bubbleShown: p.bubbleEl.classList.contains('show'), bubbleRect: [bb.x, bb.y, bb.width, bb.height], rect: [br.x, br.y, br.width, br.height] });
       }
