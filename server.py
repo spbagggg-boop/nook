@@ -21,7 +21,7 @@ import threading
 import time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PUBLIC = os.path.join(ROOT, "public")
@@ -29,6 +29,8 @@ PORT = int(os.environ.get("PORT", "8787"))
 HOST = os.environ.get("HOST", "0.0.0.0")
 
 ROOMS = ("hub", "water", "wood", "fire", "earth", "metal")
+# Media files get HTTP Range (206) support: iOS Safari will not play <video> without it
+MEDIA_EXT = (".mp4", ".m4v", ".webm", ".mov")
 ANCHORS = 8  # anchor slots per room (front-end maps slot -> scene position)
 
 # Short one-line status presets only (no free text -> no spam / abuse).
@@ -238,6 +240,7 @@ class Handler(SimpleHTTPRequestHandler):
         ".woff2": "font/woff2",
         ".glb": "model/gltf-binary",
         ".mjs": "text/javascript; charset=utf-8",
+        ".mp4": "video/mp4",
     }
 
     def __init__(self, *args, **kwargs):
@@ -279,8 +282,60 @@ class Handler(SimpleHTTPRequestHandler):
         path = urlparse(self.path).path
         if path.endswith((".html", ".js", ".css")) or path == "/":
             self.send_header("Cache-Control", "no-cache")
+        if path.lower().endswith(MEDIA_EXT):
+            self.send_header("Accept-Ranges", "bytes")
         self.send_header("X-Content-Type-Options", "nosniff")
         super().end_headers()
+
+    # ---- static media Range (206 Partial Content) for iOS Safari <video> ----
+    def _send_media_range(self, path):
+        """Answer a single-range request with 206; return False to fall back to the plain 200 path."""
+        rel = unquote(path).lstrip("/")
+        fp = os.path.normpath(os.path.join(PUBLIC, rel))
+        if not fp.startswith(PUBLIC + os.sep) or not os.path.isfile(fp):
+            return False
+        try:
+            size = os.path.getsize(fp)
+        except OSError:
+            return False
+        m = re.match(r"^bytes=(\d*)-(\d*)$", (self.headers.get("Range") or "").strip())
+        if not m or (m.group(1) == "" and m.group(2) == ""):
+            return False
+        if m.group(1) == "":                       # bytes=-N : last N bytes
+            start = max(0, size - int(m.group(2)))
+            end = size - 1
+        else:
+            start = int(m.group(1))
+            end = int(m.group(2)) if m.group(2) else size - 1
+        if start >= size or end < start:
+            self.send_response(416)
+            self.send_header("Content-Range", "bytes */%d" % size)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return True
+        end = min(end, size - 1)
+        length = end - start + 1
+        self.send_response(206)
+        self.send_header("Content-Type", self.guess_type(fp))
+        self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+        self.send_header("Content-Length", str(length))
+        self.send_header("Last-Modified", self.date_time_string(os.path.getmtime(fp)))
+        self.end_headers()
+        if self.command == "HEAD":
+            return True
+        try:
+            with open(fp, "rb") as f:
+                f.seek(start)
+                left = length
+                while left > 0:
+                    chunk = f.read(min(65536, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+        return True
 
     # ---- GET ----
     def do_GET(self):
@@ -317,6 +372,8 @@ class Handler(SimpleHTTPRequestHandler):
         # static files
         if path == "/":
             self.path = "/index.html"
+        if self.headers.get("Range") and path.lower().endswith(MEDIA_EXT) and self._send_media_range(path):
+            return
         return super().do_GET()
 
     # ---- 3D world (/3d/) live presence (와 /api/* 는 완전히 분리) ----

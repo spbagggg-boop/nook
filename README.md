@@ -52,9 +52,11 @@ SKY4(`51ab7e2`) 위에 확정된 4가지 업그레이드 + 오프닝/두 버튼/
 ## 8) `server.py` (표준 라이브러리, 기존 100% 하위 호환)
 - snapshot/profile 에 `hair(0..7) · name(≤10자) · uid` 공개 표식 추가. 생년월일 원본은 받지 않는다.
 - 신규 액션: `hair` · `compat_req/ok/no` · `friend_req/ok/no` · `motion` (전부 대상 존재 확인·쿨다운·브로드캐스트만). 기존 `move/profile/pose/chat/touch/lantern/instr` 와 `/api/health` 그대로.
+- 2027-01-02: 정적 미디어(`.mp4 .m4v .webm .mov`)에 **HTTP Range(206 Partial Content)** 응답과 `Accept-Ranges: bytes`, `.mp4 → video/mp4` MIME 추가 — iOS Safari 는 206 없이는 `<video>` 를 재생하지 않는다. Range 헤더가 없으면 기존과 같은 200 경로 그대로다.
 
 ## 9) 검증
-- `tools/verify_sky5.py [port]` — **96/96 PASS** (로컬, Playwright 2~3 컨텍스트): 정적(자산·CSS·문체) + 오프닝 타이밍 + 파노라마/원근/카메라 팬 + 헤어 8종 동기화 + 6모션(안아주기 2인) + 동시 리포트 4탭 + 친구/관리/차단 + 초대 + 505.
+- `tools/verify_hero.py [port] [out]` — **56/56 PASS** (로컬): 히어로 정적 구조 + 393×852(재생→ended→0.52s 페이드아웃→cover→오늘의 운세→월드 입장→뒤로→새로고침 재생) + 844×390 가로 + 393×505 + prefers-reduced-motion + 자동재생 차단·로드 실패 폴백.
+- `tools/verify_sky5.py [port]` — **96/96 PASS** (로컬, Playwright 2~3 컨텍스트): 정적(자산·CSS·문체) + 오프닝 타이밍 + 파노라마/원근/카메라 팬 + 헤어 8종 동기화 + 6모션(안아주기 2인) + 동시 리포트 4탭 + 친구/관리/차단 + 초대 + 505. (히어로가 먼저 뜨므로 2027-01-02 부터는 `reduced_motion='reduce'` 컨텍스트로 돌리면 히어로를 건너뛰고 그대로 96개를 검사한다.)
 - `tools/lint_text.py` — 63 프로필 × 11,913 문장 0 hits + 리포트 14,280 빌드 × 1,299,480 문장 0 hits + SKY5 소스 정적 0 hits (금지어 8종·AI 표본·AI 사주 말투).
 - `tools/live_sky5.py <base_url> [out]` — 라이브 실측 + 스크린샷/영상(`/workspace/downloads/nook-v9c/`).
 
@@ -65,3 +67,12 @@ SKY4(`51ab7e2`) 위에 확정된 4가지 업그레이드 + 오프닝/두 버튼/
 - 공개 한 줄 대화는 방 전체에 보인다(친구 1:1 귓말 없음).
 - iOS 실기기 미검증(Chromium 헤드리스 390×844·393×505·dpr2 기준). 무료 Render 슬립 시 첫 연결 ~50초(10분 핑 예약이 깨워 두는 중).
 - 파노라마 배경은 단일 정지 이미지라 원경 패럴랙스는 없다. 캐릭터 원근은 y 기반 스케일만 적용.
+
+## 11) 히어로 오프닝 — 반딧불 Nook 영상 (2027-01-02)
+- `index.html` 의 `#heroIntro` 안 `<video id="heroVideo" autoplay muted playsinline preload="auto">` → `assets/nook_firefly_intro_hold.mp4` (720×1280 세로 9:16, 24fps h264+aac, 5.667초, 1.43MB).
+- 첫 진입 때 앱 맨 위(z 60)에 **맨 먼저 재생** → `ended` 면 0.52s 페이드아웃(`.hero-intro.out`) 뒤 `.done` 으로 숨기고 첫 화면(`#screenCover`: 생년월일 입력 → 오늘의 운세 → Nook world 입장)이 그대로 이어진다.
+- `object-fit: cover; object-position: 50% 50%` 로 세로·가로 모두 검정 띠 없이 꽉 채운다. 우하단 반투명 캡슐 **`건너뛰기`**(`#heroSkip`, 83×44px) 탭으로 바로 넘어간다.
+- 한 페이지 로드당 1회(`introDone` 메모리 플래그). 뒤로/월드에서 돌아와도 다시 나오지 않고, **새로고침하면 처음부터 다시 재생**한다.
+- 안전 폴백: `prefers-reduced-motion` 이면 히어로 없이 곧바로 첫 화면(JS·CSS 둘 다), `play()` 거부(자동재생 차단)면 즉시, 에러·2초 안에 재생 시작 못 하면 2초 타임아웃, 재생 중 1.3초 이상 멈추면, `ended` 가 안 와도 길이+2.2초에 첫 화면으로 넘어간다. 히어로는 CSS 기본 `display:none` 이라 스크립트가 죽어도 첫 화면은 열린다.
+- 상태 훅: `body[data-hero]` = `on → playing → out → done`, `window.__nook9c.hero.state()/skip()`.
+- 한계: 영상이 9:16 세로라 가로(844×390 → 기기 390×390)에서는 위아래가 잘려 가운데 띠(「Nook」 글씨 포함)만 보인다. 영상에 오디오 트랙이 있지만 자동재생을 위해 `muted` 고정(소리 없음). iOS Safari 실기기 재생은 미검증(Range 206 은 서버에 넣어 둠).
