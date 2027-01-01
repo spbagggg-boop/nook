@@ -238,13 +238,23 @@
     }
   }
 
-  /* ---------- 세로 내부 스크롤 페이드 힌트 ---------- */
+  /* ---------- 세로 내부 스크롤 페이드 힌트 + 위쪽 스크림 완만한 보강 ---------- */
+  var scrimEl = null, liftNow = 0;
+  function setLift(top) {
+    if (!scrimEl) scrimEl = document.querySelector('#screenDeck .deck-scrim');
+    if (!scrimEl) return;
+    var v = Math.round(clampNum(top / 150, 0, 1) * 20) / 20;   // 5% 단위로만 바꿔 스타일 재계산을 최소로
+    if (v === liftNow) return;
+    liftNow = v;
+    scrimEl.style.setProperty('--lift', v.toFixed(2));
+  }
   function updateFade(sl) {
     if (!sl) return;
     var sc = sl.querySelector('.scroller'); if (!sc) return;
     var max = sc.scrollHeight - sc.clientHeight;
     sl.classList.toggle('can-up', sc.scrollTop > 2);
     sl.classList.toggle('can-down', max > 3 && sc.scrollTop < max - 2);
+    if (sl.classList.contains('active')) setLift(sc.scrollTop);   // 보이는 장만 — 글씨가 위로 올라갈수록 덱 상단을 살짝 어둡게
   }
   function refreshFades() { for (var i = 0; i < slideEls.length; i++) updateFade(slideEls[i]); }
 
@@ -479,7 +489,7 @@
     pickShinsal: pickShinsal,
     fillProfile: function (prof) { state.profile = prof; state.editing = false; lsSet(LS.profile, JSON.stringify(prof)); computeAll(); renderCover(); },
     debug: function () { return { x: x, deckW: deckW, fxPaused: fxPaused, animating: !!animTimer, dragging: !!dragging,
-      ambPaused: !!(ambient && ambient._paused), ambOn: !!(ambient && ambient.on), fieldPaused: !!(field && field._paused), fieldOn: !!(field && field.on) }; }
+      ambPaused: !!(ambient && ambient._paused), ambOn: !!(ambient && ambient.on), fieldPaused: !!(field && field._paused), fieldOn: !!(field && field.on), lift: liftNow }; }
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
