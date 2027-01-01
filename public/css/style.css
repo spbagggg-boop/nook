@@ -291,6 +291,10 @@ body[data-screen="deck"] #bgDeck, body[data-screen="deck"] .deck-scrim { transfo
   text-shadow: 0 1px 8px rgba(0, 4, 14, .55);
 }
 .p0-weak b { font-size: 15.5px; font-weight: 400; letter-spacing: .02em; color: #fff8ea; }
+.p0-chips { margin: 0 0 14px; }
+.p0-chips .d-chip { background: rgba(4, 10, 22, .44); border-color: rgba(240, 226, 196, .24); }
+.dp-ym { margin: 0 0 8px; font-size: 11.8px; font-weight: 380; letter-spacing: .02em; color: rgba(232, 203, 150, .9); }
+.g-chips { margin: 0 0 10px; }
 
 /* 활자 · 왼쪽 기준선 하나, 모든 슬라이드 같은 top·left 에서 시작.
    drop-shadow 필터는 전부 뺐다 (스크림 대비 + 얇은 text-shadow 로 충분) */
