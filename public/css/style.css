@@ -690,3 +690,45 @@ body.fx-paused .next-hint svg { animation-play-state: paused; }
   .enter-page { gap: 14px; }
   .enter-btn { min-width: 186px; padding: 14px 28px 15px; font-size: 15px; }
 }
+
+/* =========================================================
+   SKY5 · 히어로 오프닝 — 반딧불 Nook 영상 (한 페이지 로드당 1회)
+   기본은 display:none (JS 가 켤 때만 .on) → 스크립트가 멈춰도 첫 화면은 그대로 열린다
+   ========================================================= */
+.hero-intro {
+  display: none;
+  position: absolute; inset: 0; z-index: 60;
+  background: #04070f;
+  overflow: hidden;
+  opacity: 1;
+  transition: opacity .52s ease;
+  pointer-events: auto;
+}
+.hero-intro.on { display: block; }
+.hero-intro.out { opacity: 0; pointer-events: none; }
+.hero-intro.done { display: none !important; }
+.hero-video {
+  position: absolute; inset: 0; display: block;
+  width: 100%; height: 100%;
+  object-fit: cover; object-position: 50% 50%;
+  pointer-events: none;
+}
+.hero-skip {
+  position: absolute; right: 14px; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  min-width: 44px; min-height: 44px; padding: 0 16px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid rgba(244, 242, 236, .24);
+  border-radius: 999px;
+  background: rgba(5, 11, 26, .42);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  color: rgba(244, 242, 236, .86);
+  font-size: 13px; font-weight: 500; letter-spacing: .08em; text-indent: .08em;
+  text-shadow: 0 1px 8px rgba(0, 4, 14, .7);
+  cursor: pointer;
+  transition: background .2s ease;
+}
+.hero-skip:active { background: rgba(5, 11, 26, .68); }
+.hero-skip:focus-visible { outline: 1px solid rgba(255, 250, 235, .85); outline-offset: 3px; }
+.hero-intro.on .hero-skip { animation: heroSkipIn .5s ease .55s both; }
+@keyframes heroSkipIn { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .hero-intro { display: none !important; } }
