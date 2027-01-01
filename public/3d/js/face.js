@@ -74,18 +74,14 @@ export function buildFaceDecal(uniforms) {
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
 
-  // 얼굴은 장면의 밤 조명에서도 또렷하고 따뜻하게 — 약한 자체 발광(emissiveMap=같은 그림)으로 그림자를 들어 올린다
-  const mat = new THREE.MeshStandardMaterial({
+  // 얼굴은 클레이 마스크가 아니라 '그림 얼굴' — 조명에 먹지 않고 그린 색 그대로(언릿 MeshBasic, toneMapped=false)
+  const mat = new THREE.MeshBasicMaterial({
     color: '#ffffff',
-    roughness: 0.88,
-    metalness: 0.0,
-    envMapIntensity: 0.5,
     transparent: true,
-    opacity: 0.95,
+    opacity: 0.97,
     depthWrite: false,
     side: THREE.FrontSide,
-    emissive: new THREE.Color('#ffcf9e'),
-    emissiveIntensity: 0.30,
+    toneMapped: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
 

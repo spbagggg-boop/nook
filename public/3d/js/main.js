@@ -4,9 +4,11 @@ import { buildNightEnv, buildDayEnv, radialGlowTexture } from './env.js';
 import { MeadowWorld, GATES, MEADOW_RADIUS, GATE_TRIGGER } from './world.js';
 import { RoomStage, ROOM_INFO, ROOM_WALK_RADIUS, ROOM_FLOOR_RADIUS, ROOM_SCALE } from './rooms.js';
 import { Character, CHAR_FACE_Y, CHAR_BODY_Y, CHAR_HEIGHT, GESTURE_IDS } from './character.js';
+import { HAIR_NAMES } from './hair.js';
 import { Controls } from './controls.js';
 import { NookAudio } from './audio.js';
 import { Closet } from './closet.js';
+import { PainterPost } from './post.js';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -24,6 +26,8 @@ const el = {
   btnCloset: $('#btnCloset'), btnClosetClose: $('#btnClosetClose'),
   closetSheet: $('#closetSheet'), closetGrid: $('#closetGrid'),
   fade: $('#fade'), toast: $('#toast'),
+  charLabel: $('#charLabel'), dock: $('#dock'), btnHair: $('#btnHair'), btnMotion: $('#btnMotion'),
+  hairTray: $('#hairTray'), motionTray: $('#motionTray'),
 };
 
 const S = {
@@ -33,12 +37,12 @@ const S = {
   hintAuto: true, gateCooldown: 0.4,
 };
 
-let renderer, camera, sceneEnv, world, rooms, char, controls, audio, closet;
+let renderer, camera, sceneEnv, world, rooms, char, controls, audio, closet, post;
 let charFx, blobShadow, groundRing;
 let fadeVal = 0;
 let capture = false;
 let lastFrame = performance.now(), fpsT = performance.now(), fpsFrames = 0;
-const cam = { yaw: 0.10, pitch: 0.10, dist: 8.2, distTarget: 8.2, targetY: 0.82, vyaw: 0, vpitch: 0 };
+const cam = { yaw: 0.05, pitch: 0.09, dist: 8.2, distTarget: 8.2, targetY: 0.82, vyaw: 0, vpitch: 0 };
 let meadowView = null;
 const vel = { x: 0, z: 0, heading: 0 };
 let toastTimer = null;
@@ -72,7 +76,8 @@ async function boot() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
-  renderer.setClearColor(0x9cc8ee, 1);
+  renderer.setClearColor(0xbcd9ef, 1);
+  post = new PainterPost(renderer);
   resize();
   camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.05, 420);
 
@@ -97,8 +102,9 @@ async function boot() {
   });
   world.scene.add(char.root);
   char.root.position.set(0, 0, 0);
-  char.root.rotation.y = 0; // 정면(+Z) → 카메라(+Z)와 마주봄
-  vel.heading = 0;
+  // SKY5처럼 기본 시점은 뒤모습 — 여행자가 원화의 빛줄기 봉우리를 바라본다
+  char.root.rotation.y = Math.PI;
+  vel.heading = Math.PI;
 
   // 발밑 부드러운 그림자 + 은은한 달빛 고리 (초원에서만)
   charFx = new THREE.Group();
@@ -155,6 +161,8 @@ async function boot() {
 
   // 8) 버튼·문 라벨·페이드
   buildGateLabels();
+  buildHairTray();
+  buildMotionTray();
   bindUi();
   window.addEventListener('resize', resize);
 
@@ -193,6 +201,22 @@ function bindUi() {
     closet.setOpen(!closet.isOpen);
   });
   el.btnClosetClose.addEventListener('click', () => closet.setOpen(false));
+  el.btnHair.addEventListener('click', () => {
+    audio.resume(); audio.ui('tap');
+    const open = el.hairTray.classList.contains('off');
+    el.hairTray.classList.toggle('off', !open); el.motionTray.classList.add('off');
+    el.btnHair.classList.toggle('on', open); el.btnMotion.classList.remove('on');
+    el.btnHair.setAttribute('aria-pressed', open ? 'true' : 'false');
+    el.btnMotion.setAttribute('aria-pressed', 'false');
+  });
+  el.btnMotion.addEventListener('click', () => {
+    audio.resume(); audio.ui('tap');
+    const open = el.motionTray.classList.contains('off');
+    el.motionTray.classList.toggle('off', !open); el.hairTray.classList.add('off');
+    el.btnMotion.classList.toggle('on', open); el.btnHair.classList.remove('on');
+    el.btnMotion.setAttribute('aria-pressed', open ? 'true' : 'false');
+    el.btnHair.setAttribute('aria-pressed', 'false');
+  });
   el.btnBack.addEventListener('click', () => { audio.resume(); exitRoom(); });
   // 옷장 시트 바깥(위쪽 초원)을 누르면 닫기
   el.canvas.addEventListener('pointerdown', () => { if (closet.isOpen) closet.setOpen(false); });
@@ -220,6 +244,42 @@ function buildGateLabels() {
   }
 }
 
+function buildHairTray() {
+  el.hairTray.innerHTML = '';
+  for (let i = 0; i < HAIR_NAMES.length; i++) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'wh-btn' + (i === 0 ? ' on' : ''); b.dataset.h = String(i);
+    b.setAttribute('role', 'option'); b.setAttribute('aria-label', HAIR_NAMES[i] + ' 머리');
+    b.setAttribute('aria-selected', i === 0 ? 'true' : 'false');
+    b.title = HAIR_NAMES[i];
+    b.innerHTML = `<img src="assets/hair/hair_${i}.png" alt="" draggable="false">`;
+    b.addEventListener('click', () => {
+      audio.resume(); audio.ui('tap');
+      const r = char.setHair(i);
+      el.hairTray.querySelectorAll('.wh-btn').forEach((x) => { const on = +x.dataset.h === i; x.classList.toggle('on', on); x.setAttribute('aria-selected', on ? 'true' : 'false'); });
+      showToast(`머리 ${i + 1}번 · ${HAIR_NAMES[i]}`);
+    });
+    el.hairTray.appendChild(b);
+  }
+}
+
+const MOTION_LABELS = [['wave', '인사'], ['bounce', '통통'], ['bow', '절'], ['spin', '빙글'], ['jump', '점프'], ['happy', '신남'], ['sad', '시무룩']];
+function buildMotionTray() {
+  el.motionTray.innerHTML = '';
+  for (const [id, label] of MOTION_LABELS) {
+    if (!GESTURE_IDS.includes(id)) continue;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'mchip'; b.dataset.m = id; b.textContent = label;
+    b.setAttribute('role', 'menuitem');
+    b.addEventListener('click', () => {
+      audio.resume(); audio.ui('tap');
+      char.play(id);
+      showToast(label);
+    });
+    el.motionTray.appendChild(b);
+  }
+}
+
 function showToast(msg) {
   el.toast.textContent = msg;
   el.toast.classList.add('show');
@@ -241,6 +301,7 @@ function resize() {
   const dpr = renderer.getPixelRatio();
   if (world) world.setDpr(dpr);
   if (rooms) rooms.setDpr(dpr);
+  if (post) post.setSize(w, h, dpr);
 }
 
 /* ───────────────────────── 0.4초 페이드 전환 ───────────────────────── */
@@ -447,8 +508,9 @@ function sim(dt, first = false) {
   updateCamera();
   // 기본 플레이 거리(와이드)에서는 유령/정령 질감(넓은 달빛 림·옅은 베일·살짝 더 비침)이 읽히도록, 클로즈업에서는 0
   char.setGhost(smoothstep(1.9, 4.6, cam.dist));
-  // ── 문 라벨 투영 ──
+  // ── 문 라벨·캐릭터 일주 라벨 투영 ──
   updateGateLabels();
+  updateCharLabel();
   // ── 힌트 자동 숨김 ──
   if (S.hintAuto && S.time > 7.5) hideHint();
 }
@@ -469,6 +531,22 @@ function updateCamera() {
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
+const _vc = new THREE.Vector3();
+function updateCharLabel() {
+  const elc = el.charLabel;
+  if (!elc) return;
+  const show = S.ready && !(S.transition && S.transition.active) && !(S.mode === 'room') && !closet.isOpen && cam.dist > 2.4;
+  if (!show) { elc.classList.remove('show'); return; }
+  _vc.set(char.root.position.x, char.root.position.y + CHAR_HEIGHT + 0.22 + Math.max(0, char.anim.position.y), char.root.position.z);
+  _v2.copy(_vc).applyMatrix4(camera.matrixWorldInverse);
+  if (_v2.z > -0.2) { elc.classList.remove('show'); return; }
+  _v.copy(_vc).project(camera);
+  const w = window.innerWidth, h = window.innerHeight;
+  const sx = (_v.x * 0.5 + 0.5) * w, sy = (-_v.y * 0.5 + 0.5) * h;
+  elc.style.left = sx.toFixed(1) + 'px';
+  elc.style.top = sy.toFixed(1) + 'px';
+  elc.classList.add('show');
+}
 function updateGateLabels() {
   const show = S.mode === 'meadow' && !closet.isOpen && !(S.transition && S.transition.active) && cam.dist > 2.1 && S.ready;
   const w = window.innerWidth, h = window.innerHeight;
@@ -500,8 +578,11 @@ function updateGateLabels() {
 function render() {
   const inRoom = S.mode === 'room' && !!S.activeRoom;
   const scene = inRoom ? rooms.rooms[S.activeRoom].scene : world.scene;
-  renderer.toneMappingExposure = inRoom ? 1.03 : MEADOW_EXPOSURE;   // 방은 기존 밤 무드 유지, 광장은 푸른 초원 낮 노출
-  renderer.render(scene, camera);
+  renderer.toneMappingExposure = inRoom ? 1.0 : MEADOW_EXPOSURE;
+  if (post) {
+    if (inRoom) post.setMood({ bloom: 0.55, warm: 1.0, soft: 1.0 }); else post.setMood({ bloom: 0.26, warm: 1.0, soft: 1.0 });
+    post.render(scene, camera, S.time);
+  } else renderer.render(scene, camera);
   S.frames++;
   fpsFrames++;
   const info = renderer.info.render;
@@ -556,12 +637,23 @@ function getState() {
     },
     audio: audio.getState(),
     closet: closet.state(),
+    ui: { hairTray: el.hairTray ? !el.hairTray.classList.contains('off') : false, motionTray: el.motionTray ? !el.motionTray.classList.contains('off') : false, hairCount: HAIR_NAMES.length, hairNames: HAIR_NAMES, label: el.charLabel ? el.charLabel.textContent : null, labelShown: el.charLabel ? el.charLabel.classList.contains('show') : false },
     gates: gs,
     env: {
       hdri: (world.scene.environment && world.scene.environment.name) || 'day-blue-meadow-hdri-pmrem', pmrem: true, hasEnvironment: !!(world.scene.environment),
       environmentIntensity: world.scene.environmentIntensity, equirect: 'Float32 512x256 → PMREM', roomHdri: (rooms && rooms.rooms && rooms.rooms.water && rooms.rooms.water.scene.environment && rooms.rooms.water.scene.environment.name) || 'night-lake-hdri-pmrem',
     },
-    meadow: { radius: MEADOW_RADIUS, grassCount: world.grass.count, lanterns: world.lanterns.length, gateCount: world.gates.length, fireflies: true, lakeShader: true, skyDome: true, stars: 1100, starsVisible: world.stars.visible, mountains: world.mountains.length, clouds: world.clouds.clouds.length, flowers: world.flowers.geometry.attributes.position.count, exposure: MEADOW_EXPOSURE },
+    meadow: {
+      radius: MEADOW_RADIUS, look: world.look,
+      backdrop: world.look.backdrop, paperBillboard: world.look.paperBillboard,
+      terrain: world.look.terrain, lake: world.look.lake, clouds: world.look.clouds, mountain: world.look.mountain,
+      props: world.look.props, grassCount: world.grassCount, flowerCount: world.flowerCount,
+      cloudCount: world.clouds.clouds.length, lightShafts: world.shafts.grp.children.length,
+      bokeh: world.bokeh.geometry.attributes.position.count, lanterns: world.lanterns.length, gateCount: world.gates.length,
+      waterY: world.water.position.y, terrainRange: { min: world.terrain.geometry.boundingBox ? 0 : 0 },
+      exposure: MEADOW_EXPOSURE,
+      post: post ? { enabled: post.enabled, type: post.type === THREE.HalfFloatType ? 'half-float' : 'uint8' } : null,
+    },
     room,
     roomBounds: { floorRadius: ROOM_FLOOR_RADIUS, walkRadius: ROOM_WALK_RADIUS, scale: ROOM_SCALE },
     translucent: char.translucent ? { ...char.translucent } : null,
@@ -603,6 +695,8 @@ window.__nook = {
     return getState().char;
   },
   play(id) { char.play(id); return id; },
+  setHair(i) { const r = char.setHair(i); el.hairTray && el.hairTray.querySelectorAll('.wh-btn').forEach((x) => { const on = +x.dataset.h === r.hairIdx; x.classList.toggle('on', on); x.setAttribute('aria-selected', on ? 'true' : 'false'); }); return r; },
+  toggleTray(which, open) { const t = which === 'hair' ? el.hairTray : el.motionTray; if (!t) return null; t.classList.toggle('off', open === false ? true : open === true ? false : !t.classList.contains('off')); return { hair: !el.hairTray.classList.contains('off'), motion: !el.motionTray.classList.contains('off') }; },
   gestures: GESTURE_IDS,
   enterGate(id) { if (S.mode === 'meadow') enterRoom(id); },
   exitRoom() { exitRoom(); },
@@ -612,10 +706,9 @@ window.__nook = {
   setDecalVisible(b) { if (char.decal) char.decal.mesh.visible = !!b; return !!(char.decal && char.decal.mesh.visible); },
   setFaceMat(o = {}) {
     const m = char.decal && char.decal.mat; if (!m) return null;
-    if (o.emissiveIntensity != null) m.emissiveIntensity = +o.emissiveIntensity;
     if (o.opacity != null) m.opacity = +o.opacity;
-    if (o.emissive) m.emissive.set(o.emissive);
-    return { emissiveIntensity: m.emissiveIntensity, opacity: m.opacity, emissive: '#' + m.emissive.getHexString() };
+    if (o.color && m.color) m.color.set(o.color);
+    return { opacity: m.opacity, color: m.color ? '#' + m.color.getHexString() : null, toneMapped: m.toneMapped };
   },
   setPassVisible(o = {}) {
     if (char.model) char.model.traverse((m) => {

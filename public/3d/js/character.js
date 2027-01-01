@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/jsm/loaders/GLTFLoader.js';
 import { buildFaceDecal } from './face.js';
+import { buildHair, HAIR_NAMES } from './hair.js';
 
 export const CHAR_HEIGHT = 1.38;           // petite — 넓은 밤 초원이 아득해 보이도록 작게
 export const CHAR_FACE_Y = 1.115;          // 얼굴 클로즈업 시 카메라 목표 높이(월드) — 0.8m에서 머리끝까지 담기게
@@ -152,6 +153,30 @@ export function computeLegWeights(geo) {
   return { strong, solid, verts: pos.count };
 }
 
+/** GLB 머리카락 정점 마스크 — 아틀라스 텍스처 색(아이보리 크림)으로 머리 정점을 골라 aHair(0/1) 를 만든다 (스타일 1~7 은 GLB 머리를 discard). */
+function computeHairMask(geo, atlasImg) {
+  const pos = geo.attributes.position, uv = geo.attributes.uv;
+  const cv = document.createElement('canvas'); cv.width = atlasImg.width; cv.height = atlasImg.height;
+  const cx = cv.getContext('2d'); cx.drawImage(atlasImg, 0, 0);
+  const dat = cx.getImageData(0, 0, cv.width, cv.height).data;
+  const W = cv.width, H = cv.height;
+  const arr = new Float32Array(pos.count);
+  let n = 0;
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    if (y < 0.245) continue;
+    const u = uv.getX(i), v = uv.getY(i);
+    const px = Math.max(0, Math.min(W - 1, Math.round(u * (W - 1))));
+    const py = Math.max(0, Math.min(H - 1, Math.round(v * (H - 1))));
+    const o = (py * W + px) * 4;
+    const r = dat[o], g = dat[o + 1], b = dat[o + 2];
+    const lum = 0.3 * r + 0.6 * g + 0.1 * b;
+    if (r > 120 && lum > 110 && (r - g) < 20 && (r - b) < 36) { arr[i] = 1; n++; }
+  }
+  geo.setAttribute('aHair', new THREE.BufferAttribute(arr, 1));
+  return { hairVerts: n, verts: pos.count };
+}
+
 export class Character {
   constructor() {
     this.root = new THREE.Group();
@@ -167,18 +192,21 @@ export class Character {
       uMove: { value: 0 },
       uWalkPhase: { value: 0 },   // 절차적 걷기 위상 (좌우 다리 번갈아)
       uWalkAmp: { value: 0 },     // 걷기 강도 0..1
+      uHairAlt: { value: 0 },     // 1이면 GLB 머리 정점을 버리고 절차 헤어(1~7)를 보여준다
     };
+    this.hairIdx = 0;
+    this.hairGroup = null;
     this.legInfo = null;
     // 반투명 수치 — 몸통은 살짝 비치고(0.86), 실루엣 테두리는 프레넬로 1.0까지 또렷해지며 달빛·호박빛으로 빛난다
     this.translucent = {
-      // 3차 "더 몽환적으로": 공기처럼 옅은 몸통(0.80) + 더 넓고 강한 Fresnel 달빛·호박빛 림 + 실루엣 발광
-      bodyAlpha: 0.80, backAlpha: 0.20,
-      rimBoost: 1.02, softBoost: 0.045,
-      backRimBoost: 0.30, backSoftBoost: 0.012,
-      rimColor: '#93b8f5', amberColor: '#ffb166', amberMix: 1.0,
-      fresPow: 2.6, alphaPow: 2.4, edgeGain: 1.9,
-      // 멀리(기본 플레이 거리)일수록 유령/정령 질감이 읽히도록: 프레넬 더 넓게·림 강하게·몸통 알파 살짝 낮게 + 옅은 달빛 베일
-      ghostRim: 2.0, ghostAlphaDrop: 0.11, ghostFresDrop: 1.05, ghostEdge: 1.3, ghostVeil: 0.24, ghostVeilAmber: 0.55,
+      // 4차 "클레이·유령 질감 제거" — 물감으로 그린 듯 반듯한 색면: 몸통은 거의 불투명(0.97),
+      // 실루엣에만 아주 옅은 달빛·호박빛 림. (검증 API 호환 위해 키는 유지)
+      bodyAlpha: 0.97, backAlpha: 0.30,
+      rimBoost: 0.34, softBoost: 0.05,
+      backRimBoost: 0.16, backSoftBoost: 0.012,
+      rimColor: '#ffe4b4', amberColor: '#ffcf98', amberMix: 0.9,
+      fresPow: 2.4, alphaPow: 2.9, edgeGain: 0.62,
+      ghostRim: 0.25, ghostAlphaDrop: 0.02, ghostFresDrop: 0.0, ghostEdge: 0.08, ghostVeil: 0.045, ghostVeilAmber: 0.5,
       frontDepthWrite: false, backDepthWrite: false,
       frontDepthFunc: 'equal', frontTransparent: true, backTransparent: true,
       renderOrderBack: 1, renderOrderDepth: 2, renderOrderFront: 3, renderOrderDecal: 4,
@@ -244,16 +272,17 @@ export class Character {
       triangles += (g.index ? g.index.count : g.attributes.position.count) / 3;
       if (!g.attributes.normal) { computeWeldedNormals(g); computedNormals = true; }
       if (!g.attributes.aLeg) this.legInfo = computeLegWeights(g);
+      if (!g.attributes.aHair) this.hairInfo = computeHairMask(g, atlasTex.image);
       const map = atlasTex;
       // ── 앞면 패스: 반투명(0.86) + 실루엣 Fresnel 달빛/호박빛 ──
       const matFront = new THREE.MeshStandardMaterial({
         map, color: new THREE.Color('#ffffff'),
-        roughness: 0.76, metalness: 0.0, envMapIntensity: 0.78,
-        emissive: new THREE.Color('#26365e'), emissiveIntensity: 0.42,   // 몽환: 먹빛 망토가 밤하늘 실크처럼 은은히 빛나게
+        roughness: 1.0, metalness: 0.0, envMapIntensity: 0.20,
+        emissive: new THREE.Color('#1c0e12'), emissiveIntensity: 0.10,   // 아주 옅은 따뜻한 속빛 (푸른 회색 클레이 느낌 제거)
         transparent: true, opacity: 1.0, depthWrite: false, depthFunc: THREE.EqualDepth, side: THREE.FrontSide,
       });
       matFront.onBeforeCompile = (shader) => this._injectShader(shader, { u: this.matU.front });
-      matFront.customProgramCacheKey = () => 'nook-trellis-fresnel-v5-front';
+      matFront.customProgramCacheKey = () => 'nook-trellis-painted-v6-front';
       o.material = matFront;
       o.frustumCulled = false;
       o.renderOrder = T.renderOrderFront;
@@ -265,8 +294,8 @@ export class Character {
         colorWrite: false, depthWrite: true, depthTest: true, side: THREE.FrontSide,
         transparent: true, opacity: 1.0,
       });
-      matDepth.onBeforeCompile = (shader) => this._injectSway(shader);
-      matDepth.customProgramCacheKey = () => 'nook-trellis-depth-v2';
+      matDepth.onBeforeCompile = (shader) => { this._injectSway(shader); this._injectHairDiscard(shader); };
+      matDepth.customProgramCacheKey = () => 'nook-trellis-depth-v3';
       const depthMesh = new THREE.Mesh(g, matDepth);
       depthMesh.name = 'nook-depth-prepass';
       depthMesh.frustumCulled = false;
@@ -275,13 +304,13 @@ export class Character {
 
       // ── 뒷면 패스: 같은 지오메트리의 안쪽 면을 먼저(renderOrder 1) 은은하게 그려 유령/정령 같은 겹침 ──
       const matBack = new THREE.MeshStandardMaterial({
-        map, color: new THREE.Color('#b8c0d2'),
-        roughness: 0.86, metalness: 0.0, envMapIntensity: 0.6,
-        emissive: new THREE.Color('#2a3c68'), emissiveIntensity: 0.55,
+        map, color: new THREE.Color('#ffffff'),
+        roughness: 0.9, metalness: 0.0, envMapIntensity: 0.25,
+        emissive: new THREE.Color('#000000'), emissiveIntensity: 0.0,
         transparent: true, opacity: 1.0, depthWrite: T.backDepthWrite, side: THREE.BackSide,
       });
       matBack.onBeforeCompile = (shader) => this._injectShader(shader, { u: this.matU.back });
-      matBack.customProgramCacheKey = () => 'nook-trellis-fresnel-v5-back';
+      matBack.customProgramCacheKey = () => 'nook-trellis-painted-v6-back';
       const backMesh = new THREE.Mesh(g, matBack);
       backMesh.name = 'nook-back-shell';
       backMesh.frustumCulled = false;
@@ -313,10 +342,16 @@ export class Character {
     faceTex.magFilter = THREE.LinearFilter;
     const decal = buildFaceDecal(this.uniforms);
     decal.mat.map = faceTex;
-    decal.mat.emissiveMap = faceTex;
     decal.mat.needsUpdate = true;
     model.add(decal.mesh);
     this.decal = decal;
+
+    // ── 절차 헤어 그룹 (스타일 1~7 때 GLB 머리를 discard 하고 이 머리를 보여준다) ──
+    this.hairGroup = new THREE.Group();
+    this.hairGroup.name = 'nook-hair-alt';
+    this.hairGroup.position.set(0, 0.362, 0);
+    model.add(this.hairGroup);
+    this.setHair(0);
 
     // 정면 방향(+Z)이 맞는지: 얼굴 정면 텍스처(눈 점)가 +Z 반구 정점에 있는지 간단 확인
     // (프로브 결과: +Z 카메라에서 눈·얼굴이 보이고 -Z 카메라에서 뒷머리·등 별장식이 보임 → yaw 보정 0)
@@ -336,8 +371,28 @@ export class Character {
       translucent: { ...this.translucent, passes: 3 },
       faceDecal: { ...decal.info, textureSize: faceTex.image ? [faceTex.image.width, faceTex.image.height] : null },
       legMotion: { ...(this.legInfo || {}), method: 'procedural-vertex-shader', pivotY: -0.105, maxSwingRad: 0.60 },
+      hairMask: { ...(this.hairInfo || {}), styles: HAIR_NAMES, alt: 'procedural-3d-hair (1..7)' },
     };
     return this.info;
+  }
+
+  /** 머리 8종 교체 — 0 = GLB 실제 헤어(단발), 1~7 = 절차 3D 헤어 */
+  setHair(i) {
+    i = ((Math.round(i) % 8) + 8) % 8;
+    this.hairIdx = i;
+    while (this.hairGroup.children.length) {
+      const c = this.hairGroup.children.pop();
+      c.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    }
+    if (i === 0) {
+      this.uniforms.uHairAlt.value = 0;
+    } else {
+      this.uniforms.uHairAlt.value = 1;
+      const h = buildHair(i);
+      h.group.scale.set(0.93 * 0.985, 0.93 * 1.035, 0.93 * 1.02);
+      this.hairGroup.add(h.group);
+    }
+    return { hairIdx: i, name: HAIR_NAMES[i] };
   }
 
   /** 모든 패스 공용: 밤바람 정점 흔들림 (앞면·깊이 프리패스·뒷면·데칼이 똑같이 움직여야 어긋나지 않는다) */
@@ -346,7 +401,9 @@ export class Character {
     shader.uniforms.uMove = this.uniforms.uMove;
     shader.uniforms.uWalkPhase = this.uniforms.uWalkPhase;
     shader.uniforms.uWalkAmp = this.uniforms.uWalkAmp;
-    shader.vertexShader = ('uniform float uTime;\nuniform float uMove;\nuniform float uWalkPhase;\nuniform float uWalkAmp;\nattribute vec2 aLeg;\nvarying float vLocalY;\n' + shader.vertexShader)
+    shader.uniforms.uHairAlt = this.uniforms.uHairAlt;
+    shader.vertexShader = ('uniform float uTime;\nuniform float uMove;\nuniform float uWalkPhase;\nuniform float uWalkAmp;\nattribute vec2 aLeg;\nattribute float aHair;\nvarying float vLocalY;\nvarying float vHair;\n' + shader.vertexShader)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n       vHair = aHair;')
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
        // 절차적 걷기: 다리 영역 법선도 같은 각도로 (aLeg.x 가중치)
        {
@@ -372,6 +429,13 @@ export class Character {
        }`);
   }
 
+  _injectHairDiscard(shader) {
+    shader.uniforms.uHairAlt = this.uniforms.uHairAlt;
+    shader.fragmentShader = 'uniform float uHairAlt;\nvarying float vHair;\n' + shader.fragmentShader.replace(
+      '#include <clipping_planes_fragment>',
+      '#include <clipping_planes_fragment>\n       if (uHairAlt > 0.5 && vHair > 0.5) discard;');
+  }
+
   _injectShader(shader, cfg = {}) {
     const u = cfg.u || this.matU.front;
     shader.uniforms.uRimColor = this.uniforms.uRimColor;
@@ -381,6 +445,7 @@ export class Character {
     shader.uniforms.uSoftBoost = u.uSoftBoost;
     for (const k in this.sharedU) shader.uniforms[k] = this.sharedU[k];
     this._injectSway(shader);
+    this._injectHairDiscard(shader);
     shader.fragmentShader = 'uniform vec3 uRimColor;\nuniform vec3 uAmberColor;\nuniform float uTime;\nvarying float vLocalY;\n' +
       'uniform float uBodyAlpha;\nuniform float uRimBoost;\nuniform float uSoftBoost;\n' +
       'uniform float uFresPow;\nuniform float uAlphaPow;\nuniform float uEdgeGain;\nuniform float uAmberMix;\n' +
@@ -389,28 +454,52 @@ export class Character {
       + shader.fragmentShader.replace(
       '#include <opaque_fragment>',
       `{
-         // 치트키 #4 v4 — 프레넬 달빛(위)·호박빛(아래) 실루엣 발광 + 몽환 반투명 알파 (+ 거리 따라 유령 질감 강화)
+         // ── 4차: 클레이/유령 셰이딩 제거 — 물감으로 그린 셀·키아트풍 셰이딩 ──
          vec3 vn = normalize(normal);
          vec3 vv = normalize(vViewPosition);
          float ndv = clamp(dot(vn, vv), 0.0, 1.0);
-         float fresExp = max(1.15, uFresPow - uGhostFresDrop * uGhost);
-         float fres = pow(1.0 - ndv, fresExp);
+         // 화면 속 햇빛(왼쪽 위 앞) — 부드러운 두 단 명암
+         vec3 Ldir = normalize(vec3(-0.42, 0.58, 0.70));
+         float nl = dot(vn, Ldir);
+         float lit = smoothstep(-0.38, 0.40, nl);
+         float hi = smoothstep(0.28, 0.92, nl);
+         vec3 base = diffuseColor.rgb;
+         // 살짝 물감 채도 (맵이 회색빛으로 죽지 않게)
+         float bl = dot(base, vec3(0.299, 0.587, 0.114));
+         base = mix(vec3(bl), base, mix(1.26, 1.05, smoothstep(0.55, 0.9, bl)));
+         // 검붉은 망토 (SKY5 원화 색): 어두운 푸른빛 옷감을 버건디로 물들인다
+         {
+           float bl2 = max(base.b, 0.004) / max(base.r, 0.003);
+           float navy = smoothstep(1.18, 1.65, bl2) * smoothstep(0.42, 0.10, bl);
+           vec3 burg = vec3(0.52, 0.10, 0.08) * (0.42 + 1.45 * bl);
+           base = mix(base, burg, navy * 0.95);
+         }
+         vec3 shadowTint = vec3(0.56, 0.50, 0.66);      // 차분한 보랏빛 그림자
+         vec3 warmTint = vec3(1.10, 1.05, 0.98);        // 따뜻한 햇빛 면
+         vec3 col = base * mix(shadowTint, vec3(1.0), lit);
+         col = mix(col, base * warmTint, hi * 0.45 * lit);
+         // 아주 옅은 붓결 입자 (손그림 종이 느낌)
+         float grain = fract(sin(dot(floor(gl_FragCoord.xy * 0.5), vec2(12.9898, 78.233))) * 43758.5453);
+         col *= 0.985 + 0.03 * grain;
+         // 옅은 외곽선 — 실루엣 가장자리에 부드러운 따뜻한 먹선
+         float lineK = smoothstep(0.22, 0.03, ndv);
+         col = mix(col, vec3(0.30, 0.19, 0.23), lineK * 0.58);
+         // 아주 은은한 달빛(위)·호박빛(아래) 림
+         float fres = pow(1.0 - ndv, max(1.15, uFresPow - uGhostFresDrop * uGhost));
          float soft = pow(1.0 - ndv, 1.2);
-         // 호박빛: 아래를 향한 면(머리끝 등) + 몸통 아래쪽(망토 끝·다리, 로컬 y 낮은 곳)의 실루엣
          float amberN = smoothstep(0.16, -0.70, vn.y);
          float amberH = smoothstep(0.18, -0.04, vLocalY);
          float amberW = max(amberN, amberH * 0.85) * uAmberMix;
          vec3 rimCol = mix(uRimColor, uAmberColor, amberW);
-         float flick = 0.88 + 0.12 * sin(uTime * 1.6 + vn.y * 3.0 + vn.x * 2.0);
+         float flick = 0.90 + 0.10 * sin(uTime * 1.6 + vn.y * 3.0 + vn.x * 2.0);
          float rimK = uRimBoost * (1.0 + uGhostRim * uGhost);
          float softK = uSoftBoost * (1.0 + 2.5 * uGhost);
-         outgoingLight += rimCol * (fres * rimK + soft * softK) * flick;
-         // 유령 베일: 멀리서(기본 거리) 어두운 망토가 검은 덩어리로 죽지 않게 달빛/호박 기운을 은은하게 띄운다
-         vec3 veilCol = mix(uRimColor, uAmberColor, amberW * uGhostVeilAmber);
-         outgoingLight += veilCol * (uGhostVeil * uGhost) * (0.5 + 0.5 * soft);
+         col += rimCol * (fres * rimK + soft * softK) * flick;
+         col += mix(uRimColor, uAmberColor, amberW * uGhostVeilAmber) * (uGhostVeil * uGhost) * (0.4 + 0.6 * soft);
+         outgoingLight = col;
        }
        #include <opaque_fragment>
-       // 실루엣(프레넬)으로 갈수록 불투명·발광 테두리, 안쪽은 몸통 알파로 살짝 비침 (멀수록 살짝 더 비침)
+       // 실루엣(프레넬)으로 갈수록 불투명·발광 테두리, 안쪽은 몸통 알파(0.97)로 거의 불투명
        float nookFres = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), uAlphaPow);
        float bodyA = max(0.55, uBodyAlpha - uGhostAlphaDrop * uGhost);
        gl_FragColor.a = clamp(mix(bodyA, 1.0, clamp(nookFres * uEdgeGain * (1.0 + uGhostEdge * uGhost), 0.0, 1.0)), 0.0, 1.0);`
@@ -547,6 +636,8 @@ export class Character {
       legPhase: +this.walkPhase.toFixed(3),
       legAmp: +this.walk.toFixed(3),
       legDeg: +(Math.sin(this.walkPhase) * this.walk * 0.60 * 180 / Math.PI).toFixed(1),
+      hairIdx: this.hairIdx,
+      hair: HAIR_NAMES[this.hairIdx],
     };
   }
 }
