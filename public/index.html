@@ -1,112 +1,79 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#030814">
-<meta name="description" content="Nook — 다섯 계절의 중앙 광장">
+<meta name="theme-color" content="#050b1a">
 <title>Nook</title>
-<link rel="icon" href="data:,">
-<link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="saju-ui.css">
+<link rel="stylesheet" href="css/style.css">
 </head>
-<body data-screen="entry">
+<body data-screen="cover" data-option="sky">
+<div id="device">
+  <div id="bgCover" class="bg" aria-hidden="true"></div>
+  <div id="bgDeck" class="bg" aria-hidden="true"></div>
+  <canvas id="ambCanvas" aria-hidden="true"></canvas>
+  <canvas id="shinCanvas" aria-hidden="true"></canvas>
 
-<!-- ============================ 첫 입장 (생년월일 · 성별 · 시진 → 오늘의 운세 → 중앙 광장) ============================ -->
-<main id="entryScreen" class="entry" data-step="1">
-  <div class="entry-bg" id="entryBg" aria-hidden="true"></div>
-  <canvas id="entryFx" aria-hidden="true"></canvas>
-  <div class="entry-veil" aria-hidden="true"></div>
-  <div class="entry-inner">
-
-    <!-- 1단계: 접속 화면 (SKY 타이틀) -->
-    <section class="entry-step step1" id="step1" aria-label="접속">
-      <header class="entry-head">
-        <h1>Nook</h1>
-        <p class="entry-sub">다섯 계절의 중앙 광장</p>
-      </header>
-      <p class="entry-inv" id="entryInvite" role="status" hidden></p>
-      <form id="entryForm" class="entry-form" novalidate>
-        <label class="uf" for="bdate"><span>생년월일</span>
-          <input type="date" id="bdate" min="1900-01-01" max="2100-12-31" value="1987-01-10" required>
-        </label>
-        <div class="uf uf-gender" role="radiogroup" aria-label="성별">
-          <span>성별</span>
-          <div class="gender-opts">
-            <button type="button" class="gender-opt" data-g="f" role="radio" aria-checked="true" aria-label="여성">여</button>
-            <button type="button" class="gender-opt" data-g="m" role="radio" aria-checked="false" aria-label="남성">남</button>
+  <!-- ============ 첫 화면 (cover) ============ -->
+  <section id="screenCover" class="screen" aria-label="오늘의 운세">
+    <div class="cover-scrim scrim" aria-hidden="true"></div>
+    <div class="cover-stack">
+      <h1 class="wordmark sheen">Nook</h1>
+      <p id="covDate" class="cov-date">2027년 1월 1일 금요일</p>
+      <div id="coverInput" class="cov-form hidden">
+        <div class="frow frow-date">
+          <span class="flabel">생년월일 <em>양력</em></span>
+          <div class="fsel3">
+            <select id="inYear" class="fsel" aria-label="태어난 해"></select>
+            <select id="inMonth" class="fsel" aria-label="태어난 달"></select>
+            <select id="inDay" class="fsel" aria-label="태어난 날"></select>
           </div>
         </div>
-        <label class="uf" for="bsijin"><span>태어난 시진 <small>선택</small></span>
-          <select id="bsijin">
-            <option value="">모름</option>
-            <option value="0">자시 子 · 23:00–01:00</option>
-            <option value="2">축시 丑 · 01:00–03:00</option>
-            <option value="4">인시 寅 · 03:00–05:00</option>
-            <option value="6">묘시 卯 · 05:00–07:00</option>
-            <option value="8">진시 辰 · 07:00–09:00</option>
-            <option value="10">사시 巳 · 09:00–11:00</option>
-            <option value="12">오시 午 · 11:00–13:00</option>
-            <option value="14">미시 未 · 13:00–15:00</option>
-            <option value="16">신시 申 · 15:00–17:00</option>
-            <option value="18">유시 酉 · 17:00–19:00</option>
-            <option value="20">술시 戌 · 19:00–21:00</option>
-            <option value="22">해시 亥 · 21:00–23:00</option>
-          </select>
-        </label>
-        <p class="entry-err" id="entryErr" role="alert"></p>
-        <button type="submit" class="play-btn" id="btnDiagnose" aria-label="접속하기">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 5.4v13.2l10-6.6z"/></svg>
-        </button>
-        <span class="play-label">접속하기</span>
-      </form>
-      <p class="entry-note">한국 시계 시각 정시 경계 12시진 · 절입일 ±1일 간이 만세력 · 음력은 양력으로 · 참고용</p>
-    </section>
-
-    <!-- 2단계: 오늘의 운세 — 빛나는 ▷ 포털 → 중앙 광장 -->
-    <section class="entry-step step2" id="step2" aria-label="오늘의 운세" hidden>
-      <div class="s2-scene" aria-hidden="true">
-        <div class="portal-motes" id="portalMotes"></div>
-        <button type="button" class="portal-btn" id="btnEnter" aria-label="중앙 광장 입장">
-          <span class="portal-ring"></span>
-          <svg class="portal-tri" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 5.2v13.6L19 12z"/></svg>
-        </button>
-      </div>
-      <div class="s2-panel">
-        <div class="s2-head">
-          <h2 class="s2-title">Nook</h2>
-          <p class="s2-date" id="todayDate"></p>
+        <div class="frow">
+          <label class="flabel" for="inHour">태어난 시각 <em>모르면 비워 두기</em></label>
+          <select id="inHour" class="fsel" aria-label="태어난 시각"></select>
         </div>
-        <p class="s2-fortune" id="fortuneLine"></p>
-        <p class="s2-weak" id="weakLine"></p>
-        <div class="s2-icons" role="group" aria-label="바로가기">
-          <button type="button" class="s2-ico s2-kakao" id="btnShare" aria-label="카카오톡으로 공유·초대">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.2c-4.6 0-8.3 2.9-8.3 6.5 0 2.3 1.5 4.3 3.8 5.5-.2.8-.7 2.6-.8 3-.1.5.2.5.4.3.2-.1 2.4-1.6 3.4-2.3.5.1 1 .1 1.5.1 4.6 0 8.3-2.9 8.3-6.5S16.6 4.2 12 4.2z"/></svg>
-          </button>
-          <button type="button" class="s2-ico s2-score" id="btnScore" aria-label="오늘의 운세 점수 · 사주 보기">
-            <span id="scoreNum">--</span>
-          </button>
-          <button type="button" class="s2-ico s2-redo" id="btnBack" aria-label="생년월일 다시 입력">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12a6.5 6.5 0 1 0 1.9-4.6"/><path d="M5 4.8v3.9h3.9"/></svg>
-          </button>
-          <button type="button" class="s2-ico s2-door" id="btnOtherRooms" aria-expanded="false" aria-label="다른 문으로 바로 가기">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 20V8.4a5.8 5.8 0 0 1 11.6 0V20"/><path d="M4.6 20h14.8"/><path d="M12 20v-9.2"/></svg>
-          </button>
-        </div>
-        <div class="alt-chips" id="altChips" role="group" aria-label="다른 문으로 바로 가기" hidden></div>
-        <div class="s2-share" id="shareSheet" role="group" aria-label="공유 · 초대" hidden>
-          <button type="button" class="s2-link" id="shareNative">공유하기</button>
-          <button type="button" class="s2-link" id="shareSms">문자로 초대</button>
-          <button type="button" class="s2-link" id="shareCopy">링크 복사</button>
+        <div class="frow frow-nick">
+          <label class="flabel" for="inNick">이름 <em>선택</em></label>
+          <input id="inNick" class="finput" maxlength="10" placeholder="선택" autocomplete="off">
         </div>
       </div>
-    </section>
 
-  </div>
-</main>
+      <div id="coverFortune" class="cov-fortune hidden">
+        <p id="fText" class="cov-text"></p>
+        <p class="cov-weak"><span>보완이 필요한 오행</span><b id="fWeak">수(水)</b></p>
+      </div>
+      <div class="icon-row">
+        <button id="btnMain" class="circle amber" aria-label="오늘의 운세 보기">
+          <svg viewBox="0 0 24 24"><path d="M5 12h13.4"/><path d="M13.2 6.6L18.6 12l-5.4 5.4"/></svg>
+        </button>
+        <button id="btnScore" class="circle score hidden" aria-label="오늘의 점수"><span id="fScore">—</span></button>
+        <button id="btnReset" class="circle hidden" aria-label="생년월일 다시 넣기">
+          <svg viewBox="0 0 24 24"><path d="M5.4 14.6a6.6 6.6 0 1 0 .4-6.4"/><path d="M5.2 4.6v4h4"/></svg>
+        </button>
+      </div>
+    </div>
+  </section>
 
-<script src="saju-data.js"></script>
-<script src="saju-ui.js"></script>
-<script src="app.js"></script>
+  <!-- ============ 다음 화면 (가만히 있는 밤 풍경 + 고정 그라데이션 스크림, 글씨만 가로 스와이프) ============ -->
+  <section id="screenDeck" class="screen" aria-label="사주 이야기">
+    <div class="deck-scrim scrim" aria-hidden="true"></div>
+    <header id="deckTop">
+      <button id="btnBack" class="back" aria-label="첫 화면으로">‹</button>
+    </header>
+    <div class="stage">
+      <div id="deck" class="track" tabindex="0" aria-label="사주 이야기"></div>
+      <div id="dots" class="dots" role="tablist" aria-label="페이지"></div>
+    </div>
+  </section>
+
+</div>
+<div id="toast" class="toast" role="status"></div>
+
+<script src="js/saju.js"></script>
+<script src="js/vfx.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>
+
+
