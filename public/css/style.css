@@ -203,6 +203,16 @@ select.fsel option { color: #10141f; background: #eef2f6; }
    ========================================================= */
 #screenDeck { display: block; }
 body[data-screen="deck"] #bgDeck, body[data-screen="deck"] .deck-scrim { transform: translateZ(0); }  /* 덱 화면에서만 고정 레이어로 승격 — 첫 화면은 한 픽셀도 안 바뀐다 */
+/* 스크롤할수록 위쪽 밤하늘이 아주 완만하게 깊어진다 — 위로 올라간 글씨가 달·구름을 지나도 읽히도록.
+   opacity 하나만 움직인다(GPU 합성). scrollTop 0이면 --lift 0 이라 덱 첫 진입 픽셀은 그대로다 */
+.deck-scrim::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(to bottom, rgba(3, 7, 19, .72) 0%, rgba(3, 7, 19, .48) 15%, rgba(3, 7, 19, .18) 32%, rgba(3, 7, 19, 0) 52%);
+  opacity: var(--lift, 0);
+  transition: opacity .12s linear;
+  will-change: opacity;
+  transform: translateZ(0);
+}
 #deckTop {
   position: absolute; top: 0; left: 0; right: 0; z-index: 6;
   height: 54px; display: flex; align-items: center;
@@ -238,34 +248,35 @@ body[data-screen="deck"] #bgDeck, body[data-screen="deck"] .deck-scrim { transfo
   touch-action: pan-y;
 }
 
-/* 글씨 영역 — 모든 슬라이드 같은 기준선 · left 26 에서 시작, 넘치면 자연스러운 세로 스크롤
-   390×844 표준 화면에서는 top 368px 그대로. 그보다 짧은 화면(아이폰 인앱 브라우저처럼 주소창·툴바에 높이를 뺏긴 화면)에서는
-   기준선이 화면 높이에 비례해 함께 내려와(43.6dvh = 844에서 368px) 달·구름·오행 문은 남기고 본문이 들어갈 곳을 넓힌다 */
+/* 글씨 영역 — 화면 맨 위(top 0)까지 열려 있어 중간 벽 없이 글씨가 위로 쭉 올라간다. left 26에서 시작, 넘치면 세로 스크롤
+   처음 들어왔을 때(scrollTop 0)의 첫 줄 시작은 예전 기준선 그대로 padding-top = clamp(210px, 43.6dvh, 368px)
+   390×844 표준 화면에서는 368px 그대로. 짧은 화면(아이폰 인앱 브라우저처럼 주소창·툴바에 높이를 뺏긴 화면)에서는
+   이 값이 화면 높이에 비례해 함께 내려와(43.6dvh = 844에서 368px) 달·구름·오행 문은 남기고 본문이 들어갈 곳을 넓힌다 */
 .scroller {
-  position: absolute; left: 0; right: 0; top: 368px; bottom: 30px;
-  top: clamp(210px, 43.6dvh, 368px);
+  position: absolute; left: 0; right: 0; top: 0; bottom: 30px;
   overflow-y: auto; overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   touch-action: pan-y;
-  padding: 0 var(--pad) 30px;
+  padding: clamp(210px, 43.6dvh, 368px) var(--pad) 30px;
   scrollbar-width: none; -ms-overflow-style: none;
 }
 .scroller::-webkit-scrollbar { display: none; }
 
 /* 위·아래 페이드 힌트 — 더 읽을 내용이 있는 쪽에서 글씨 끝만 살짝 스며들 듯 사라진다 (배경은 그대로 비친다)
-   위쪽은 10px만: 한 줄이 반토막 나 듯 지워지지 않고, 스크롤을 내려도 첫 줄이 그대로 읽힌다 */
+   위쪽 페이드는 화면 맨 위 60px에서만 돈다: `<` 뒤로가기 버튼이 떠 있는 머리 구역으로 글씨가 스며들며 빠지고,
+   그 아래(60px 밑)부터는 마스크 없이 온전히 읽힌다. 스크롤 영역은 top 0까지 열려 있어 중간에서 잘리지 않는다 */
 .slide.can-down .scroller {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent 100%);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent 100%);
 }
 .slide.can-up .scroller {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .14) 20px, rgba(0, 0, 0, .48) 40px, #000 60px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .14) 20px, rgba(0, 0, 0, .48) 40px, #000 60px, #000 100%);
 }
 .slide.can-up.can-down .scroller {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 22px), transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 22px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .14) 20px, rgba(0, 0, 0, .48) 40px, #000 60px, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .14) 20px, rgba(0, 0, 0, .48) 40px, #000 60px, #000 calc(100% - 22px), transparent 100%);
 }
 
 /* 활자 — 왼쪽 기준선 하나, 모든 슬라이드 같은 top·left 에서 시작.
@@ -452,7 +463,7 @@ body.fx-paused .sheen, body.fx-paused .hr-sheen { animation-play-state: paused; 
 
 /* =========================================================
    짧은 화면 보정 — 아이폰 인앱 브라우저(상단 주소바 + 하단 툴바)처럼 높이가 844보다 짧은 화면
-   기준선(top)은 위 .scroller 의 43.6dvh 가 화면 높이에 비례해 이미 내려오고,
+   기준선(padding-top)은 위 .scroller 의 43.6dvh 가 화면 높이에 비례해 이미 내려오고,
    여기서는 활자 크기와 사이 여백만 살짝 조여 ① 핵심 성향이 첫 진입 한 화면에 위쪽 잘림 없이 들어오게 한다
    ========================================================= */
 @media (max-height: 760px) {
@@ -490,7 +501,7 @@ body.fx-paused .sheen, body.fx-paused .hr-sheen { animation-play-state: paused; 
 
 /* 그보다 더 짧은 화면(높이 600 이하, 아이폰 인앱 브라우저 실측 약 505~560) — 기준선을 39dvh까지 더 내리고 활자를 한 단계 더 조인다 */
 @media (max-height: 600px) {
-  .scroller { top: clamp(176px, 39dvh, 236px); bottom: 24px; padding-bottom: 10px; }
+  .scroller { padding-top: clamp(176px, 39dvh, 236px); bottom: 24px; padding-bottom: 10px; }
   .kicker { font-size: 10.4px; letter-spacing: .26em; margin-bottom: 3px; }
   .pg-title { font-size: 31px; line-height: 1.1; margin-bottom: 5px; }
   .pg-title.sm { font-size: 22px; margin-bottom: 6px; }
