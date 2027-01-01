@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1a1226">
+<title>Nook · 빛이 모이는 초원</title>
+<style>
+:root {
+  --gold: #ffd596;
+  --gold-line: rgba(255, 220, 170, .3);
+  --ink: rgba(255, 243, 226, .95);
+  --glass: rgba(26, 17, 36, .5);
+  --serif: 'Noto Serif CJK KR', 'Noto Serif KR', 'NanumMyeongjo', Georgia, serif;
+  --sans: 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans CJK KR', 'Malgun Gothic', system-ui, sans-serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0916; font-family: var(--sans); color: var(--ink); user-select: none; -webkit-user-select: none; touch-action: none; overscroll-behavior: none; }
+#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+.glass { background: var(--glass); border: 1px solid var(--gold-line); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+
+/* ───────── 오프닝 ───────── */
+#opening { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; transition: opacity .95s ease, visibility .95s; }
+#opening.off { opacity: 0; visibility: hidden; pointer-events: none; }
+.op-veil { position: absolute; inset: 0; background:
+  radial-gradient(ellipse 58% 62% at 50% 42%, rgba(14, 9, 26, .46) 0%, rgba(14, 9, 26, .2) 62%, rgba(10, 7, 18, .62) 100%),
+  linear-gradient(to bottom, rgba(12, 8, 22, .42), rgba(12, 8, 22, 0) 34%, rgba(12, 8, 22, 0) 62%, rgba(10, 7, 18, .55)); }
+.op-center { position: absolute; left: 7.5vw; top: 50%; transform: translateY(-56%); text-align: left; }
+.op-mark { justify-content: flex-start; }
+.op-mark { position: relative; display: inline-flex; align-items: center; justify-content: center; width: clamp(120px, 34vh, 250px); height: clamp(100px, 28vh, 200px); }
+.op-word { position: relative; z-index: 2; font-family: var(--serif); font-weight: 400; font-size: clamp(30px, 8.4vh, 62px); letter-spacing: .46em; padding-left: 0; color: #fbefdc; text-shadow: 0 2px 16px rgba(16, 9, 28, .9), 0 0 26px rgba(255, 190, 110, .55), 0 0 60px rgba(255, 150, 90, .28); }
+.op-ring { position: absolute; left: 50%; top: 50%; width: clamp(100px, 29vh, 210px); height: clamp(100px, 29vh, 210px); margin: calc(clamp(100px, 29vh, 210px) / -2) 0 0 calc(clamp(100px, 29vh, 210px) / -2); border-radius: 50%; border: 1px solid rgba(255, 216, 156, .5); border-top-color: transparent; border-left-color: rgba(255, 216, 156, .14); animation: opSpin 11s linear infinite; }
+.op-ring i { position: absolute; inset: 9%; border-radius: 50%; border: 1px solid rgba(255, 216, 156, .22); border-bottom-color: transparent; }
+.op-ring i:nth-child(2) { inset: 19%; border-color: rgba(255, 216, 156, .16); border-left-color: transparent; animation: opSpin 7s linear infinite reverse; }
+.op-ring i:nth-child(3) { inset: 33%; border: 1px dashed rgba(255, 216, 156, .22); animation: opSpin 18s linear infinite; }
+@keyframes opSpin { to { transform: rotate(360deg); } }
+.op-sub { margin-top: .4vh; text-shadow: 0 2px 12px rgba(16, 9, 28, .9), 0 0 18px rgba(255, 190, 110, .3); font-size: clamp(10px, 2.3vh, 14px); letter-spacing: .52em; padding-left: .52em; color: rgba(255, 234, 208, .84); text-shadow: 0 1px 10px rgba(10, 6, 16, .8); }
+.glass-btn { margin-top: 4.2vh; padding: 1.1vh 30px; border-radius: 999px; font-family: var(--sans); font-size: clamp(12px, 2.5vh, 15px); letter-spacing: .26em; color: #fff0d8; background: rgba(255, 214, 150, .13); border: 1px solid rgba(255, 224, 176, .62); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 0 26px rgba(255, 180, 100, .3), inset 0 0 14px rgba(255, 210, 150, .18); cursor: pointer; transition: transform .2s, box-shadow .25s, background .25s; }
+.glass-btn:hover { transform: translateY(-1px) scale(1.02); background: rgba(255, 214, 150, .22); box-shadow: 0 0 34px rgba(255, 186, 106, .5), inset 0 0 16px rgba(255, 220, 170, .26); }
+.glass-btn:active { transform: scale(.98); }
+.op-foot { position: absolute; bottom: 2.2vh; left: 0; right: 0; text-align: center; font-size: clamp(9px, 1.9vh, 12px); letter-spacing: .1em; color: rgba(255, 236, 214, .56); text-shadow: 0 1px 8px rgba(8, 5, 14, .8); }
+
+/* ───────── HUD ───────── */
+#hud { position: fixed; inset: 0; z-index: 20; pointer-events: none; opacity: 1; transition: opacity .8s ease .15s; }
+#hud.off { opacity: 0; visibility: hidden; }
+#hud > * { pointer-events: none; }
+#hud button, #hud .floater, #hud #chatBar.on, #hud #panel.on, #hud #card.on, #hud #joyZone, #hud #chatInput { pointer-events: auto; }
+
+#topChip { position: absolute; left: 16px; top: 12px; display: flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px; background: rgba(24, 16, 34, .34); border: 1px solid rgba(255, 220, 170, .22); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-size: 12px; letter-spacing: .08em; color: #fff0da; text-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
+#topChip .dot { width: 6px; height: 6px; border-radius: 50%; background: #ffd58f; box-shadow: 0 0 8px #ffb45a; }
+#chipCount { opacity: .6; font-size: 11px; letter-spacing: .02em; }
+#turnHint { display: none; position: absolute; left: 50%; top: 10px; transform: translateX(-50%); padding: 5px 14px; border-radius: 999px; background: rgba(24, 16, 34, .5); border: 1px solid rgba(255, 220, 170, .26); font-size: 11px; letter-spacing: .08em; color: rgba(255, 238, 214, .88); backdrop-filter: blur(8px); white-space: nowrap; }
+
+/* 왼손 조이스틱 */
+#joyZone { position: absolute; left: 0; bottom: 0; width: 250px; height: 220px; touch-action: none; }
+#joy { position: absolute; left: 30px; bottom: 24px; width: 124px; height: 124px; border-radius: 50%; border: 1px solid rgba(255, 222, 176, .44); background: radial-gradient(circle, rgba(30, 20, 40, .16) 0%, rgba(30, 20, 40, .3) 72%, rgba(30, 20, 40, .1) 100%); box-shadow: inset 0 0 26px rgba(255, 190, 110, .09), 0 0 18px rgba(10, 6, 16, .35); transition: border-color .2s, box-shadow .2s; }
+#joy::after { content: ''; position: absolute; inset: 14px; border-radius: 50%; border: 1px dashed rgba(255, 222, 176, .2); }
+#joy.on { border-color: rgba(255, 228, 176, .9); box-shadow: inset 0 0 30px rgba(255, 190, 110, .22), 0 0 24px rgba(255, 180, 90, .28); }
+#joyKnob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: radial-gradient(circle at 38% 32%, rgba(255, 242, 218, .95), rgba(255, 205, 140, .66) 55%, rgba(190, 130, 76, .5)); box-shadow: 0 0 18px rgba(255, 180, 90, .55), inset 0 -4px 9px rgba(110, 55, 20, .32); will-change: transform; z-index: 2; }
+.joy-dir { position: absolute; left: 50%; top: 7px; transform: translateX(-50%) rotate(90deg); font-size: 12px; color: rgba(255, 230, 190, .55); }
+
+/* 가장자리 미니 아이콘 */
+#edgeBar { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 7px; align-items: center; pointer-events: auto; }
+.edge { width: 40px; height: 44px; border-radius: 22px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; background: rgba(24, 16, 34, .3); border: 1px solid rgba(255, 220, 170, .24); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: rgba(255, 236, 210, .86); cursor: pointer; padding: 0; transition: .2s; }
+.edge svg { width: 17px; height: 17px; fill: currentColor; }
+.edge span { font-size: 8px; letter-spacing: .02em; opacity: .78; margin-top: 1px; }
+.edge.on, .edge:hover { border-color: rgba(255, 226, 172, .82); color: #ffe8c0; box-shadow: 0 0 14px rgba(255, 180, 90, .38); }
+
+/* 패널 */
+#panel { position: absolute; right: 54px; top: 50%; transform: translateY(-50%) translateX(10px); opacity: 0; pointer-events: none; padding: 9px 11px 10px; border-radius: 18px; max-width: 280px; box-shadow: 0 10px 30px rgba(6, 4, 12, .42); transition: opacity .22s, transform .22s; }
+#panel.on { opacity: 1; pointer-events: auto; transform: translateY(-50%) translateX(0); }
+.panel-title { font-size: 9.5px; letter-spacing: .24em; color: rgba(255, 226, 184, .72); margin-bottom: 7px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; max-width: 250px; }
+.chip { width: 50px; height: 50px; border-radius: 50%; border: 1px solid rgba(255, 222, 176, .3); background: rgba(40, 28, 52, .46); color: rgba(255, 238, 214, .9); font-family: var(--sans); font-size: 10px; line-height: 1.12; display: flex; align-items: center; justify-content: center; text-align: center; cursor: pointer; transition: .18s; padding: 0; }
+.chip:hover, .chip.on { border-color: rgba(255, 228, 176, .92); background: rgba(122, 70, 40, .46); box-shadow: 0 0 14px rgba(255, 170, 80, .38); color: #fff3dc; }
+.friend-row { display: flex; align-items: center; gap: 8px; padding: 5px 4px; font-size: 12px; color: rgba(255, 240, 218, .92); cursor: pointer; border-radius: 10px; }
+.friend-row:hover { background: rgba(255, 210, 150, .1); }
+.friend-row i { width: 6px; height: 6px; border-radius: 50%; background: #ffd58f; box-shadow: 0 0 7px #ffb45a; }
+.friend-row small { opacity: .55; font-size: 10px; margin-left: auto; }
+
+/* 떠 있는 유리 아이콘 */
+#floaters { position: absolute; inset: 0; }
+.floater { position: absolute; width: 42px; height: 42px; margin: -21px 0 0 -21px; border-radius: 50%; background: rgba(34, 22, 44, .44); border: 1px solid rgba(255, 224, 176, .55); backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px); color: #ffedcf; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 0 18px rgba(255, 180, 90, .25), inset 0 0 10px rgba(255, 210, 150, .14); padding: 0; transition: transform .16s, box-shadow .2s, opacity .2s; }
+.floater svg { width: 18px; height: 18px; fill: currentColor; filter: drop-shadow(0 0 5px rgba(255, 190, 110, .6)); }
+.floater small { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); font-size: 9px; letter-spacing: .05em; color: rgba(255, 240, 216, .95); text-shadow: 0 1px 5px rgba(0, 0, 0, .75); white-space: nowrap; font-family: var(--sans); }
+.floater:hover { transform: scale(1.1); box-shadow: 0 0 24px rgba(255, 186, 100, .5), inset 0 0 12px rgba(255, 220, 170, .24); }
+.floater.pop { animation: flIn .34s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes flIn { from { opacity: 0; transform: scale(.4) translateY(8px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+
+/* 궁합 카드 */
+#card { position: absolute; right: 56px; top: 12px; width: 230px; padding: 11px 14px 12px; border-radius: 18px; box-shadow: 0 12px 30px rgba(6, 4, 12, .45); opacity: 0; transform: translateY(-6px); transition: opacity .28s, transform .28s; }
+#card.on { opacity: 1; transform: none; }
+#card .card-head { display: flex; align-items: center; gap: 8px; font-family: var(--serif); font-size: 15px; letter-spacing: .08em; color: #fff2dc; }
+#card .card-head em { font-style: normal; opacity: .5; font-size: 12px; }
+#card .card-score { font-family: var(--serif); font-size: 32px; line-height: 1.05; color: #ffe0a8; text-shadow: 0 0 18px rgba(255, 180, 90, .5); margin-top: 2px; }
+#card .card-score small { font-family: var(--sans); font-size: 11px; opacity: .7; margin-left: 3px; }
+#card .card-basis { font-size: 10.5px; letter-spacing: .1em; color: rgba(255, 222, 170, .85); margin-top: 1px; }
+#card .card-line { font-size: 11px; line-height: 1.55; color: rgba(255, 240, 222, .84); margin: 7px 0 0; word-break: keep-all; }
+#card .card-x { position: absolute; right: 8px; top: 8px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgba(255, 220, 170, .12); color: rgba(255, 236, 210, .8); cursor: pointer; font-size: 11px; line-height: 1; }
+
+#toast { position: absolute; left: 50%; bottom: 22px; transform: translate(-50%, 8px); padding: 7px 16px; border-radius: 999px; background: rgba(24, 16, 34, .62); border: 1px solid rgba(255, 220, 170, .3); backdrop-filter: blur(8px); font-size: 12px; letter-spacing: .03em; color: #ffeccf; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; white-space: nowrap; }
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+#chatBar { position: absolute; left: 50%; bottom: 16px; transform: translate(-50%, 12px); display: flex; gap: 6px; align-items: center; padding: 4px 4px 4px 14px; border-radius: 999px; opacity: 0; pointer-events: none; transition: opacity .22s, transform .22s; }
+#chatBar.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+#chatInput { width: 176px; background: transparent; border: 0; outline: none; color: #fff1db; font-size: 12.5px; font-family: var(--sans); }
+#chatInput::placeholder { color: rgba(255, 232, 204, .45); }
+#chatSend { border: 1px solid rgba(255, 220, 170, .5); background: rgba(255, 200, 120, .16); color: #ffe9c8; border-radius: 999px; padding: 5px 12px; font-size: 11.5px; font-family: var(--sans); cursor: pointer; }
+
+#loadingErr { position: fixed; left: 12px; bottom: 12px; z-index: 99; font-size: 11px; color: #ffb0a0; pointer-events: none; white-space: pre-wrap; max-width: 80vw; }
+
+/* ───────── 세로 화면(그대로 써도 동작, 조용한 회전 안내) ───────── */
+@media (orientation: portrait) {
+  .op-center { left: 0; right: 0; text-align: center; transform: translateY(-56%); }
+  .op-mark { justify-content: center; }
+  .op-sub { padding-left: .52em; }
+  .glass-btn { padding-left: calc(30px + .26em); }
+  #turnHint { display: block; }
+  #joyZone { width: 190px; height: 200px; }
+  #joy { left: 18px; bottom: 22px; width: 112px; height: 112px; }
+  #joyKnob { width: 46px; height: 46px; margin: -23px 0 0 -23px; }
+  .edge { width: 36px; height: 40px; }
+  #panel { right: 48px; max-width: 232px; }
+  .chip-row { max-width: 208px; }
+  #card { right: 48px; width: 208px; }
+  .op-word { font-size: 30px; }
+  .op-ring { width: 108px; height: 108px; margin: -54px 0 0 -54px; }
+  .op-mark { width: 150px; height: 130px; }
+}
+@media (max-height: 340px) {
+  .op-word { font-size: 26px; }
+  .op-ring { width: 92px; height: 92px; margin: -46px 0 0 -46px; }
+  .op-mark { width: 120px; height: 104px; }
+  .glass-btn { margin-top: 1.2vh; padding: 6px 24px; }
+  .op-sub { margin-top: 0; }
+  .op-foot { bottom: 6px; }
+  .edge { width: 34px; height: 38px; }
+}
+
+
+/* ───────── 오행 충전방 · 페이드 · 소리 ───────── */
+#fade { position: fixed; inset: 0; z-index: 40; background: #06040d; opacity: 0; pointer-events: none; transition: opacity .5s ease; }
+#fade.on { opacity: 1; pointer-events: auto; }
+.op-weak { margin-top: 1.0vh; text-shadow: 0 2px 10px rgba(16, 9, 28, .9); font-size: clamp(9px, 1.9vh, 12px); letter-spacing: .16em; color: rgba(255, 226, 186, .72); text-shadow: 0 1px 8px rgba(8, 5, 14, .8); }
+#weakChip { position: absolute; left: 16px; top: 42px; font-size: 10.5px; letter-spacing: .06em; color: rgba(255, 232, 200, .82); text-shadow: 0 1px 6px rgba(0, 0, 0, .7); }
+.sound-toggle { position: absolute; right: 8px; top: 10px; width: 40px; height: 40px; border-radius: 50%; background: rgba(24, 16, 34, .3); border: 1px solid rgba(255, 220, 170, .24); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: rgba(255, 236, 210, .88); display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; transition: .2s; }
+.sound-toggle svg { width: 18px; height: 18px; fill: currentColor; }
+.sound-toggle.muted { opacity: .55; }
+.sound-toggle.on { border-color: rgba(255, 226, 172, .82); box-shadow: 0 0 14px rgba(255, 180, 90, .38); }
+#roomBar { position: absolute; left: 16px; top: 64px; display: flex; align-items: center; gap: 9px; padding: 5px 14px 5px 6px; border-radius: 999px; background: rgba(24, 16, 34, .4); border: 1px solid rgba(255, 220, 170, .26); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); opacity: 0; transform: translateY(-6px); transition: .3s; pointer-events: none; }
+#roomBar.on { opacity: 1; transform: none; pointer-events: auto; }
+#btnExit { border: 1px solid rgba(255, 224, 176, .55); background: rgba(255, 210, 150, .14); color: #fff0d8; border-radius: 999px; padding: 4px 12px; font-size: 11.5px; font-family: var(--sans); cursor: pointer; letter-spacing: .04em; }
+#btnExit:hover { background: rgba(255, 210, 150, .26); box-shadow: 0 0 14px rgba(255, 180, 90, .4); }
+#roomTitle { font-family: var(--serif); font-size: 13.5px; letter-spacing: .1em; color: #fff0d8; }
+#roomSound { font-size: 10px; letter-spacing: .05em; color: rgba(255, 228, 196, .72); }
+@media (orientation: portrait) {
+  #roomBar { top: 56px; max-width: calc(100vw - 70px); flex-wrap: wrap; }
+  #weakChip { top: 40px; }
+}
+
+#hud.inroom #weakChip { display: none; }
+#hud.inroom #roomBar { top: 46px; }
+@media (orientation: portrait) { #hud.inroom #roomBar { top: 40px; } }
+
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<!-- ───────── 오프닝 (가로 16:9 · 실시간 3D 위에 겹침) ───────── -->
+<section id="opening">
+  <div class="op-veil"></div>
+  <div class="op-center">
+    <div class="op-mark">
+      <div class="op-ring"><i></i><i></i><i></i></div>
+      <div class="op-word">NOOK</div>
+    </div>
+    <div class="op-sub">빛이 모이는 초원</div>
+    <div class="op-weak" id="opWeak"></div>
+    <button id="btnEnter" class="glass-btn">월드 입장</button>
+  </div>
+  <div class="op-foot">왼손으로 걷고 · 오른손으로 둘러보고 · 두 손가락으로 다가가요</div>
+</section>
+
+<!-- ───────── 월드 HUD ───────── -->
+<div id="hud" class="off">
+  <div id="topChip"><i class="dot"></i><span id="chipName">기미</span><span id="chipCount"></span></div>
+  <div id="weakChip"></div>
+  <button id="btnMute" class="sound-toggle" aria-label="소리"></button>
+  <div id="roomBar">
+    <button id="btnExit">‹ 초원으로</button>
+    <span id="roomTitle"></span>
+    <span id="roomSound"></span>
+  </div>
+  <div id="turnHint">↻ 가로로 돌려 주세요</div>
+
+  <!-- 왼손 가상 조이스틱 -->
+  <div id="joyZone">
+    <div id="joy" aria-label="이동 조이스틱">
+      <span class="joy-dir n">‹</span>
+      <div id="joyKnob"></div>
+    </div>
+  </div>
+
+  <!-- 가장자리 미니 아이콘 -->
+  <nav id="edgeBar">
+    <button class="edge" data-panel="hair" aria-label="헤어">
+      <svg viewBox="0 0 24 24"><path d="M12 3c-4 0-6.5 2.7-6.5 6.2V15c0 1.6.4 3 1 4h1.1v-5.3c0-3.1 1.6-5 4.4-5s4.4 1.9 4.4 5V19h1.1c.6-1 1-2.4 1-4V9.2C18.5 5.7 16 3 12 3z"/></svg>
+      <span>헤어</span>
+    </button>
+    <button class="edge" data-panel="motion" aria-label="모션">
+      <svg viewBox="0 0 24 24"><path d="M12 2.6l2.2 5.6 5.9.4-4.5 3.8 1.5 5.8L12 15.1 6.9 18.2l1.5-5.8L3.9 8.6l5.9-.4z"/></svg>
+      <span>모션</span>
+    </button>
+    <button class="edge" data-panel="friends" aria-label="친구">
+      <svg viewBox="0 0 24 24"><path d="M9 11.2a3.3 3.3 0 1 0 0-6.6 3.3 3.3 0 0 0 0 6.6zm7.4-.4a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2zM3 19.3c0-3 2.7-5 6-5s6 2 6 5v.9H3zm14.6.9h3.4v-.8c0-2.1-1.4-3.7-3.5-4.1.9 1 1.3 2.3 1.3 3.8v1.1z"/></svg>
+      <span>친구</span>
+    </button>
+    <button class="edge" data-panel="view" aria-label="시점">
+      <svg viewBox="0 0 24 24"><path d="M12 5.2C6.8 5.2 2.9 9.3 1.6 12c1.3 2.7 5.2 6.8 10.4 6.8S21.1 14.7 22.4 12C21.1 9.3 17.2 5.2 12 5.2zm0 10.6a3.8 3.8 0 1 1 0-7.6 3.8 3.8 0 0 1 0 7.6zm0-2.1a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4z"/></svg>
+      <span>시점</span>
+    </button>
+  </nav>
+
+  <!-- 가장자리 패널 -->
+  <div id="panel" class="glass"></div>
+
+  <!-- 떠 있는 상호작용 아이콘 -->
+  <div id="floaters"></div>
+
+  <!-- 궁합 카드 -->
+  <aside id="card" class="glass"></aside>
+  <div id="toast"></div>
+
+  <!-- 말 걸기 -->
+  <div id="chatBar" class="glass">
+    <input id="chatInput" type="text" maxlength="40" placeholder="조용히 한마디…" autocomplete="off">
+    <button id="chatSend">건네기</button>
+  </div>
+</div>
+
+<div id="fade"></div>
+<div id="loadingErr"></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
