@@ -772,7 +772,7 @@
     document.body.setAttribute('data-detail', id);
     if (field && field.on) field.stop();
     var dv = $('detailView'); dv.classList.add('open'); dv.setAttribute('aria-hidden', 'false');
-    var sc = $('detailScroll'); if (sc) sc.scrollTop = 0;
+    var sc = $('detailScroll'); if (sc) { sc.scrollTop = 0; sc.classList.remove('can-up'); }
     renderDetailBody(id);
     markMenuActive(id);
   }
@@ -821,6 +821,7 @@
       state.daeunSel = state.daeun.curIdx;
       var body = $('detailBody');
       var sc = $('detailScroll');
+      if (sc) sc.classList.remove('can-up');
       body.className = 'detail-body d-graph';
       body.innerHTML = graphHtml();
       if (sc) sc.scrollTop = 0;
@@ -849,6 +850,8 @@
       var hit = e.target.closest ? e.target.closest('.dc-hit') : null;
       if (hit && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectDaeun(+hit.getAttribute('data-i')); }
     });
+    var dsc = $('detailScroll');
+    if (dsc) dsc.addEventListener('scroll', function () { dsc.classList.toggle('can-up', dsc.scrollTop > 2); }, { passive: true });
   }
 
   /* ---------- 부트 ---------- */
