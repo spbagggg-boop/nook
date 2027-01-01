@@ -137,6 +137,14 @@
       </div>
     </div>
   </div>
+
+  <!-- ---------- 히어로 오프닝: 반딧불 Nook 영상 (한 페이지 로드당 1회 · 끝나면 부드럽게 첫 화면으로) ---------- -->
+  <div id="heroIntro" class="hero-intro">
+    <video id="heroVideo" class="hero-video" autoplay muted playsinline preload="auto" disablepictureinpicture aria-hidden="true" tabindex="-1">
+      <source src="assets/nook_firefly_intro_hold.mp4" type="video/mp4">
+    </video>
+    <button id="heroSkip" class="hero-skip" type="button" aria-label="히어로 영상 건너뛰기">건너뛰기</button>
+  </div>
 </div>
 <div id="toast" class="toast" role="status"></div>
 
