@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#050b1b">
-<title>Nook · 푸른 초원</title>
+<title>Nook · SKY 초원</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%23061020%27/%3E%3Cpath d=%27M21.2 4.6A11.6 11.6 0 1 0 27.4 22 9.5 9.5 0 0 1 21.2 4.6z%27 fill=%27%23f6d594%27/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
@@ -12,7 +12,7 @@
 </head>
 <body class="loading">
 
-<canvas id="stage" aria-label="푸른 초원 3D 무대"></canvas>
+<canvas id="stage" aria-label="SKY 초원 3D 무대"></canvas>
 <div id="vignette" aria-hidden="true"></div>
 
 <!-- ───────── 첫 로딩 ───────── -->
@@ -21,14 +21,14 @@
     <svg class="ld-moon" viewBox="0 0 32 32" aria-hidden="true"><path d="M21.2 4.6A11.6 11.6 0 1 0 27.4 22 9.5 9.5 0 0 1 21.2 4.6z" fill="#f6d594"/></svg>
     <span class="ld-word">NOOK</span>
   </div>
-  <div class="ld-sub">푸른 초원</div>
+  <div class="ld-sub">SKY 초원</div>
   <div class="ld-bar"><i id="ldFill"></i></div>
 </div>
 
 <!-- ───────── 상단 바 ───────── -->
 <header id="topBar">
   <div id="brand" class="brand glass">
-    <span class="brand-dot"></span><span class="brand-word">NOOK</span><span class="brand-sub">푸른 초원</span>
+    <span class="brand-dot"></span><span class="brand-word">NOOK</span><span class="brand-sub">SKY 초원</span>
   </div>
   <button id="btnMute" class="icon-btn glass" type="button" aria-label="소리 끄기" title="소리 끄기">
     <svg class="ic-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -64,13 +64,34 @@
   </div>
 </div>
 
-<!-- ───────── 옷장 버튼 ───────── -->
-<button id="btnCloset" class="glass pill" type="button" aria-label="옷장 열기">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M12 3.6a2.2 2.2 0 0 1 1.5 3.8L12 8.6v1.2l7.7 4.8c.9.5.5 1.8-.5 1.8H4.8c-1 0-1.4-1.3-.5-1.8L12 9.8"/>
-  </svg>
-  <span>옷장</span><em>20</em>
-</button>
+<!-- ───────── 캐릭터 머리 위 일주 라벨 (3D → 화면 투영) ───────── -->
+<div id="charLabel" aria-hidden="true">기미</div>
+
+<!-- ───────── 하단 둥근 유리 버튼 3개 (옷장 · 머리 8종 · 모션) ───────── -->
+<div id="dock" class="dock">
+  <button id="btnCloset" class="dock-btn" type="button" aria-label="옷장 열기" title="옷장">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.8a2.2 2.2 0 0 1 1.5 3.8L12 8.8v1.2l7.6 4.7c.9.6.5 1.8-.5 1.8H4.9c-1 0-1.4-1.2-.5-1.8L12 10"/>
+    </svg>
+  </button>
+  <button id="btnHair" class="dock-btn" type="button" aria-label="머리 고르기" title="머리 8종" aria-pressed="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.6c-3.6 0-6.2 2.7-6.2 6.2v4.4c0 1 .8 1.6 1.7 1.3l1.5-.5V9.8c0-1.9 1.3-3.1 3-3.1s3 1.2 3 3.1V15l1.5.5c.9.3 1.7-.3 1.7-1.3V9.8c0-3.5-2.6-6.2-6.2-6.2z"/>
+      <path d="M9 15.6v2.1M15 15.6v2.1"/>
+    </svg>
+  </button>
+  <button id="btnMotion" class="dock-btn" type="button" aria-label="모션" title="모션" aria-pressed="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M11 3.8l1.3 3.7 3.7 1.3-3.7 1.3L11 13.8l-1.3-3.7L6 8.8l3.7-1.3z"/>
+      <path d="M18 14.6l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>
+    </svg>
+  </button>
+</div>
+
+<!-- ───────── 머리 8종 줄 (SKY5 헤어 줄) ───────── -->
+<div id="hairTray" class="tray hair-tray off" role="listbox" aria-label="머리 고르기"></div>
+<!-- ───────── 모션 칩 ───────── -->
+<div id="motionTray" class="tray motion-tray off" role="menu" aria-label="모션"></div>
 
 <!-- ───────── 0.4초 페이드 오버레이 ───────── -->
 <div id="fade" aria-hidden="true"></div>
