@@ -479,7 +479,7 @@ body:not([data-screen="world"]) #screenWorld * { pointer-events: none !important
 
 /* ---------- 헤어 8종 · 모션 트레이 ---------- */
 .w-tray {
-  position: absolute; z-index: 8; left: 12px; right: 12px; bottom: 64px;
+  position: absolute; z-index: 12; left: 12px; right: 12px; bottom: 64px;
   display: flex; gap: 8px; padding: 8px 10px; border-radius: 18px;
   background: linear-gradient(to bottom, rgba(10, 18, 36, .76), rgba(5, 10, 22, .88));
   border: 1px solid rgba(214, 236, 252, .22);
