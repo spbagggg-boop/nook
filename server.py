@@ -190,6 +190,17 @@ def room_counts():
 # --------------------------------------------------------------------------- #
 class Handler(SimpleHTTPRequestHandler):
     server_version = "OhaengShelter/1.0"
+    # Explicit MIME map so the static front-end is served correctly even on
+    # Python builds whose mimetypes table has no .woff2 entry.
+    extensions_map = {
+        **SimpleHTTPRequestHandler.extensions_map,
+        ".html": "text/html; charset=utf-8",
+        ".css": "text/css; charset=utf-8",
+        ".js": "text/javascript; charset=utf-8",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".woff2": "font/woff2",
+    }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=PUBLIC, **kwargs)
