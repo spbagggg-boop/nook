@@ -264,19 +264,19 @@ body[data-screen="deck"] #bgDeck, body[data-screen="deck"] .deck-scrim { transfo
 .scroller::-webkit-scrollbar { display: none; }
 
 /* 위·아래 페이드 힌트 — 더 읽을 내용이 있는 쪽에서 글씨 끝만 살짝 스며들 듯 사라진다 (배경은 그대로 비친다)
-   위쪽 페이드는 화면 맨 위 60px에서만 돈다: `<` 뒤로가기 버튼이 떠 있는 머리 구역으로 글씨가 스며들며 빠지고,
-   그 아래(60px 밑)부터는 마스크 없이 온전히 읽힌다. 스크롤 영역은 top 0까지 열려 있어 중간에서 잘리지 않는다 */
+   위쪽 페이드는 화면 맨 위 68px에서만 돈다: `<` 뒤로가기 버튼이 떠 있는 머리 구역으로 글씨가 스며들며 빠지고,
+   그 아래(68px 밑)부터는 마스크 없이 온전히 읽힌다. 스크롤 영역은 top 0까지 열려 있어 중간에서 잘리지 않는다 */
 .slide.can-down .scroller {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent 100%);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent 100%);
 }
 .slide.can-up .scroller {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .14) 20px, rgba(0, 0, 0, .48) 40px, #000 60px, #000 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .14) 20px, rgba(0, 0, 0, .48) 40px, #000 60px, #000 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .10) 18px, rgba(0, 0, 0, .30) 34px, rgba(0, 0, 0, .62) 50px, #000 68px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .10) 18px, rgba(0, 0, 0, .30) 34px, rgba(0, 0, 0, .62) 50px, #000 68px, #000 100%);
 }
 .slide.can-up.can-down .scroller {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .14) 20px, rgba(0, 0, 0, .48) 40px, #000 60px, #000 calc(100% - 22px), transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .14) 20px, rgba(0, 0, 0, .48) 40px, #000 60px, #000 calc(100% - 22px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .10) 18px, rgba(0, 0, 0, .30) 34px, rgba(0, 0, 0, .62) 50px, #000 68px, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .10) 18px, rgba(0, 0, 0, .30) 34px, rgba(0, 0, 0, .62) 50px, #000 68px, #000 calc(100% - 22px), transparent 100%);
 }
 
 /* 활자 — 왼쪽 기준선 하나, 모든 슬라이드 같은 top·left 에서 시작.
