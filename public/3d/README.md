@@ -184,3 +184,14 @@ tools/                make_face.py · verify.py · video.py · make_outfits.py �
 - **검증**: `tools/verify.py` **53/53 PASS** (스키닝·Idle·Walk 반대위상·무릎각·정지→Idle 복귀·Greet 1회→Idle·데칼 고정·콘솔 0·외부요청 0). 측면 8프레임 시트 `downloads/nook-3d-final/preview/final_rig_walk_side_sheet.png`, 광장 걷기 `final_rig_world_walk_{back,side}.png`, 인사 `final_rig_greet*.png`.
 - **배포 보류**: GitHub 커밋·Render Manual Deploy 는 사용자 지시(“배포” 신호 후 일괄) 대기. 라이브는 아직 `7c87131`.
 - **한계**: IK 없이 뼈 회전만이라 이중지지(보폭 최대) 순간 발이 지면에서 약 3cm 뜬다(골반 보빙은 요청대로 ±1.5cm 유지). 무릎·고관절은 한 축(X) 회전만 사용. Greet 시 오른팔이 망토를 밀어 올려 안쪽 면이 드러나고 겨드랑이 부근 메시가 접힌다. `Walk` 트랙은 17개(회전 16본+Hips 이동)만 사용.
+
+## 7.1차 (2027-01-02 새벽 KST) — 폰 세로 하단 UI 잘림·옷걸이 안 눌림·핀치 줌 수정
+
+- **세로 화면 칩 줄 잘림** (`css/app.css`): 세로(orientation: portrait)에서 트레이·독이 화면 가운데 정렬(left:50%·translateX(-50%))이라 왼쪽은 조이스틱에 가리고 오른쪽은 화면 밖으로 넘쳤다(390×844에서 `시무룩` 오른쪽 끝 **398.4px > 390px**, 머리 줄 마지막 칸 450.6px, 트레이-조이스틱 겹침 5600px²). 세로에서는 조이스틱 오른쪽 기준 `left:140px; right:10px; transform:none`으로 붙이고 모션 칩·머리 칸을 `flex-wrap: wrap`(모션 4+3 두 줄, 머리 4+4 두 줄), 칩 여백·글자(7px 8px / 12px)·머리 칸(42px)을 살짝 줄였다. 독도 `left:140px; right:10px; justify-content:center` + safe-area. 가로 844×390은 기존 가운데 정렬 그대로. 좁은 가로(≤600px)·(601~700px)만 칩을 작게.
+  - 검증 `tools/mobile_layout.py`: 390×844·360×640·844×390에서 칩 7개·머리 8칸·독 3버튼 모두 뷰포트 안, 조이스틱/트레이 겹침 0 → **48/48 PASS** (이전 36/48). 스크린샷 `downloads/nook-3d-final/live_v7/fix_mobile_*.png`.
+- **옷걸이(옷장)·사람·✦ 버튼이 안 눌리던 문제** (`css/app.css`): 투명한 조이스틱 판 `#joyZone`(190×196, z-index 12)이 `pointer-events`를 받고 있어 그 안에 들어온 독 버튼(가운데 정렬 시 옷걸이 x 114~156 전부)과 칩 위 탭을 가로채고 조이스틱이 켜졌다. `#joyZone { pointer-events:none }` + `#joy { pointer-events:auto }`(터치 여유 8px는 `#joy::after`), `body.room #joy, body.closet-open #joy { pointer-events:none }`으로 조이스틱 원만 입력을 받는다.
+  - 검증 `tools/mobile_touch.py`(has_touch, `touchscreen.tap`): 3개 뷰포트에서 옷걸이 탭→옷장 열림→닫기(버튼·초원 탭), 사람 탭→머리 줄→3번째 칸 탭으로 헤어 변경, ✦ 탭→모션 칩 7개 각각 탭→토스트 일치, 조이스틱 끌기→걸음 → **92/92 PASS**(핀치 포함).
+- **핀치 줌(오므리기/벌리기)** (`js/controls.js` + `css/app.css`): ① 옛 joyZone 판이 한 손가락을 잡아 두 번째 손가락이 캔버스에 닿아도 핀치가 성립 안 되던 것 → 위 pointer-events 수정으로 해결. ② 캔버스에서만 받던 pointer 추적을 window로 넓히되(`button, #joy, .tray, #closetSheet, #roomBar, #topBar` 위는 제외) 비네트·빈 라벨·가장자리에서 시작한 손가락도 핀치로 추적. ③ iOS Safari 페이지 확대 방지: `gesturestart/gesturechange/gestureend` preventDefault, 두 손가락 `touchmove` preventDefault, `dblclick` preventDefault. 포인터 핀치가 안 들어오는 경우엔 `gesturechange`의 누적 scale을 증분으로 바꿔 같은 줌 적용(포인터 핀치 중엔 이중 적용 금지).
+  - 검증(CDP `Input.dispatchTouchEvent` 두 손가락): distTarget 6.0 → 핀치 아웃(벌리기) 1.895(가까워짐, dist 1.898까지 추종) → 핀치 인(모으기) 6.0(멀어짐, dist 5.997), 반복 시 0.8 / 12.5 상한 유지, 핀치 중 yaw 변화 0.05→0.05, 화면 아래(옛 조이스틱 판 자리) 핀치도 6.0→4.571.
+- **회귀**: `tools/verify.py` **53/53 PASS** (콘솔/페이지 에러 0).
+- **배포**: GitHub `spbagggg-boop/nook` main 커밋(아래 보고) → Render Manual Deploy.
