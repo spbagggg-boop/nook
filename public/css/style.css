@@ -1,4 +1,4 @@
-/* Nook v9c · option SKY — 오리지널 몽환 밤 (deep night sky)
+/* Nook v9c · option SKY · 오리지널 몽환 밤 (deep night sky)
    하얀 산세리프 하나 + 풀블리드 밤 풍경(초승달·청록 구름·오행 문 5개·석등·하얀 모자 여행자)
    + 화면 끝까지 스르륵 녹아드는 고정 그라데이션 스크림 한 장, 글씨만 가로로 넘어간다 */
 
@@ -21,7 +21,7 @@
   --amber-deep: #e8bf7a;
   --cyan: #9ad0e6;
   --cyan-hi: #d8f2ff;
-  /* 첫 화면과 덱이 똑같이 쓰는 부드러운 세로 그라데이션 스크림 — 직선 경계·hairline 없음 */
+  /* 첫 화면과 덱이 똑같이 쓰는 부드러운 세로 그라데이션 스크림 · 직선 경계·hairline 없음 */
   --scrim: linear-gradient(to bottom, rgba(3, 7, 19, 0) 12%, rgba(3, 7, 19, .10) 30%, rgba(3, 7, 19, .44) 50%, rgba(3, 7, 19, .80) 72%, rgba(3, 7, 19, .95) 100%);
   --pad: 26px;
   --font: 'Pretendard Variable', 'Pretendard', 'Noto Sans CJK KR', 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif;
@@ -111,9 +111,9 @@ body[data-screen="deck"] #screenDeck { opacity: 1; transform: none; pointer-even
 }
 
 /* =========================================================
-   첫 화면 (cover) — IMG_5357 미니멀 문법
+   첫 화면 (cover) · IMG_5357 미니멀 문법
    ========================================================= */
-/* 부드러운 세로 그라데이션 스크림 — 첫 화면·덱 공통, 5장 전 구간 1px도 움직이지 않음 */
+/* 부드러운 세로 그라데이션 스크림 · 첫 화면·덱 공통, 5장 전 구간 1px도 움직이지 않음 */
 .scrim {
   position: absolute; inset: 0; pointer-events: none;
   background: var(--scrim);
@@ -135,23 +135,8 @@ body[data-screen="deck"] #screenDeck { opacity: 1; transform: none; pointer-even
   color: rgba(245, 243, 235, .92);
   text-shadow: 0 1px 2px rgba(0, 4, 14, .55), 0 2px 14px rgba(0, 4, 14, .5);
 }
-.cov-text {
-  margin: 0 0 16px;
-  font-size: 16.6px; line-height: 1.92; font-weight: 340; letter-spacing: -.008em;
-  color: #f7f5ee; word-break: keep-all;
-  text-shadow: 0 1px 2px rgba(0, 4, 14, .6), 0 2px 18px rgba(0, 4, 14, .62);
-}
-.cov-weak {
-  display: flex; align-items: baseline; gap: 12px;
-  margin: 0 0 20px;
-  font-size: 12.5px; font-weight: 330; letter-spacing: .08em;
-  color: rgba(245, 243, 235, .82);
-  text-shadow: 0 1px 8px rgba(0, 4, 14, .55);
-}
-.cov-weak b { font-size: 15.5px; font-weight: 400; letter-spacing: .02em; color: #fff8ea; }
-
-/* 폼 (첫 방문) */
-.cov-form { display: flex; flex-direction: column; gap: 15px; margin: 2px 0 20px; width: 100%; }
+/* 폼 · 첫 화면의 유일한 내용 */
+.cov-form { display: flex; flex-direction: column; gap: 15px; margin: 2px 0 16px; width: 100%; }
 .frow { display: flex; flex-direction: column; gap: 7px; }
 .flabel { font-size: 11px; font-weight: 400; letter-spacing: .2em; color: rgba(245, 243, 235, .7); text-shadow: 0 1px 8px rgba(0, 4, 14, .55); }
 .flabel em { font-style: normal; font-size: 10px; letter-spacing: .12em; color: rgba(245, 243, 235, .48); margin-left: 6px; }
@@ -177,33 +162,29 @@ select.fsel option { color: #10141f; background: #eef2f6; }
 }
 .finput::placeholder { color: rgba(245, 243, 235, .42); }
 
-/* 하단 원형 아이콘 줄 (따뜻한 호박빛 → , 점수 68, ↺) */
-.icon-row { display: flex; align-items: center; gap: 11px; }
-.circle {
-  width: 54px; height: 54px; border-radius: 50%;
-  border: 1px solid rgba(226, 240, 250, .6); background: rgba(6, 12, 26, .16);
-  color: #f6f4ee; display: flex; align-items: center; justify-content: center;
-  padding: 0; cursor: pointer; flex: 0 0 auto;
-  transition: transform .25s ease;
+/* 첫 화면의 작은 → 버튼 · 얇은 골드 헤어라인 캡슐 하나 (큰 동그라미 없음) */
+.go-btn {
+  display: inline-flex; align-items: center; gap: 9px;
+  margin: 2px 0 4px; padding: 10px 15px 11px 19px;
+  border-radius: 999px;
+  border: 1px solid rgba(230, 198, 144, .62);
+  background: rgba(232, 191, 122, .12);
+  color: #fff3da; font-size: 13.5px; font-weight: 430; letter-spacing: .1em;
+  cursor: pointer; box-shadow: 0 0 20px rgba(232, 191, 122, .14);
+  transition: transform .25s ease, background-color .25s ease;
+  text-shadow: 0 1px 8px rgba(0, 4, 14, .55);
 }
-.circle:active { transform: scale(.94); }
-.circle svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; }
-.circle.amber {
-  background: var(--amber-deep); border-color: var(--amber-deep); color: #1d1404;
-  box-shadow: 0 0 22px rgba(232, 191, 122, .38);
-}
-.circle.amber svg { stroke-width: 1.5; }
-.circle.score { font-size: 19px; font-weight: 400; letter-spacing: .01em; font-variant-numeric: tabular-nums; background: rgba(8, 16, 32, .42); }
-.circle.score span { transform: translateY(-.5px); }
-.circle:focus-visible { outline: 1px solid rgba(255, 250, 235, .85); outline-offset: 3px; }
+.go-btn:active { transform: scale(.97); background: rgba(232, 191, 122, .2); }
+.go-btn svg { width: 17px; height: 17px; fill: none; stroke: #ffe9c2; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.go-btn:focus-visible { outline: 1px solid rgba(255, 250, 235, .85); outline-offset: 3px; }
 
 /* =========================================================
-   다음 화면 — 가만히 있는 밤 풍경 + 화면 전체 고정 그라데이션 스크림, 글씨만 가로로 넘어간다
+   다음 화면 · 가만히 있는 밤 풍경 + 화면 전체 고정 그라데이션 스크림, 글씨만 가로로 넘어간다
    GPU 합성 전용: 트랙은 transform: translate3d 로만 움직인다 (scroll-snap·filter·drop-shadow 0)
    ========================================================= */
 #screenDeck { display: block; }
-body[data-screen="deck"] #bgDeck, body[data-screen="deck"] .deck-scrim { transform: translateZ(0); }  /* 덱 화면에서만 고정 레이어로 승격 — 첫 화면은 한 픽셀도 안 바뀐다 */
-/* 스크롤할수록 위쪽 밤하늘이 아주 완만하게 깊어진다 — 위로 올라간 글씨가 달·구름을 지나도 읽히도록.
+body[data-screen="deck"] #bgDeck, body[data-screen="deck"] .deck-scrim { transform: translateZ(0); }  /* 덱 화면에서만 고정 레이어로 승격 · 첫 화면은 한 픽셀도 안 바뀐다 */
+/* 스크롤할수록 위쪽 밤하늘이 아주 완만하게 깊어진다 · 위로 올라간 글씨가 달·구름을 지나도 읽히도록.
    opacity 하나만 움직인다(GPU 합성). scrollTop 0이면 --lift 0 이라 덱 첫 진입 픽셀은 그대로다 */
 .deck-scrim::after {
   content: ''; position: absolute; inset: 0; pointer-events: none;
@@ -227,7 +208,7 @@ body[data-screen="deck"] #bgDeck, body[data-screen="deck"] .deck-scrim { transfo
 }
 .stage { position: absolute; inset: 0; z-index: 4; overflow: hidden; contain: layout style paint; }
 
-/* 트랙 — 화면 폭 100% 짜리 슬라이드를 나란히 두고 translate3d 하나로만 이동 */
+/* 트랙 · 화면 폭 100% 짜리 슬라이드를 나란히 두고 translate3d 하나로만 이동 */
 .track {
   position: absolute; inset: 0;
   display: flex; flex-direction: row;
@@ -248,7 +229,7 @@ body[data-screen="deck"] #bgDeck, body[data-screen="deck"] .deck-scrim { transfo
   touch-action: pan-y;
 }
 
-/* 글씨 영역 — 화면 맨 위(top 0)까지 열려 있어 중간 벽 없이 글씨가 위로 쭉 올라간다. left 26에서 시작, 넘치면 세로 스크롤
+/* 글씨 영역 · 화면 맨 위(top 0)까지 열려 있어 중간 벽 없이 글씨가 위로 쭉 올라간다. left 26에서 시작, 넘치면 세로 스크롤
    처음 들어왔을 때(scrollTop 0)의 첫 줄 시작은 예전 기준선 그대로 padding-top = clamp(210px, 43.6dvh, 368px)
    390×844 표준 화면에서는 368px 그대로. 짧은 화면(아이폰 인앱 브라우저처럼 주소창·툴바에 높이를 뺏긴 화면)에서는
    이 값이 화면 높이에 비례해 함께 내려와(43.6dvh = 844에서 368px) 달·구름·오행 문은 남기고 본문이 들어갈 곳을 넓힌다 */
@@ -263,7 +244,7 @@ body[data-screen="deck"] #bgDeck, body[data-screen="deck"] .deck-scrim { transfo
 }
 .scroller::-webkit-scrollbar { display: none; }
 
-/* 위·아래 페이드 힌트 — 더 읽을 내용이 있는 쪽에서 글씨 끝만 살짝 스며들 듯 사라진다 (배경은 그대로 비친다)
+/* 위·아래 페이드 힌트 · 더 읽을 내용이 있는 쪽에서 글씨 끝만 살짝 스며들 듯 사라진다 (배경은 그대로 비친다)
    위쪽 페이드는 화면 맨 위 68px에서만 돈다: `<` 뒤로가기 버튼이 떠 있는 머리 구역으로 글씨가 스며들며 빠지고,
    그 아래(68px 밑)부터는 마스크 없이 온전히 읽힌다. 스크롤 영역은 top 0까지 열려 있어 중간에서 잘리지 않는다 */
 .slide.can-down .scroller {
@@ -279,7 +260,39 @@ body[data-screen="deck"] #bgDeck, body[data-screen="deck"] .deck-scrim { transfo
   mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .10) 18px, rgba(0, 0, 0, .30) 34px, rgba(0, 0, 0, .62) 50px, #000 68px, #000 calc(100% - 22px), transparent 100%);
 }
 
-/* 활자 — 왼쪽 기준선 하나, 모든 슬라이드 같은 top·left 에서 시작.
+/* 0번 장 · 오늘의 운세 · 생년월일을 넣고 → 를 누르면 바로 나오는 첫 장 */
+.p0-wm {
+  margin: 0 0 10px;
+  font-size: 46px; font-weight: 330; letter-spacing: .005em; line-height: 1.04;
+  color: #f5f3ec;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, .45);
+}
+.p0-date {
+  margin: 0 0 19px;
+  font-size: 15px; font-weight: 330; letter-spacing: .02em;
+  color: rgba(245, 243, 235, .92);
+  text-shadow: 0 1px 2px rgba(0, 4, 14, .55), 0 2px 14px rgba(0, 4, 14, .5);
+}
+.p0-score {
+  margin-left: 9px; white-space: nowrap;
+  font-size: 12.5px; font-weight: 430; letter-spacing: .05em; font-variant-numeric: tabular-nums;
+  color: rgba(232, 203, 150, .97);
+}
+.p0-text {
+  margin: 0 0 16px;
+  font-size: 16.6px; line-height: 1.92; font-weight: 340; letter-spacing: -.008em;
+  color: #f7f5ee; word-break: keep-all;
+  text-shadow: 0 1px 2px rgba(0, 4, 14, .6), 0 2px 18px rgba(0, 4, 14, .62);
+}
+.p0-weak {
+  display: flex; align-items: baseline; gap: 12px; margin: 0;
+  font-size: 12.5px; font-weight: 330; letter-spacing: .08em;
+  color: rgba(245, 243, 235, .82);
+  text-shadow: 0 1px 8px rgba(0, 4, 14, .55);
+}
+.p0-weak b { font-size: 15.5px; font-weight: 400; letter-spacing: .02em; color: #fff8ea; }
+
+/* 활자 · 왼쪽 기준선 하나, 모든 슬라이드 같은 top·left 에서 시작.
    drop-shadow 필터는 전부 뺐다 (스크림 대비 + 얇은 text-shadow 로 충분) */
 .kicker {
   margin: 0 0 6px;
@@ -306,7 +319,7 @@ body[data-screen="deck"] #bgDeck, body[data-screen="deck"] .deck-scrim { transfo
 }
 .pg-line + .pg-line { margin-top: 8px; font-size: 14.6px; color: rgba(245, 243, 236, .95); }
 
-/* ② 실제 보유 신살만 — 붙은 글자 근거 · 겉모습 · 강점 · 주의 */
+/* ② 실제 보유 신살만 · 붙은 글자 근거 · 겉모습 · 강점 · 주의 */
 .sh-item { padding: 0; }
 .sh-item + .sh-item { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--hair); }
 .sh-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 5px; }
@@ -386,7 +399,7 @@ body[data-screen="deck"] #bgDeck, body[data-screen="deck"] .deck-scrim { transfo
 }
 .stat-tips li:last-child { margin-bottom: 0; }
 
-/* ④ 기둥·성향 심화 — 네 단락 (13.5px/1.68, 세로 내부 스크롤) */
+/* ④ 기둥·성향 심화 · 네 단락 (13.5px/1.68, 세로 내부 스크롤) */
 .slide-p4 .pg-title.sm { font-size: 26px; margin-bottom: 8px; letter-spacing: .01em; }
 .sec { margin-top: 14px; }
 .sec-head {
@@ -400,6 +413,12 @@ body[data-screen="deck"] #bgDeck, body[data-screen="deck"] .deck-scrim { transfo
   text-shadow: 0 1px 2px rgba(0, 4, 14, .55), 0 2px 10px rgba(0, 4, 14, .42);
 }
 .sec .prose:last-child { margin-bottom: 0; }
+/* 네 기둥 문단의 첫 줄 꼬리표 (년주 병인(정인·정관)) · 그 아래로 이야기가 바로 이어진다 */
+.pl-head {
+  display: block; margin: 0 0 1px;
+  font-size: 11.5px; font-weight: 560; letter-spacing: .12em;
+  color: rgba(230, 198, 144, .96);
+}
 
 /* ⑤ 일간궁합 심화 · 오늘의 운세 실전 */
 .ig-rows { margin: 0 0 4px; }
@@ -413,6 +432,16 @@ body[data-screen="deck"] #bgDeck, body[data-screen="deck"] .deck-scrim { transfo
   font-size: 16.5px; font-weight: 340; letter-spacing: .12em; color: #f5f3ec;
   text-shadow: 0 1px 2px rgba(0, 4, 14, .55), 0 2px 10px rgba(0, 4, 14, .45);
 }
+/* 잘 맞는 일간 5명 · 각자의 오행 근거(천간합 · 나를 돕는 일간 · 내가 돕는 일간)와 점수 */
+.ig-list { list-style: none; margin: 9px 0 2px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.ig-item {
+  display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 10px 6px;
+  border: 1px solid var(--hair); border-radius: 999px; background: rgba(8, 16, 32, .28);
+}
+.ig-item b { font-size: 14.5px; font-weight: 430; letter-spacing: .02em; color: #fff6e2; text-shadow: 0 1px 2px rgba(0, 4, 14, .55); }
+.ig-item em { font-style: normal; font-size: 11px; font-weight: 460; letter-spacing: .04em; color: rgba(232, 203, 150, .96); }
+.ig-item i { font-style: normal; font-size: 11px; font-weight: 430; letter-spacing: .02em; color: rgba(244, 242, 236, .62); font-variant-numeric: tabular-nums; }
+.ig-item.top { border-color: rgba(230, 198, 144, .55); background: rgba(232, 191, 122, .12); box-shadow: 0 0 16px rgba(232, 191, 122, .14); }
 .slide-p5 .prose { font-size: 13.8px; line-height: 1.68; }
 .slide-p5 .hr-sheen { margin: 14px 0 10px; }
 .p5-fortune {
@@ -434,7 +463,26 @@ body[data-screen="deck"] #bgDeck, body[data-screen="deck"] .deck-scrim { transfo
   word-break: keep-all; text-shadow: 0 1px 2px rgba(0, 4, 14, .5);
 }
 
-/* 쉬머 — 보이는 슬라이드만, 드래그·트랜지션 중에는 멈춘다 */
+/* 마지막 장 끝 · Nook world 입장 · 얇은 골드 헤어라인 캡슐 하나 */
+.world-enter {
+  display: inline-flex; align-items: center; gap: 10px;
+  margin: 24px 0 6px; padding: 11px 20px 12px 24px;
+  border-radius: 999px;
+  border: 1px solid rgba(230, 198, 144, .62);
+  background: rgba(8, 16, 32, .34);
+  color: #fbefd6; font-size: 14.5px; font-weight: 400; letter-spacing: .09em;
+  cursor: pointer; box-shadow: 0 0 26px rgba(232, 191, 122, .16);
+  text-shadow: 0 1px 8px rgba(0, 4, 14, .55);
+}
+.world-enter i {
+  font-style: normal; font-size: 15px; color: var(--amber-hi); line-height: 1;
+  display: inline-block; animation: worldNudge 2.2s ease-in-out infinite;
+}
+.world-enter:active { transform: scale(.98); }
+.world-enter:focus-visible { outline: 1px solid rgba(255, 250, 235, .85); outline-offset: 3px; }
+@keyframes worldNudge { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(3px, 0, 0); } }
+
+/* 쉬머 · 보이는 슬라이드만, 드래그·트랜지션 중에는 멈춘다 */
 .slide .sheen, .slide .hr-sheen { animation-play-state: paused; }
 .slide.active .sheen, .slide.active .hr-sheen { animation-play-state: running; }
 body.fx-paused .sheen, body.fx-paused .hr-sheen { animation-play-state: paused; }
@@ -451,6 +499,35 @@ body.fx-paused .sheen, body.fx-paused .hr-sheen { animation-play-state: paused; 
 }
 .dot.active { background: rgba(244, 242, 236, .95); transform: scale(1.35); }
 
+/* 오른쪽 넘김 표시 · 아래쪽에 아주 작게. 다음 장이 있을 때만 보이고 탭하면 다음 장으로 */
+.next-hint {
+  position: absolute; right: 10px; bottom: 0; z-index: 7;
+  width: 44px; height: 28px; padding: 0; border: 0; background: none;
+  display: flex; align-items: center; justify-content: center;
+  color: rgba(246, 242, 232, .86); cursor: pointer;
+  text-shadow: 0 1px 6px rgba(0, 4, 14, .7);
+}
+.next-hint::before {
+  content: ''; position: absolute; width: 30px; height: 30px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(230, 198, 144, .22) 0%, rgba(230, 198, 144, 0) 70%);
+}
+.next-hint svg {
+  position: relative; width: 10px; height: 17px; display: block;
+  fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round;
+  animation: hintNudge 1.9s ease-in-out infinite;
+  will-change: transform;
+}
+.next-hint:active svg { stroke: #fff3da; }
+.next-hint:focus-visible { outline: 1px solid rgba(255, 250, 235, .85); outline-offset: 2px; border-radius: 8px; }
+@keyframes hintNudge {
+  0%, 100% { transform: translate3d(0, 0, 0); opacity: .58; }
+  50% { transform: translate3d(3px, 0, 0); opacity: 1; }
+}
+body.fx-paused .next-hint svg { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .next-hint svg, .world-enter i { animation: none; }
+}
+
 /* ---------- 토스트 ---------- */
 .toast {
   position: fixed; left: 50%; bottom: 92px; transform: translate(-50%, 8px);
@@ -462,15 +539,19 @@ body.fx-paused .sheen, body.fx-paused .hr-sheen { animation-play-state: paused; 
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* =========================================================
-   짧은 화면 보정 — 아이폰 인앱 브라우저(상단 주소바 + 하단 툴바)처럼 높이가 844보다 짧은 화면
+   짧은 화면 보정 · 아이폰 인앱 브라우저(상단 주소바 + 하단 툴바)처럼 높이가 844보다 짧은 화면
    기준선(padding-top)은 위 .scroller 의 43.6dvh 가 화면 높이에 비례해 이미 내려오고,
-   여기서는 활자 크기와 사이 여백만 살짝 조여 ① 핵심 성향이 첫 진입 한 화면에 위쪽 잘림 없이 들어오게 한다
+   여기서는 활자 크기와 사이 여백만 살짝 조여 ① 성향 장이 첫 진입 한 화면에 위쪽 잘림 없이 들어오게 한다
    ========================================================= */
 @media (max-height: 760px) {
   .scroller { bottom: 28px; padding-bottom: 14px; }
   .kicker { margin-bottom: 4px; }
   .pg-title { font-size: 36px; margin-bottom: 8px; }
   .pg-title.sm { font-size: 25px; margin-bottom: 8px; }
+  .p0-wm { font-size: 40px; margin-bottom: 8px; }
+  .p0-date { margin-bottom: 15px; }
+  .p0-text { font-size: 15px; line-height: 1.78; margin-bottom: 11px; }
+  .world-enter { margin-top: 18px; }
   .tags { margin-bottom: 11px; }
   .pg-line { font-size: 14.2px; line-height: 1.62; }
   .pg-line + .pg-line { margin-top: 6px; font-size: 13.9px; }
@@ -490,8 +571,13 @@ body.fx-paused .sheen, body.fx-paused .hr-sheen { animation-play-state: paused; 
   .slide-p4 .pg-title.sm { font-size: 24px; margin-bottom: 6px; }
   .sec { margin-top: 11px; }
   .prose { font-size: 13.1px; line-height: 1.6; margin-bottom: 6px; }
+  .pl-head { font-size: 11px; }
 
   .ig-row { padding: 6px 0 5px; }
+  .ig-list { margin: 7px 0 2px; gap: 5px; }
+  .ig-item { padding: 4px 8px 5px; gap: 5px; }
+  .ig-item b { font-size: 13.5px; }
+  .ig-item em, .ig-item i { font-size: 10.5px; }
   .slide-p5 .prose { font-size: 13.3px; line-height: 1.6; }
   .slide-p5 .hr-sheen { margin: 11px 0 8px; }
   .p5-fortune { font-size: 23px; }
@@ -499,11 +585,18 @@ body.fx-paused .sheen, body.fx-paused .hr-sheen { animation-play-state: paused; 
   .pg-fine { margin-top: 11px; font-size: 12.2px; }
 }
 
-/* 그보다 더 짧은 화면(높이 600 이하, 아이폰 인앱 브라우저 실측 약 505~560) — 기준선을 39dvh까지 더 내리고 활자를 한 단계 더 조인다 */
+/* 그보다 더 짧은 화면(높이 600 이하, 아이폰 인앱 브라우저 실측 약 505~560) · 기준선을 39dvh까지 더 내리고 활자를 한 단계 더 조인다 */
 @media (max-height: 600px) {
   .scroller { padding-top: clamp(176px, 39dvh, 236px); bottom: 24px; padding-bottom: 10px; }
   .kicker { font-size: 10.4px; letter-spacing: .26em; margin-bottom: 3px; }
   .pg-title { font-size: 31px; line-height: 1.1; margin-bottom: 5px; }
+  .p0-wm { font-size: 34px; margin-bottom: 5px; }
+  .p0-date { font-size: 13.5px; margin-bottom: 11px; }
+  .p0-score { font-size: 11.8px; }
+  .p0-text { font-size: 14.2px; line-height: 1.7; margin-bottom: 10px; }
+  .p0-weak { font-size: 11.6px; }
+  .p0-weak b { font-size: 14px; }
+  .world-enter { margin-top: 14px; padding: 10px 18px 11px 21px; font-size: 13.8px; }
   .pg-title.sm { font-size: 22px; margin-bottom: 6px; }
   .tags { font-size: 12px; margin-bottom: 7px; }
   .pg-line { font-size: 13.4px; line-height: 1.52; }
@@ -528,9 +621,14 @@ body.fx-paused .sheen, body.fx-paused .hr-sheen { animation-play-state: paused; 
   .sec { margin-top: 9px; }
   .sec-head { font-size: 11px; margin-bottom: 4px; }
   .prose { font-size: 12.6px; line-height: 1.54; margin-bottom: 5px; }
+  .pl-head { font-size: 10.6px; }
 
   .ig-row { padding: 5px 0 4px; }
   .ig-names { font-size: 15px; }
+  .ig-list { margin: 6px 0 1px; gap: 4px; }
+  .ig-item { padding: 3px 7px 4px; gap: 4px; }
+  .ig-item b { font-size: 12.6px; }
+  .ig-item em, .ig-item i { font-size: 10px; }
   .slide-p5 .prose { font-size: 12.7px; line-height: 1.54; }
   .slide-p5 .hr-sheen { margin: 9px 0 7px; }
   .p5-fortune { font-size: 20px; }
