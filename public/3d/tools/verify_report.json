@@ -1,0 +1,692 @@
+{
+ "checks": [
+  {
+   "name": "A1 load & ready",
+   "pass": true,
+   "detail": "1.4s"
+  },
+  {
+   "name": "A2 real skinned .glb loaded (nook_char_moves · NookRig 21 bones · Greet/Idle/Walk · Walk.001 dropped)",
+   "pass": true,
+   "detail": "9672 tris · bones=21 · clips=['Greet', 'Idle', 'Walk'] · walkKeys=25"
+  },
+  {
+   "name": "A3 petite scale + feet at y=0",
+   "pass": true,
+   "detail": "1.38"
+  },
+  {
+   "name": "A4 hair mask computed from atlas (GLB hair verts)",
+   "pass": true,
+   "detail": "{'hairVerts': 1094, 'verts': 6841, 'styles': ['단발', '긴 생머리', '하이 번', '웨이브', '로우 포니테일', '양갈래 번', '숏컷', '반묶음 리본'], 'alt': 'procedural-3d-hair (1..7)'}"
+  },
+  {
+   "name": "W1 backdrop is 360° painted panorama dome (no flat paper billboard)",
+   "pass": true,
+   "detail": "pano-360-dome"
+  },
+  {
+   "name": "W2 real 3D walkable terrain + panorama-reflecting water shader",
+   "pass": true,
+   "detail": "3d-heightfield / pano-reflect-water-shader"
+  },
+  {
+   "name": "W3 stone dais is walkable (spawn on top, h=0.30)",
+   "pass": true,
+   "detail": "charY=0.3 daisH=0.3"
+  },
+  {
+   "name": "W4 glowing flowers + dark-teal instanced grass + rising motes + standing stones + 5 gates",
+   "pass": true,
+   "detail": "grass=6400 flowers=490 dots=1350 motes=240 stones=12"
+  },
+  {
+   "name": "W5 painterly night post-processing active",
+   "pass": true,
+   "detail": "{'enabled': True, 'type': 'half-float'}"
+  },
+  {
+   "name": "A5 HUD: joystick + dock 3 buttons + 5 gate labels + hint",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "A6 Pretendard Variable active",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "A7 default view is back view: heading≈π, wide 8.2m",
+   "pass": true,
+   "detail": "heading=3.142 dist=8.2"
+  },
+  {
+   "name": "A8 ilju label above head (2 chars, projected)",
+   "pass": true,
+   "detail": "기미"
+  },
+  {
+   "name": "W6 wide frame: deep navy night sky + luminous pale-cyan clouds on top",
+   "pass": true,
+   "detail": "night=0.81 glowCloud=0.23"
+  },
+  {
+   "name": "W7 wide frame: dark teal meadow below (no bright-green daylight grass)",
+   "pass": true,
+   "detail": "darkTeal=0.96 brightGreen=0.00"
+  },
+  {
+   "name": "W8 360° rotation shows distinct continuing painting in every direction (5 views differ)",
+   "pass": true,
+   "detail": "diffs=[25.6, 26.4, 26.1, 25.4, 23.3]"
+  },
+  {
+   "name": "A11 5 element gates + labels in world (back arc)",
+   "pass": true,
+   "detail": "visible labels=5"
+  },
+  {
+   "name": "H1 hair row = 8 thumbnails",
+   "pass": true,
+   "detail": "8 buttons"
+  },
+  {
+   "name": "H2 hair switching swaps 3D hair (pixels change, GLB hair discarded)",
+   "pass": true,
+   "detail": "diff=4.15"
+  },
+  {
+   "name": "H3 all 8 hair styles selectable",
+   "pass": true,
+   "detail": "{'hairIdx': 3, 'name': '웨이브'}"
+  },
+  {
+   "name": "H4 hair tray opens with 8 thumbnails",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "H5 motion tray chips (7 gestures)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "A9 left joystick walks the traveler forward (AnimationMixer Walk: leg/arm bones rotate)",
+   "pass": true,
+   "detail": "z -5→-7.656 walk=1 UpperLeg.L=9.1° weight=0.999 timeScale=1.6"
+  },
+  {
+   "name": "A9b walking legs swing in opposite phase (bone-driven, knee bends) and stop returns to Idle loop",
+   "pass": true,
+   "detail": "opposite-phase samples=9/16 maxLeg=26.9° maxKnee=52.8° stopWeight=0 idleTime=1.716"
+  },
+  {
+   "name": "W9 walked off the dais down onto the 3D ground (height follows terrain)",
+   "pass": true,
+   "detail": "y=-0.263 z=-10.167"
+  },
+  {
+   "name": "W10 stops at the lake shore bank (feet above the water surface, never in the lake)",
+   "pass": true,
+   "detail": "y=0.3 z=-6.498 waterY=-0.34"
+  },
+  {
+   "name": "W11 can climb back up onto the stone dais (ground height rises to 0.30)",
+   "pass": true,
+   "detail": "grassY=0.019 → daisY=0.3 z=-6.185"
+  },
+  {
+   "name": "A10 360° horizontal orbit via drag",
+   "pass": true,
+   "detail": "yaw 0.05 → -2.5"
+  },
+  {
+   "name": "A12 pinch-in zooms in, and 0.8m close-up lifts the target to the face (ground y + 1.115)",
+   "pass": true,
+   "detail": "pinch dist=4.305 → 0.8 targetY=1.415 (ground 0.3)"
+  },
+  {
+   "name": "F1 close-up face = warm ivory painted skin (not blown out / not gray clay)",
+   "pass": true,
+   "detail": "skin=0.92 meanLum=211"
+  },
+  {
+   "name": "F2 small dark ink-indigo eyes in the eye band (not giant glow)",
+   "pass": true,
+   "detail": "dark=0.014"
+  },
+  {
+   "name": "F3 no mouth drawn (texture mouth area: no line/dark/redder-than-blush pixels)",
+   "pass": true,
+   "detail": "mouthRG=28 blushRG=37 minLum=220"
+  },
+  {
+   "name": "F4 face decal layer 129×129 + 1024² texture (unlit painted material)",
+   "pass": true,
+   "detail": "[1024, 1024]"
+  },
+  {
+   "name": "F5 character painted solid (body alpha ≥0.95, translucent ghost removed)",
+   "pass": true,
+   "detail": "bodyAlpha=0.97"
+  },
+  {
+   "name": "F6 face decal is a SkinnedMesh bound to the same NookRig skeleton",
+   "pass": true,
+   "detail": "SkinnedMesh · 1312 face verts weight-copied · hair attached to Head"
+  },
+  {
+   "name": "F7 decal stays locked to the skinned face while Head bone moves (SkinnedMesh weight copy)",
+   "pass": true,
+   "detail": "decal mean 13.8mm → 13.8mm · Head 6.4°"
+  },
+  {
+   "name": "G1 Greet plays once from the 인사 trigger (right arm raises, hand waves) then returns to Idle",
+   "pass": true,
+   "detail": "peak UpperArm.R=70.9° LowerArm.R=55.3° Hand.R=5.4° → active=False w=0.006 idleT=0.683"
+  },
+  {
+   "name": "R1 gate → 0.4s fade into ASMR room (water)",
+   "pass": true,
+   "detail": "{'kind': 'enter', 'id': 'water', 'duration': 0.4, 'phases': ['out', 'in'], 'outWallMs': 2, 'inWallMs': 6, 'wallMs': 8, 'simOut': 0.4, 'simIn': 0.4, 'at': 1798815345199}"
+  },
+  {
+   "name": "R2 room uses its own night-lake painted dome (new pano asset)",
+   "pass": true,
+   "detail": "assets/rooms/room_water.jpg"
+  },
+  {
+   "name": "R3 room still 43.2m wide (floor 21.6m, walk 19.8m)",
+   "pass": true,
+   "detail": "{'floorRadius': 21.6, 'walkRadius': 19.8, 'scale': 3}"
+  },
+  {
+   "name": "R4 joystick walking inside the room",
+   "pass": true,
+   "detail": "r=3.24"
+  },
+  {
+   "name": "R5 room audio scene + HUD title",
+   "pass": true,
+   "detail": "수 · 빗소리"
+  },
+  {
+   "name": "R6 back returns to meadow",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "R7 all 5 elemental rooms enter with bespoke titles",
+   "pass": true,
+   "detail": "['목 · 숲바람', '화 · 모닥불', '토 · 대지 울림', '금 · 싱잉볼', '수 · 빗소리']"
+  },
+  {
+   "name": "R8 5 rooms use 5 distinct new night-lake panoramas",
+   "pass": true,
+   "detail": "['assets/rooms/room_wood.jpg', 'assets/rooms/room_fire.jpg', 'assets/rooms/room_earth.jpg', 'assets/rooms/room_metal.jpg', 'assets/rooms/room_water.jpg']"
+  },
+  {
+   "name": "B1 desktop 1280×720 loads and renders",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "B2 desktop mouse wheel zooms",
+   "pass": true,
+   "detail": "5.074"
+  },
+  {
+   "name": "B3 desktop keyboard W walks",
+   "pass": true,
+   "detail": "-7.656"
+  },
+  {
+   "name": "L1 guardrail: no banned Nook words",
+   "pass": true,
+   "detail": "[]"
+  },
+  {
+   "name": "L2 zero external/CDN requests",
+   "pass": true,
+   "detail": "[]"
+  },
+  {
+   "name": "L3 zero console errors",
+   "pass": true,
+   "detail": "[]"
+  },
+  {
+   "name": "L4 zero page errors",
+   "pass": true,
+   "detail": "[]"
+  },
+  {
+   "name": "L5 zero failed responses (4xx/5xx)",
+   "pass": true,
+   "detail": "[]"
+  }
+ ],
+ "shots": {
+  "final_01_wide_844x390.png": {
+   "w": 1688,
+   "h": 780,
+   "std": 54.5,
+   "mean": [
+    36.6,
+    72.9,
+    104.6
+   ]
+  },
+  "final_08_rot360_1.png": {
+   "w": 1688,
+   "h": 780,
+   "std": 48.9,
+   "mean": [
+    32.3,
+    65.9,
+    96.1
+   ]
+  },
+  "final_08_rot360_2.png": {
+   "w": 1688,
+   "h": 780,
+   "std": 53.0,
+   "mean": [
+    36.7,
+    73.9,
+    101.9
+   ]
+  },
+  "final_03_back_gates_360.png": {
+   "w": 1688,
+   "h": 780,
+   "std": 44.8,
+   "mean": [
+    33.1,
+    64.4,
+    88.5
+   ]
+  },
+  "final_08_rot360_4.png": {
+   "w": 1688,
+   "h": 780,
+   "std": 50.8,
+   "mean": [
+    36.2,
+    71.0,
+    98.5
+   ]
+  },
+  "final_08_rot360_5.png": {
+   "w": 1688,
+   "h": 780,
+   "std": 43.4,
+   "mean": [
+    30.1,
+    58.3,
+    86.3
+   ]
+  },
+  "final_03b_back_gates_close.png": {
+   "w": 1688,
+   "h": 780,
+   "std": 43.8,
+   "mean": [
+    32.9,
+    65.3,
+    89.5
+   ]
+  },
+  "final_04_hair_bob.png": {
+   "w": 1688,
+   "h": 780,
+   "std": 53.1,
+   "mean": [
+    48.9,
+    79.9,
+    113.8
+   ]
+  },
+  "final_05_hair_long.png": {
+   "w": 1688,
+   "h": 780,
+   "std": 53.8,
+   "mean": [
+    49.0,
+    81.3,
+    116.5
+   ]
+  },
+  "final_04b_hair_tray.png": {
+   "w": 1688,
+   "h": 780,
+   "std": 52.7,
+   "mean": [
+    46.9,
+    78.7,
+    113.6
+   ]
+  },
+  "final_02b_walk_shore.png": {
+   "w": 1688,
+   "h": 780,
+   "std": 54.0,
+   "mean": [
+    41.4,
+    75.7,
+    109.8
+   ]
+  },
+  "final_02_face_closeup.png": {
+   "w": 1688,
+   "h": 780,
+   "std": 62.2,
+   "mean": [
+    55.7,
+    75.6,
+    93.4
+   ]
+  },
+  "final_02b_greet_face.png": {
+   "w": 1688,
+   "h": 780,
+   "std": 62.7,
+   "mean": [
+    56.8,
+    76.5,
+    94.1
+   ]
+  },
+  "final_06_room_water.png": {
+   "w": 1688,
+   "h": 780,
+   "std": 42.8,
+   "mean": [
+    37.4,
+    71.4,
+    93.8
+   ]
+  },
+  "final_06_room_wood.png": {
+   "w": 1688,
+   "h": 780,
+   "std": 41.0,
+   "mean": [
+    37.7,
+    74.6,
+    90.9
+   ]
+  },
+  "final_06_room_fire.png": {
+   "w": 1688,
+   "h": 780,
+   "std": 41.1,
+   "mean": [
+    92.5,
+    68.8,
+    58.2
+   ]
+  },
+  "final_06_room_earth.png": {
+   "w": 1688,
+   "h": 780,
+   "std": 41.7,
+   "mean": [
+    45.0,
+    70.5,
+    88.8
+   ]
+  },
+  "final_06_room_metal.png": {
+   "w": 1688,
+   "h": 780,
+   "std": 43.7,
+   "mean": [
+    114.8,
+    110.3,
+    105.1
+   ]
+  },
+  "final_07_desktop_1280x720.png": {
+   "w": 1280,
+   "h": 720,
+   "std": 55.6,
+   "mean": [
+    38.3,
+    75.9,
+    108.8
+   ]
+  }
+ },
+ "data": {
+  "load_s": 1.4,
+  "banned_hits": [],
+  "external": [],
+  "shots": {
+   "final_01_wide_844x390.png": {
+    "w": 1688,
+    "h": 780,
+    "std": 54.5,
+    "mean": [
+     36.6,
+     72.9,
+     104.6
+    ]
+   },
+   "final_08_rot360_1.png": {
+    "w": 1688,
+    "h": 780,
+    "std": 48.9,
+    "mean": [
+     32.3,
+     65.9,
+     96.1
+    ]
+   },
+   "final_08_rot360_2.png": {
+    "w": 1688,
+    "h": 780,
+    "std": 53.0,
+    "mean": [
+     36.7,
+     73.9,
+     101.9
+    ]
+   },
+   "final_03_back_gates_360.png": {
+    "w": 1688,
+    "h": 780,
+    "std": 44.8,
+    "mean": [
+     33.1,
+     64.4,
+     88.5
+    ]
+   },
+   "final_08_rot360_4.png": {
+    "w": 1688,
+    "h": 780,
+    "std": 50.8,
+    "mean": [
+     36.2,
+     71.0,
+     98.5
+    ]
+   },
+   "final_08_rot360_5.png": {
+    "w": 1688,
+    "h": 780,
+    "std": 43.4,
+    "mean": [
+     30.1,
+     58.3,
+     86.3
+    ]
+   },
+   "final_03b_back_gates_close.png": {
+    "w": 1688,
+    "h": 780,
+    "std": 43.8,
+    "mean": [
+     32.9,
+     65.3,
+     89.5
+    ]
+   },
+   "final_04_hair_bob.png": {
+    "w": 1688,
+    "h": 780,
+    "std": 53.1,
+    "mean": [
+     48.9,
+     79.9,
+     113.8
+    ]
+   },
+   "final_05_hair_long.png": {
+    "w": 1688,
+    "h": 780,
+    "std": 53.8,
+    "mean": [
+     49.0,
+     81.3,
+     116.5
+    ]
+   },
+   "final_04b_hair_tray.png": {
+    "w": 1688,
+    "h": 780,
+    "std": 52.7,
+    "mean": [
+     46.9,
+     78.7,
+     113.6
+    ]
+   },
+   "final_02b_walk_shore.png": {
+    "w": 1688,
+    "h": 780,
+    "std": 54.0,
+    "mean": [
+     41.4,
+     75.7,
+     109.8
+    ]
+   },
+   "final_02_face_closeup.png": {
+    "w": 1688,
+    "h": 780,
+    "std": 62.2,
+    "mean": [
+     55.7,
+     75.6,
+     93.4
+    ]
+   },
+   "final_02b_greet_face.png": {
+    "w": 1688,
+    "h": 780,
+    "std": 62.7,
+    "mean": [
+     56.8,
+     76.5,
+     94.1
+    ]
+   },
+   "final_06_room_water.png": {
+    "w": 1688,
+    "h": 780,
+    "std": 42.8,
+    "mean": [
+     37.4,
+     71.4,
+     93.8
+    ]
+   },
+   "final_06_room_wood.png": {
+    "w": 1688,
+    "h": 780,
+    "std": 41.0,
+    "mean": [
+     37.7,
+     74.6,
+     90.9
+    ]
+   },
+   "final_06_room_fire.png": {
+    "w": 1688,
+    "h": 780,
+    "std": 41.1,
+    "mean": [
+     92.5,
+     68.8,
+     58.2
+    ]
+   },
+   "final_06_room_earth.png": {
+    "w": 1688,
+    "h": 780,
+    "std": 41.7,
+    "mean": [
+     45.0,
+     70.5,
+     88.8
+    ]
+   },
+   "final_06_room_metal.png": {
+    "w": 1688,
+    "h": 780,
+    "std": 43.7,
+    "mean": [
+     114.8,
+     110.3,
+     105.1
+    ]
+   },
+   "final_07_desktop_1280x720.png": {
+    "w": 1280,
+    "h": 720,
+    "std": 55.6,
+    "mean": [
+     38.3,
+     75.9,
+     108.8
+    ]
+   }
+  },
+  "requestsA": 56,
+  "requestsB": 56,
+  "yaw360": [
+   {
+    "yaw": 0.9,
+    "skyBlue": 0.99,
+    "lum": 58.9
+   },
+   {
+    "yaw": 2.0,
+    "skyBlue": 0.99,
+    "lum": 65.5
+   },
+   {
+    "yaw": 3.14,
+    "skyBlue": 0.98,
+    "lum": 57.4
+   },
+   {
+    "yaw": 4.2,
+    "skyBlue": 0.98,
+    "lum": 63.3
+   },
+   {
+    "yaw": 5.2,
+    "skyBlue": 0.99,
+    "lum": 52.7
+   }
+  ]
+ },
+ "summary": {
+  "total": 53,
+  "pass": 53,
+  "fail": 0
+ }
+}
