@@ -284,6 +284,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         path = u.path
+        if path.startswith("/3dapi/"):
+            return self._handle_3d_get(u)
         if path == "/api/health":
             counts = room_counts()
             return self._json(
@@ -314,6 +316,126 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/":
             self.path = "/index.html"
         return super().do_GET()
+
+    # ---- 3D world (/3d/) live presence (와 /api/* 는 완전히 분리) ----
+    def _handle_3d_get(self, u):
+        if u.path == "/3dapi/health":
+            with LOCK3:
+                return self._json(200, {"ok": True, "players": len(P3D["players"]), "subs": len(P3D["subs"])})
+        if u.path != "/3dapi/stream":
+            return self._json(404, {"ok": False, "error": "not found"})
+        qs = parse_qs(u.query)
+
+        def _f(k, dflt):
+            try:
+                return float((qs.get(k) or [str(dflt)])[0])
+            except Exception:
+                return dflt
+
+        pid = (qs.get("id") or [""])[0][:40]
+        if not pid:
+            return self._json(400, {"ok": False, "error": "id"})
+        p = {"id": pid, "name": (qs.get("name") or ["기미"])[0][:2], "hair": int(_f("hair", 0)) % 8,
+             "x": round(_f("x", 0), 2), "z": round(_f("z", 10), 2), "rot": round(_f("rot", 3.14), 2),
+             "moving": 0, "pose": 0, "t": time.time()}
+        q = queue.Queue()
+        with LOCK3:
+            old = P3D["players"].get(pid)
+            if old and old.get("name") == p["name"] and old.get("hair") == p["hair"]:
+                p = old
+            P3D["players"][pid] = p
+            P3D["subs"][pid] = q
+            others = [v for k, v in P3D["players"].items() if k != pid]
+        self.close_connection = True
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache, no-store, no-transform")
+        self.send_header("Connection", "close")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+
+        def send(ev, data):
+            self.wfile.write(("event: %s\ndata: %s\n\n" % (ev, json.dumps(data, ensure_ascii=False))).encode("utf-8"))
+            self.wfile.flush()
+
+        try:
+            send("init", {"you": pid, "players": others})
+            _p3d_broadcast("p", p, exclude=pid)
+            last_ping = time.time()
+            while True:
+                try:
+                    ev, data = q.get(timeout=0.5)
+                except queue.Empty:
+                    ev = None
+                try:
+                    r, _, _ = select.select([self.connection], [], [], 0)
+                    if r:
+                        peek = self.connection.recv(1, socket.MSG_PEEK)
+                        if peek == b"":
+                            break
+                except Exception:
+                    break
+                if ev is not None:
+                    send(ev, data)
+                    last_ping = time.time()
+                elif time.time() - last_ping >= 8.0:
+                    self.wfile.write(b": ping\n\n")
+                    self.wfile.flush()
+                    last_ping = time.time()
+        except Exception:
+            pass
+        finally:
+            with LOCK3:
+                if P3D["subs"].get(pid) is q:
+                    P3D["subs"].pop(pid, None)
+                P3D["players"].pop(pid, None)
+            _p3d_broadcast("leave", {"id": pid}, exclude=pid)
+            try:
+                self.close_connection = True
+            except Exception:
+                pass
+
+    def _handle_3d_post(self, u):
+        body = self._read_body()
+        path = u.path
+        if path == "/3dapi/state":
+            pid = str(body.get("id") or "")[:40]
+            if not pid:
+                return self._json(400, {"ok": False, "error": "id"})
+            try:
+                p = {"id": pid, "name": str(body.get("name") or "기미")[:2], "hair": int(body.get("hair") or 0) % 8,
+                     "x": round(float(body.get("x") or 0), 2), "z": round(float(body.get("z") or 0), 2),
+                     "rot": round(float(body.get("rot") or 0), 2), "moving": 1 if body.get("moving") else 0,
+                     "pose": 1 if body.get("pose") else 0, "t": time.time()}
+            except Exception:
+                return self._json(400, {"ok": False, "error": "bad body"})
+            with LOCK3:
+                P3D["players"][pid] = p
+            _p3d_broadcast("p", p, exclude=pid)
+            return self._json(200, {"ok": True})
+        if path == "/3dapi/act":
+            if not body.get("from"):
+                return self._json(400, {"ok": False, "error": "from"})
+            body["t"] = time.time()
+            to = body.get("to")
+            if to:
+                with LOCK3:
+                    q = P3D["subs"].get(str(to))
+                if q is not None:
+                    try:
+                        q.put_nowait(("act", body))
+                    except Exception:
+                        pass
+            else:
+                _p3d_broadcast("act", body, exclude=body.get("from"))
+            return self._json(200, {"ok": True})
+        if path == "/3dapi/leave":
+            pid = str(body.get("id") or "")
+            with LOCK3:
+                P3D["players"].pop(pid, None)
+            _p3d_broadcast("leave", {"id": pid}, exclude=pid)
+            return self._json(200, {"ok": True})
+        return self._json(404, {"ok": False, "error": "not found"})
 
     # ---- SSE stream ----
     def _stream_room(self, el, sid):
@@ -386,6 +508,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         u = urlparse(self.path)
         path = u.path
+        if path.startswith("/3dapi/"):
+            return self._handle_3d_post(u)
         if path == "/api/heartbeat":
             body = self._read_body()
             sid = str(body.get("sid") or "")
@@ -639,6 +763,23 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(200, {"ok": True})
         broadcast_state(el)
         return self._json(200, {"ok": True})
+
+
+# ---- 3D world (/3d/) presence store ----
+P3D = {"players": {}, "subs": {}}
+LOCK3 = threading.Lock()
+
+
+def _p3d_broadcast(ev, data, exclude=None):
+    msg = (ev, data)
+    with LOCK3:
+        for pid, q in list(P3D["subs"].items()):
+            if pid == exclude:
+                continue
+            try:
+                q.put_nowait(msg)
+            except Exception:
+                pass
 
 
 class Server(ThreadingHTTPServer):
