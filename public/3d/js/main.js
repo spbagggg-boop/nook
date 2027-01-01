@@ -96,7 +96,7 @@ async function boot() {
 
   // 4) 실제 .glb 캐릭터
   char = new Character();
-  const info = await char.load('assets/nook_outfit10_trellis.glb', (p) => {
+  const info = await char.load('assets/nook_char_moves.glb', (p) => {
     if (el.ldFill) el.ldFill.style.width = (48 + p * 44).toFixed(0) + '%';
   });
   world.scene.add(char.root);
@@ -712,6 +712,9 @@ window.__nook = {
     return getState().char;
   },
   play(id) { char.play(id); return id; },
+  greet() { return char.greet(); },
+  holdWalk(t) { char.holdWalkT = (t == null ? null : +t); return char.holdWalkT; },
+  decalProbe(n) { return char.decalProbe(n); },
   setHair(i) { const r = char.setHair(i); el.hairTray && el.hairTray.querySelectorAll('.wh-btn').forEach((x) => { const on = +x.dataset.h === r.hairIdx; x.classList.toggle('on', on); x.setAttribute('aria-selected', on ? 'true' : 'false'); }); return r; },
   toggleTray(which, open) { const t = which === 'hair' ? el.hairTray : el.motionTray; if (!t) return null; t.classList.toggle('off', open === false ? true : open === true ? false : !t.classList.contains('off')); return { hair: !el.hairTray.classList.contains('off'), motion: !el.motionTray.classList.contains('off') }; },
   gestures: GESTURE_IDS,

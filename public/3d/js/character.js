@@ -1,4 +1,6 @@
-/* Nook 3D · 실제 TRELLIS .glb 캐릭터 (Outfit #10) — 로드·정렬·프레넬 달빛 셰이더·반투명 정령 질감·절차적 모션 */
+/* Nook 3D · 스키닝 GLB 캐릭터 (사용자가 Blender rig_walk.py 로 뽑은 nook_char_rigged.glb · Outfit #10)
+ *   — 실제 뼈대(NookRig 21본) + Walk 클립을 THREE.AnimationMixer 로 재생하고,
+ *     같은 3패스(뒷면/깊이/앞면) 셰이더를 SkinnedMesh 로 입힌다. 얼굴 데칼은 얼굴 정점의 skinIndex/skinWeight 을 물려받아 같은 스켈레톤에 묶는다. */
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/jsm/loaders/GLTFLoader.js';
 import { buildFaceDecal } from './face.js';
@@ -129,28 +131,44 @@ function computeWeldedNormals(geo) {
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
 }
 
-/** 절차적 걷기용 정점 가중치 — 정적 GLB(스켈레톤 없음)라 다리 영역 정점을 엉덩이 피벗 기준으로 셰이더에서 회전시킨다.
- *  aLeg = (weight 0..1, side -1 왼다리 / +1 오른다리). 다리: y < -0.10, |x| 0.024..0.086, (y>-0.19 구간은 |z|<0.046 만 — 망토 밑단 제외) */
-const LEG_SMOOTH = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-export function computeLegWeights(geo) {
-  const pos = geo.attributes.position;
-  const arr = new Float32Array(pos.count * 2);
-  let strong = 0, solid = 0;
+/** 얼굴 데칼을 실제 스켈레톤에 묶는다 — 데칼 곡면의 각 정점이 가장 가까운 얼굴 앞면 메시 정점의
+ *  JOINTS_0/WEIGHTS_0 을 그대로 물려받아 SkinnedMesh 로 바인딩한다(같은 뼈·같은 가중치 → 머리가 움직여도 얼굴 표면에 붙어 있다). */
+function skinDecalToSkeleton(decalMesh, srcGeom, skeleton) {
+  const dg = decalMesh.geometry;
+  const pos = srcGeom.attributes.position, si = srcGeom.attributes.skinIndex, sw = srcGeom.attributes.skinWeight;
+  if (!si || !sw) return null;
+  dg.computeBoundingBox();
+  const bb = dg.boundingBox;
+  const cand = [];
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const ax = Math.abs(x);
-    const wY = LEG_SMOOTH(-0.100, -0.150, y);                // -0.10 위 0 → -0.15 아래 1
-    const wX = LEG_SMOOTH(0.014, 0.024, ax) * (1 - LEG_SMOOTH(0.090, 0.102, ax));
-    const zcut = 1 - LEG_SMOOTH(0.046, 0.064, Math.abs(z));    // 망토 밑단(|z| 큼) 제외
-    const wZ = 1 + (zcut - 1) * LEG_SMOOTH(-0.205, -0.190, y); // y<-0.205(부츠 앞코 포함)는 1
-    const w = wY * wX * wZ;
-    arr[i * 2] = w;
-    arr[i * 2 + 1] = x < 0 ? -1 : 1;
-    if (w > 0.5) strong++;
-    if (w > 0.99) solid++;
+    if (x >= bb.min.x - 0.05 && x <= bb.max.x + 0.05 && y >= bb.min.y - 0.05 && y <= bb.max.y + 0.05 && z > 0.0) cand.push(i);
   }
-  geo.setAttribute('aLeg', new THREE.BufferAttribute(arr, 2));
-  return { strong, solid, verts: pos.count };
+  if (!cand.length) return null;
+  const dp = dg.attributes.position, n = dp.count;
+  const wi = new Uint16Array(n * 4), ww = new Float32Array(n * 4), nearIdx = new Uint16Array(n);
+  for (let k = 0; k < n; k++) {
+    const x = dp.getX(k), y = dp.getY(k), z = dp.getZ(k);
+    let best = -1, bd = 1e9;
+    for (let c = 0; c < cand.length; c++) {
+      const i = cand[c];
+      const dx = pos.getX(i) - x, dy = pos.getY(i) - y, dz = pos.getZ(i) - z;
+      const d = dx * dx + dy * dy + dz * dz * 0.25;
+      if (d < bd) { bd = d; best = i; }
+    }
+    wi[k * 4] = si.getX(best); wi[k * 4 + 1] = si.getY(best); wi[k * 4 + 2] = si.getZ(best); wi[k * 4 + 3] = si.getW(best);
+    ww[k * 4] = sw.getX(best); ww[k * 4 + 1] = sw.getY(best); ww[k * 4 + 2] = sw.getZ(best); ww[k * 4 + 3] = sw.getW(best);
+    nearIdx[k] = best;
+  }
+  dg.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(wi, 4));
+  dg.setAttribute('skinWeight', new THREE.Float32BufferAttribute(ww, 4));
+  const sm = new THREE.SkinnedMesh(dg, decalMesh.material);
+  sm.name = decalMesh.name;
+  sm.renderOrder = decalMesh.renderOrder;
+  sm.frustumCulled = false;
+  sm.matrixAutoUpdate = false;
+  sm.bind(skeleton, new THREE.Matrix4());
+  return { mesh: sm, faceVerts: cand.length, verts: n, nearIdx };
 }
 
 /** GLB 머리카락 정점 마스크 — 아틀라스 텍스처 색(아이보리 크림)으로 머리 정점을 골라 aHair(0/1) 를 만든다 (스타일 1~7 은 GLB 머리를 discard). */
@@ -190,13 +208,31 @@ export class Character {
       uAmberColor: { value: new THREE.Color('#ffb166') }, // 단상의 호박빛 (실루엣 아래쪽)
       uRimStrength: { value: 0.82 },
       uMove: { value: 0 },
-      uWalkPhase: { value: 0 },   // 절차적 걷기 위상 (좌우 다리 번갈아)
-      uWalkAmp: { value: 0 },     // 걷기 강도 0..1
       uHairAlt: { value: 0 },     // 1이면 GLB 머리 정점을 버리고 절차 헤어(1~7)를 보여준다
     };
     this.hairIdx = 0;
     this.hairGroup = null;
-    this.legInfo = null;
+    // 스켈레톤·클립 상태 (nook_char_moves.glb: Idle · Walk · Greet)
+    this.mixer = null;
+    this.clips = {};
+    this.idleAction = null;
+    this.walkAction = null;
+    this.greetAction = null;
+    this.clip = null;
+    this.skeleton = null;
+    this.skinned = false;
+    this.boneRest = {};          // { name: { q: Quaternion, p: Vector3 } } — 정지 자세 비교용
+    this.boneRefs = {};          // { name: Bone }
+    this.animWeight = 0;         // Walk 클립 가중치 0..1 (이동 속도 연동)
+    this.greetActive = false;    // Greet 1회 재생 중
+    this.greetWeight = 0;        // Greet 가중치 0..1 (끝나면 0 → Idle 복귀)
+    this.greetT = 0;
+    this.greetDur = 0;
+    this.greetCount = 0;
+    this.actionTime = 0;         // Walk 클립 재생 시간(0..duration)
+    this.actionTimeScale = 1;    // 0.8~1.6배
+    this.idleTime = 0;
+    this.holdWalkT = null;       // 검증용: 숫자면 Walk 클립을 그 시각에 고정해 캡처(평소 null)
     // 반투명 수치 — 몸통은 살짝 비치고(0.86), 실루엣 테두리는 프레넬로 1.0까지 또렷해지며 달빛·호박빛으로 빛난다
     this.translucent = {
       // 4차 "클레이·유령 질감 제거" — 물감으로 그린 듯 반듯한 색면: 몸통은 거의 불투명(0.97),
@@ -234,7 +270,6 @@ export class Character {
     };
     this.walkSpring = new Spring(0, 70, 13);
     this.walk = 0;
-    this.walkPhase = 0;
     this._lastStepIdx = 0;
     this.steps = 0;
     this.gesture = null;
@@ -252,7 +287,7 @@ export class Character {
       if (onProgress && e.total) onProgress(e.loaded / e.total);
     }, rej));
     const model = gltf.scene;
-    let meshes = 0, triangles = 0, vertices = 0, computedNormals = false;
+    let meshes = 0, triangles = 0, vertices = 0, computedNormals = false, weldedRecomputed = false;
     const targets = [];
     model.traverse((o) => { if (o.isMesh) targets.push(o); });
     const T = this.translucent;
@@ -270,8 +305,10 @@ export class Character {
       const g = o.geometry;
       vertices += g.attributes.position ? g.attributes.position.count : 0;
       triangles += (g.index ? g.index.count : g.attributes.position.count) / 3;
-      if (!g.attributes.normal) { computeWeldedNormals(g); computedNormals = true; }
-      if (!g.attributes.aLeg) this.legInfo = computeLegWeights(g);
+      // 이전 정적 GLB와 같은 매끄러운 물감 음영을 유지하려고 용접 부드러운 법선을 다시 계산한다
+      // (Blender가 내보낸 NORMAL은 UV 이음매에서 하드 엣지가 생겨 있다). 리그·가중치는 그대로 둔다.
+      computeWeldedNormals(g); computedNormals = true; weldedRecomputed = true;
+      if (o.isSkinnedMesh) { this.skinned = true; this.skeleton = o.skeleton; }
       if (!g.attributes.aHair) this.hairInfo = computeHairMask(g, atlasTex.image);
       const map = atlasTex;
       // ── 앞면 패스: 반투명(0.86) + 실루엣 Fresnel 달빛/호박빛 ──
@@ -295,8 +332,9 @@ export class Character {
         transparent: true, opacity: 1.0,
       });
       matDepth.onBeforeCompile = (shader) => { this._injectSway(shader); this._injectHairDiscard(shader); };
-      matDepth.customProgramCacheKey = () => 'nook-trellis-depth-v3';
-      const depthMesh = new THREE.Mesh(g, matDepth);
+      matDepth.customProgramCacheKey = () => 'nook-trellis-depth-v4-skinned';
+      const depthMesh = o.isSkinnedMesh ? new THREE.SkinnedMesh(g, matDepth) : new THREE.Mesh(g, matDepth);
+      if (o.isSkinnedMesh) depthMesh.bind(o.skeleton, o.bindMatrix);
       depthMesh.name = 'nook-depth-prepass';
       depthMesh.frustumCulled = false;
       depthMesh.renderOrder = T.renderOrderDepth;
@@ -311,11 +349,13 @@ export class Character {
       });
       matBack.onBeforeCompile = (shader) => this._injectShader(shader, { u: this.matU.back });
       matBack.customProgramCacheKey = () => 'nook-trellis-painted-v6-back';
-      const backMesh = new THREE.Mesh(g, matBack);
+      const backMesh = o.isSkinnedMesh ? new THREE.SkinnedMesh(g, matBack) : new THREE.Mesh(g, matBack);
+      if (o.isSkinnedMesh) backMesh.bind(o.skeleton, o.bindMatrix);
       backMesh.name = 'nook-back-shell';
       backMesh.frustumCulled = false;
       backMesh.renderOrder = T.renderOrderBack;
       o.add(backMesh);
+      if (o.isSkinnedMesh) this.mainSkinned = o;
     }
 
     // 정렬: GLB 원본은 y ∈ [-0.496, 0.500], 정면은 +Z(4면 프로브로 확인)
@@ -343,14 +383,72 @@ export class Character {
     const decal = buildFaceDecal(this.uniforms);
     decal.mat.map = faceTex;
     decal.mat.needsUpdate = true;
-    model.add(decal.mesh);
+    model.updateMatrixWorld(true);
+    let decalSkin = null;
+    if (this.skinned && this.mainSkinned) {
+      // 얼굴 정점의 스킨 가중치를 그대로 물려받은 SkinnedMesh → Head/Neck 뼈가 움직여도 얼굴 표면에 정확히 붙는다
+      decalSkin = skinDecalToSkeleton(decal.mesh, this.mainSkinned.geometry, this.skeleton);
+      if (decalSkin) { decal.mesh = decalSkin.mesh; decal.skinned = true; this.decalNear = decalSkin.nearIdx; }
+      else model.add(decal.mesh);
+    } else model.add(decal.mesh);
+    if (decalSkin) model.add(decal.mesh);
     this.decal = decal;
 
-    // ── 절차 헤어 그룹 (스타일 1~7 때 GLB 머리를 discard 하고 이 머리를 보여준다) ──
+    // ── 리그: 스켈레톤·본 이름·정지 자세 기록 + Walk 클립 AnimationMixer ──
+    let boneNames = [], clipNames = [], clipInfo = null;
+    if (this.skinned && this.skeleton) {
+      boneNames = this.skeleton.bones.map((b) => b.name);
+      for (const b of this.skeleton.bones) {
+        this.boneRest[b.name] = { q: b.quaternion.clone(), p: b.position.clone() };
+        this.boneRefs[b.name] = b;
+      }
+      clipNames = (gltf.animations || []).map((c) => c.name);
+      const findClip = (n) => (gltf.animations || []).find((c) => c.name === n) || null;
+      const idleClip = findClip('Idle') || findClip('Walk');      // 정지 = Idle 루프
+      const walkClip = findClip('Walk') || findClip('Walk.001');  // 이동 = Walk 루프 (Walk.001 중복은 무시)
+      const greetClip = findClip('Greet');                        // 인사 = Greet 1회
+      this.clips = { idle: idleClip, walk: walkClip, greet: greetClip };
+      this.mixer = new THREE.AnimationMixer(model);
+      if (idleClip) {
+        this.idleAction = this.mixer.clipAction(idleClip);
+        this.idleAction.setLoop(THREE.LoopRepeat, Infinity);
+        this.idleAction.timeScale = 1;
+        this.idleAction.play();
+      }
+      if (walkClip) {
+        this.clip = walkClip;
+        this.walkAction = this.mixer.clipAction(walkClip);
+        this.walkAction.setLoop(THREE.LoopRepeat, Infinity);
+        this.walkAction.clampWhenFinished = false;
+        this.walkAction.setEffectiveWeight(0);     // 정지 = 0 (Idle 이 몸을 맡는다)
+        this.walkAction.timeScale = 1;
+        this.walkAction.play();
+      }
+      if (greetClip) {
+        this.greetAction = this.mixer.clipAction(greetClip);
+        this.greetAction.setLoop(THREE.LoopOnce, 1);
+        this.greetAction.clampWhenFinished = true;
+        this.greetAction.enabled = true;
+        this.greetDur = greetClip.duration;
+        this.mixer.addEventListener('finished', (e) => { if (e.action === this.greetAction) this.greetActive = false; });
+      }
+      clipInfo = {
+        walk: walkClip ? { name: walkClip.name, duration: +walkClip.duration.toFixed(3), tracks: walkClip.tracks.length, keys: walkClip.tracks.reduce((mx, t) => Math.max(mx, t.times.length), 0), loop: 'repeat' } : null,
+        idle: idleClip ? { name: idleClip.name, duration: +idleClip.duration.toFixed(3), keys: idleClip.tracks.reduce((mx, t) => Math.max(mx, t.times.length), 0), loop: 'repeat' } : null,
+        greet: greetClip ? { name: greetClip.name, duration: +greetClip.duration.toFixed(3), keys: greetClip.tracks.reduce((mx, t) => Math.max(mx, t.times.length), 0), loop: 'once→idle' } : null,
+        source: 'THREE.AnimationMixer', ignored: clipNames.filter((n) => n === 'Walk.001'),
+      };
+    }
+
+    // ── 절차 헤어 그룹 (스타일 1~7 때 GLB 머리를 discard 하고 이 머리를 보여준다) — Head 뼈에 붙여 머리를 따라간다 ──
     this.hairGroup = new THREE.Group();
     this.hairGroup.name = 'nook-hair-alt';
     this.hairGroup.position.set(0, 0.362, 0);
     model.add(this.hairGroup);
+    model.updateMatrixWorld(true);
+    const headBone = this.boneRefs['Head'];
+    if (headBone) headBone.attach(this.hairGroup);
+    this.hairGroupParent = this.hairGroup.parent ? this.hairGroup.parent.name : null;
     this.setHair(0);
 
     // 정면 방향(+Z)이 맞는지: 얼굴 정면 텍스처(눈 점)가 +Z 반구 정점에 있는지 간단 확인
@@ -369,8 +467,17 @@ export class Character {
       box: { min: box.min.toArray().map((v) => +v.toFixed(3)), max: box.max.toArray().map((v) => +v.toFixed(3)) },
       atlas: 'assets/nook_outfit10_atlas_fixed.png',
       translucent: { ...this.translucent, passes: 3 },
-      faceDecal: { ...decal.info, textureSize: faceTex.image ? [faceTex.image.width, faceTex.image.height] : null },
-      legMotion: { ...(this.legInfo || {}), method: 'procedural-vertex-shader', pivotY: -0.105, maxSwingRad: 0.60 },
+      faceDecal: {
+        ...decal.info, textureSize: faceTex.image ? [faceTex.image.width, faceTex.image.height] : null,
+        skinned: !!decalSkin, skinBound: !!decalSkin, faceVerts: decalSkin ? decalSkin.faceVerts : 0,
+      },
+      rig: {
+        skinned: this.skinned, skeleton: this.skinned ? 'NookRig' : null, bones: boneNames.length, boneNames,
+        clips: clipNames, clip: clipInfo, normals: weldedRecomputed ? 'welded-recomputed' : 'source',
+        passes: 'front+back+depth = 3 SkinnedMesh (same skeleton)',
+        decal: decalSkin ? `SkinnedMesh · ${decalSkin.faceVerts} face verts weight-copied` : 'plain mesh',
+        hairAlt: `attached to ${this.hairGroupParent || 'model'}`,
+      },
       hairMask: { ...(this.hairInfo || {}), styles: HAIR_NAMES, alt: 'procedural-3d-hair (1..7)' },
     };
     return this.info;
@@ -395,38 +502,22 @@ export class Character {
     return { hairIdx: i, name: HAIR_NAMES[i] };
   }
 
-  /** 모든 패스 공용: 밤바람 정점 흔들림 (앞면·깊이 프리패스·뒷면·데칼이 똑같이 움직여야 어긋나지 않는다) */
+  /** 모든 패스 공용: 밤바람 정점 흔들림 (앞면·깊이 프리패스·뒷면·데칼이 똑같이 움직여야 어긋나지 않는다).
+   *  걷기는 실제 스켈레톤(AnimationMixer)이 움직인다 — 여기서는 <begin_vertex> 뒤에 바람 흔들림만 넣고
+   *  three 의 <skinning_vertex> 가 같은 뼈로 스킨한다(앞·뒤·깊이 패스 모두 같은 SkinnedMesh 스켈레톤). */
   _injectSway(shader) {
     shader.uniforms.uTime = this.uniforms.uTime;
     shader.uniforms.uMove = this.uniforms.uMove;
-    shader.uniforms.uWalkPhase = this.uniforms.uWalkPhase;
-    shader.uniforms.uWalkAmp = this.uniforms.uWalkAmp;
     shader.uniforms.uHairAlt = this.uniforms.uHairAlt;
-    shader.vertexShader = ('uniform float uTime;\nuniform float uMove;\nuniform float uWalkPhase;\nuniform float uWalkAmp;\nattribute vec2 aLeg;\nattribute float aHair;\nvarying float vLocalY;\nvarying float vHair;\n' + shader.vertexShader)
+    shader.vertexShader = ('uniform float uTime;\nuniform float uMove;\nattribute float aHair;\nvarying float vLocalY;\nvarying float vHair;\n' + shader.vertexShader)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n       vHair = aHair;')
-      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-       // 절차적 걷기: 다리 영역 법선도 같은 각도로 (aLeg.x 가중치)
-       {
-         float nkAng = sin(uWalkPhase) * aLeg.y * 0.60 * uWalkAmp * aLeg.x;
-         float nkC = cos(nkAng), nkS = sin(nkAng);
-         objectNormal = vec3(objectNormal.x, objectNormal.y * nkC - objectNormal.z * nkS, objectNormal.y * nkS + objectNormal.z * nkC);
-       }`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
        vLocalY = position.y;   // 실루엣 아래쪽(망토 끝·다리)에 호박빛 림을 주기 위한 로컬 높이
        // 치트키 #4 — 옷자락·머리카락이 밤바람에 아주 살짝 흔들림 (위쪽일수록 크게)
        float hf = smoothstep(-0.2, 0.5, transformed.y);
        float swA = 0.0042 + 0.0095 * uMove;
        transformed.x += sin(uTime * 1.35 + transformed.y * 4.2) * swA * hf;
-       transformed.z += cos(uTime * 1.05 + transformed.y * 3.4) * swA * 0.62 * hf;
-       // 절차적 걷기: 엉덩이 피벗(y=-0.105, z=-0.005) 기준으로 좌우 다리를 번갈아 앞뒤로 회전 (위상 반대, 보폭은 uWalkAmp=걸음 속도 연동)
-       {
-         float nkAng = sin(uWalkPhase) * aLeg.y * 0.60 * uWalkAmp * aLeg.x;
-         float nkC = cos(nkAng), nkS = sin(nkAng);
-         float py = transformed.y - (-0.105);
-         float pz = transformed.z - (-0.005);
-         transformed.y = -0.105 + py * nkC - pz * nkS;
-         transformed.z = -0.005 + py * nkS + pz * nkC;
-       }`);
+       transformed.z += cos(uTime * 1.05 + transformed.y * 3.4) * swA * 0.62 * hf;`);
   }
 
   _injectHairDiscard(shader) {
@@ -527,9 +618,21 @@ export class Character {
     return { ...T };
   }
 
-  /** 제스처 재생 (idle은 play(null)) */
+  /** 인사 — Greet 클립 1회 재생(끝나면 Idle 로 복귀) */
+  greet() {
+    if (!this.greetAction) return false;
+    this.greetAction.reset();
+    this.greetAction.setEffectiveWeight(0);
+    this.greetAction.play();
+    this.greetActive = true; this.greetT = 0; this.greetCount++;
+    this.gesture = null; this.gestureT = 0;
+    return true;
+  }
+
+  /** 제스처 재생 (idle은 play(null)) — 'wave'(인사 칩)는 실제 Greet 클립, 나머지 6종은 절차 모션 */
   play(id) {
-    if (!id || id === 'idle') { this.gesture = null; this.gestureT = 0; return; }
+    if (!id || id === 'idle') { this.gesture = null; this.gestureT = 0; if (this.greetActive) this.greetActive = false; return; }
+    if (id === 'wave' && this.greetAction) { this.greet(); return; }
     if (!GESTURE_DUR[id]) return;
     this.gesture = id;
     this.gestureT = 0;
@@ -549,7 +652,6 @@ export class Character {
     }
     this.walk = clamp01(this.walkSpring.v);
     this.uniforms.uMove.value = this.walk;
-    this.uniforms.uWalkAmp.value = this.walk;
 
     // 제스처 타임라인
     let g = null, gu = 0;
@@ -560,32 +662,48 @@ export class Character {
       else { gu = this.gestureT / dur; g = gesturePose(this.gesture, gu); }
     }
 
-    // 걷기 사이클
-    const wf = 6.4 + 1.8 * this.walk;
-    const prevPhase = this.walkPhase;
-    this.walkPhase += dt * wf * (0.25 + 0.75 * this.walk);
-    this.uniforms.uWalkPhase.value = this.walkPhase;
-    if (this.walk > 0.25) {
-      const idx = Math.floor(this.walkPhase / Math.PI);
-      if (idx !== this._lastStepIdx) { this._lastStepIdx = idx; this.steps++; }
+    // ── 걷기 = 실제 스켈레톤 Walk 클립 (THREE.AnimationMixer · loop repeat) ──
+    //  정지: Idle 루프(가중치 1) · 이동: Walk(가중치 animWeight, timeScale 0.8~1.6배 속도 연동) · 인사: Greet 1회 → Idle 복귀
+    if (this.mixer && this.holdWalkT != null) {
+      // 검증용 고정 프레임 — Walk 클립의 그 시각 자세를 그대로 보여준다
+      this.animWeight = 1; this.greetWeight = 0; this.greetActive = false; this.actionTimeScale = 1;
+      if (this.idleAction) this.idleAction.setEffectiveWeight(0);
+      if (this.walkAction) { this.walkAction.setEffectiveWeight(1); this.walkAction.timeScale = 0; this.walkAction.time = this.holdWalkT; }
+      if (this.greetAction) this.greetAction.setEffectiveWeight(0);
+      this.mixer.update(0);
+      this.actionTime = this.holdWalkT;
+    } else if (this.mixer) {
+      const w = this.walk;
+      this.animWeight += (w - this.animWeight) * (1 - Math.exp(-dt * 9));
+      if (w <= 0 && this.animWeight < 0.002) this.animWeight = 0;
+      if (this.greetActive) {
+        this.greetT += dt;
+        if (this.walk > 0.35) this.greetActive = false;         // 걷기 시작하면 인사 접기
+        else if (this.greetT > this.greetDur + 0.05) this.greetActive = false; // 안전핀
+      }
+      const gwT = this.greetActive ? 1 : 0;
+      this.greetWeight += (gwT - this.greetWeight) * (1 - Math.exp(-dt * (gwT ? 20 : 9)));
+      if (!gwT && this.greetWeight < 0.002) {
+        this.greetWeight = 0;
+        if (this.greetAction && this.greetAction.isRunning()) this.greetAction.stop();
+      }
+      const base = 1 - this.greetWeight;                       // Idle + Walk 몫
+      this.actionTimeScale = 0.8 + 0.8 * w;
+      if (this.idleAction) { this.idleAction.setEffectiveWeight((1 - this.animWeight) * base); this.idleAction.timeScale = 1; }
+      if (this.walkAction) { this.walkAction.setEffectiveWeight(this.animWeight * base); this.walkAction.timeScale = this.actionTimeScale; }
+      if (this.greetAction) this.greetAction.setEffectiveWeight(this.greetWeight);
+      this.mixer.update(dt);
+      this.actionTime = this.walkAction ? this.walkAction.time : 0;
+      this.idleTime = this.idleAction ? this.idleAction.time : 0;
+      // 발소리: Walk 클립의 반주기(0.52s · 좌우 한 걸음씩)마다
+      if (this.animWeight * base > 0.25) {
+        const idx = Math.floor(this.actionTime / 0.52);
+        if (idx !== this._lastStepIdx) { this._lastStepIdx = idx; this.steps++; }
+      }
     }
 
-    // 목표 자세 (idle 호흡 + 걷기 + 제스처)
-    const breathe = Math.sin(time * 1.55);
-    const idleBob = 0.0055 * breathe;
-    const idleSwayZ = 0.011 * Math.sin(time * 0.72 + 0.8);
-    const idleTiltX = 0.008 * Math.sin(time * 0.55 + 0.3);
-    const ws = this.walk;
-    const wBob = Math.abs(Math.sin(this.walkPhase)) * 0.042 * ws;
-    const wTiltZ = Math.sin(this.walkPhase) * 0.058 * ws;
-    const wTiltX = 0.055 * ws + Math.sin(this.walkPhase * 2) * 0.012 * ws;
-    const wSquash = Math.sin(this.walkPhase * 2) * 0.012 * ws;
-
-    let tBob = idleBob + wBob;
-    let tTiltX = idleTiltX + wTiltX;
-    let tTiltZ = idleSwayZ + wTiltZ;
-    let tSy = 1 + 0.011 * breathe - 0.005 * breathe + wSquash; // 호흡: y로 길어지며 아주 살짝
-    let tSx = 1 - 0.006 * breathe - wSquash * 0.5;
+    // 목표 자세 — 호흡·걷기는 클립(Idle/Walk)이 맡고, 여기는 제스처 6종의 절차 모션만 더한다
+    let tBob = 0, tTiltX = 0, tTiltZ = 0, tSy = 1, tSx = 1;
     let jump = 0;
     let spinTarget = 0;
     if (g) {
@@ -620,7 +738,70 @@ export class Character {
     this.anim.scale.set(this.sp.sx.v, this.sp.sy.v, this.sp.sx.v);
   }
 
+  /** 얼굴 데칼 정렬 실측 — 데칼 표본 정점과 그 밑의 얼굴 메시 정점을 둘 다 스킨된 월드 좌표로 계산해 거리(mm)를 잰다.
+   *  정지 자세와 걷기 중 모두 같은 거리면 데칼이 얼굴에 붙어 있다는 증거. */
+  decalProbe(samples = 64) {
+    const dm = this.decal && this.decal.mesh, src = this.mainSkinned;
+    if (!dm || !dm.isSkinnedMesh || !src || !this.decalNear) return null;
+    const n = dm.geometry.attributes.position.count, step = Math.max(1, Math.floor(n / samples));
+    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    let sum = 0, mx = 0, cnt = 0, cxs = 0, cys = 0, czs = 0;
+    for (let k = 0; k < n; k += step) {
+      dm.getVertexPosition(k, a).applyMatrix4(dm.matrixWorld);
+      src.getVertexPosition(this.decalNear[k], b).applyMatrix4(src.matrixWorld);
+      const d = a.distanceTo(b) * 1000;
+      sum += d; mx = Math.max(mx, d); cnt++;
+      cxs += a.x; cys += a.y; czs += a.z;
+    }
+    return { samples: cnt, meanMm: +(sum / cnt).toFixed(2), maxMm: +mx.toFixed(2), center: [+(cxs / cnt).toFixed(3), +(cys / cnt).toFixed(3), +(czs / cnt).toFixed(3)] };
+  }
+
+  /** 발끝이 엉덩이보다 캐릭터 정면(+Z·회전 반영)으로 얼마나 나와 있는지(m) — 좌우 반대 위상 검증용 */
+  _footFwd() {
+    const hips = this._bone('Hips'), fl = this._bone('Foot.L'), fr = this._bone('Foot.R');
+    if (!hips || !fl || !fr) return null;
+    const rp = this.root.position;
+    const h = new THREE.Vector3(); hips.getWorldPosition(h);
+    const l = new THREE.Vector3(); fl.getWorldPosition(l);
+    const r = new THREE.Vector3(); fr.getWorldPosition(r);
+    const yaw = this.root.rotation.y;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    return {
+      L: +(((l.x - h.x) * fx + (l.z - h.z) * fz)).toFixed(4),
+      R: +(((r.x - h.x) * fx + (r.z - h.z) * fz)).toFixed(4),
+      dropL: +(l.y - rp.y).toFixed(4), dropR: +(r.y - rp.y).toFixed(4),
+    };
+  }
+
+  _bone(name) { return this.boneRefs[name] || this.boneRefs[name.replace(/\./g, '')] || null; }
+
+  _boneDeg(name) {
+    const b = this._bone(name), r = this.boneRest[name] || this.boneRest[name.replace(/\./g, '')];
+    if (!b || !r) return 0;
+    const q = b.quaternion, rq = r.q;
+    const dot = Math.abs(q.x * rq.x + q.y * rq.y + q.z * rq.z + q.w * rq.w);
+    return +(2 * Math.acos(Math.min(1, dot)) * 180 / Math.PI).toFixed(1);
+  }
+
   state() {
+    const deg = {};
+    for (const n of ['UpperLeg.L', 'UpperLeg.R', 'LowerLeg.L', 'LowerLeg.R', 'Foot.L', 'Foot.R', 'UpperArm.L', 'UpperArm.R', 'LowerArm.R', 'Hand.R', 'Cape.L', 'Cape.R', 'Head', 'Spine', 'Chest']) deg[n] = this._boneDeg(n);
+    const fp = (n) => {
+      const b = this._bone(n);
+      if (!b) return null;
+      b.getWorldPosition(_btmp);
+      return [+_btmp.x.toFixed(3), +_btmp.y.toFixed(3), +_btmp.z.toFixed(3)];
+    };
+    const rig = this.mixer ? {
+      skinned: this.skinned, bones: this.skeleton ? this.skeleton.bones.length : 0,
+      clip: this.clip ? this.clip.name : null, duration: this.clip ? +this.clip.duration.toFixed(3) : null,
+      time: +this.actionTime.toFixed(3), weight: +this.animWeight.toFixed(3), timeScale: +this.actionTimeScale.toFixed(3),
+      idleTime: +this.idleTime.toFixed(3),
+      greetActive: this.greetActive, greetWeight: +this.greetWeight.toFixed(3), greetT: +this.greetT.toFixed(3), greetDur: +this.greetDur.toFixed(3), greetCount: this.greetCount,
+      deg, footL: fp('Foot.L'), footR: fp('Foot.R'), handL: fp('Hand.L'), handR: fp('Hand.R'),
+      footFwd: this._footFwd(),
+      decalSkinned: !!(this.decal && this.decal.skinned), hairParent: this.hairGroupParent,
+    } : null;
     return {
       anim: this.gesture || 'idle',
       animT: +this.gestureT.toFixed(3),
@@ -632,12 +813,13 @@ export class Character {
       animY: +this.anim.position.y.toFixed(3),
       scaleY: +this.sp.sy.v.toFixed(3),
       steps: this.steps,
-      legSwing: +(Math.sin(this.walkPhase) * this.walk).toFixed(3),
-      legPhase: +this.walkPhase.toFixed(3),
-      legAmp: +this.walk.toFixed(3),
-      legDeg: +(Math.sin(this.walkPhase) * this.walk * 0.60 * 180 / Math.PI).toFixed(1),
+      // 실제 뼈 회전각(정지 자세 대비, 도) — 이전 절차 legSwing 자리를 대신한다
+      legDegL: deg['UpperLeg.L'], legDegR: deg['UpperLeg.R'], armDegL: deg['UpperArm.L'], armDegR: deg['UpperArm.R'],
+      rig,
       hairIdx: this.hairIdx,
       hair: HAIR_NAMES[this.hairIdx],
     };
   }
 }
+
+const _btmp = new THREE.Vector3();
