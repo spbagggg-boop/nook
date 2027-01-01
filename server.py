@@ -6,6 +6,7 @@ Standard-library only (no pip installs, no API keys).
   * Server-Sent Events (/api/room/<el>/events) for live room presence
   * Anonymous no-chat actions: lantern / ripple / breath / status
   * /api/health , /api/rooms
+  * SKY5: public markers only (hair 0-7, name, uid) + relay events for compat / friends / motions
 
 Run:  PORT=8787 python3 server.py
 """
@@ -56,6 +57,31 @@ CHAT_BANNED = ("기운", "쉬어 가", "비어 있는", "공기", "축", "http",
                "카톡", "오픈채팅", "텔레그램", "대출", "광고", "판매", "구매", "링크", "@")
 CHAT_AD_RE = re.compile(r"(\d[\d\-\s]{5,}\d)")
 POSES = ("", "sit", "lie", "tea", "draw", "stargaze")
+# ---- SKY5: 헤어 8종 · 이름 · 동시 궁합 · 친구 요청 · 모션 (공개 표식만 중계) ----
+HAIR_N = 8
+MOTIONS = ("greet", "dance", "cry", "laugh", "hug")
+COMPAT_RELS = ("lover", "friend", "partner", "family")
+NAME_MAX = 10
+UID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+COMPAT_COOLDOWN = 1.2
+FRIEND_COOLDOWN = 1.2
+MOTION_COOLDOWN = 0.7
+
+
+def clean_name(text):
+    """One-line display name: no control chars, no markup, <= NAME_MAX characters."""
+    if not isinstance(text, str):
+        return ""
+    t = " ".join(text.replace("\n", " ").replace("\r", " ").replace("\t", " ").split())
+    t = "".join(ch for ch in t if ch >= " " and ch != "\x7f" and ch not in "<>\"'`")
+    t = t.strip()
+    if len(t) > NAME_MAX:
+        t = t[:NAME_MAX].strip()
+    return t
+
+
+def clean_rel(v, default="lover"):
+    return v if v in COMPAT_RELS else default
 
 
 def clean_chat(text):
@@ -106,6 +132,10 @@ def snapshot(el):
                 "db": o.get("db", -1),
                 "g": o.get("g", ""),
                 "pose": o.get("pose", ""),
+                # SKY5 공개 표식: 헤어 0~7 · 이름 · 기기 uid (생년월일 원본은 여전히 받지 않는다)
+                "hair": o.get("hair", 0),
+                "name": o.get("name", ""),
+                "uid": o.get("uid", ""),
             }
             for o in occupants
         ],
@@ -159,9 +189,15 @@ def register(el, sid):
         "db": -1,
         "g": "",
         "pose": "",
+        "hair": 0,
+        "name": "",
+        "uid": "",
         "last_chat": 0.0,
         "last_touch": 0.0,
         "last_instr": 0.0,
+        "last_compat": 0.0,
+        "last_friend": 0.0,
+        "last_motion": 0.0,
         "queue": q,
         "gen": 1,
         "last_seen": time.time(),
@@ -361,7 +397,7 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._json(200, {"ok": True})
             return self._json(200, {"ok": True, "known": False})
 
-        m = re.match(r"^/api/room/([a-z]+)/(lantern|ripple|campfire|breath|status|leave|move|profile|chat|touch|instr|pose)$", path)
+        m = re.match(r"^/api/room/([a-z]+)/(lantern|ripple|campfire|breath|status|leave|move|profile|chat|touch|instr|pose|hair|compat_req|compat_ok|compat_no|friend_req|friend_ok|friend_no|motion)$", path)
         if not m or m.group(1) not in ROOMS:
             return self._json(404, {"ok": False, "error": "not found"})
         el, action = m.group(1), m.group(2)
@@ -435,6 +471,75 @@ class Handler(SimpleHTTPRequestHandler):
                     o["ds"] = ds
                     o["db"] = db
                     o["g"] = g_
+                    # SKY5 공개 표식 (선택): 헤어 0~7 · 이름 · 기기 uid
+                    h_ = body.get("hair")
+                    if isinstance(h_, (int, float)) and not isinstance(h_, bool) and 0 <= int(h_) < HAIR_N:
+                        o["hair"] = int(h_)
+                    if "name" in body:
+                        o["name"] = clean_name(body.get("name"))
+                    u_ = body.get("uid")
+                    if isinstance(u_, str) and UID_RE.match(u_):
+                        o["uid"] = u_
+                elif action == "hair":
+                    h_ = body.get("hair")
+                    if isinstance(h_, bool) or not isinstance(h_, (int, float)) or not (0 <= int(h_) < HAIR_N):
+                        return self._json(400, {"ok": False, "error": "bad hair"})
+                    o["hair"] = int(h_)
+                elif action in ("compat_req", "compat_ok", "compat_no"):
+                    to = str(body.get("to") or "")
+                    tgt = occ.get(to)
+                    if not tgt or to == sid:
+                        return self._json(404, {"ok": False, "error": "not near"})
+                    rel = clean_rel(body.get("rel"))
+                    if action != "compat_no":
+                        now_ = time.time()
+                        if now_ - o.get("last_compat", 0.0) < COMPAT_COOLDOWN:
+                            return self._json(429, {"ok": False, "error": "slow down"})
+                        o["last_compat"] = now_
+                    ev = {
+                        "type": action, "room": el, "from": sid, "to": to, "rel": rel,
+                        "name": o.get("name", ""), "uid": o.get("uid", ""),
+                        "ds": o.get("ds", -1), "db": o.get("db", -1), "hair": o.get("hair", 0),
+                        "ts": time.time(),
+                    }
+                    broadcast_event(el, ev)
+                    return self._json(200, {"ok": True})
+                elif action in ("friend_req", "friend_ok", "friend_no"):
+                    to = str(body.get("to") or "")
+                    tgt = occ.get(to)
+                    if not tgt or to == sid:
+                        return self._json(404, {"ok": False, "error": "not near"})
+                    if action != "friend_no":
+                        now_ = time.time()
+                        if now_ - o.get("last_friend", 0.0) < FRIEND_COOLDOWN:
+                            return self._json(429, {"ok": False, "error": "slow down"})
+                        o["last_friend"] = now_
+                    ev = {
+                        "type": action, "room": el, "from": sid, "to": to,
+                        "name": o.get("name", ""), "uid": o.get("uid", ""),
+                        "ds": o.get("ds", -1), "db": o.get("db", -1), "hair": o.get("hair", 0),
+                        "invite": bool(body.get("invite")),
+                        "ts": time.time(),
+                    }
+                    broadcast_event(el, ev)
+                    return self._json(200, {"ok": True})
+                elif action == "motion":
+                    mv = body.get("motion")
+                    if mv not in MOTIONS:
+                        return self._json(400, {"ok": False, "error": "bad motion"})
+                    now_ = time.time()
+                    if now_ - o.get("last_motion", 0.0) < MOTION_COOLDOWN:
+                        return self._json(429, {"ok": False, "error": "slow down"})
+                    o["last_motion"] = now_
+                    to = str(body.get("to") or "")
+                    if to and (to == sid or to not in occ):
+                        to = ""
+                    ev = {
+                        "type": "motion", "room": el, "from": sid, "motion": mv, "to": to,
+                        "ts": now_,
+                    }
+                    broadcast_event(el, ev)
+                    return self._json(200, {"ok": True})
                 elif action == "pose":
                     pose = body.get("pose") if body.get("pose") in POSES else ""
                     o["pose"] = pose
