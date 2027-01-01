@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#050a1c">
+<title>Nook · 밤 호수 2.5D</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%23061020%27/%3E%3Cpath d=%27M21.2 4.6A11.6 11.6 0 1 0 27.4 22 9.5 9.5 0 0 1 21.2 4.6z%27 fill=%27%23f6d594%27/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+</head>
+<body class="loading">
+
+<canvas id="stage" aria-label="Nook 밤 호수 월드"></canvas>
+<div id="vignette" aria-hidden="true"></div>
+
+<!-- 첫 로딩 -->
+<div id="loader">
+  <div class="ld-mark">
+    <svg class="ld-moon" viewBox="0 0 32 32" aria-hidden="true"><path d="M21.2 4.6A11.6 11.6 0 1 0 27.4 22 9.5 9.5 0 0 1 21.2 4.6z" fill="#f6d594"/></svg>
+    <span class="ld-word">NOOK</span>
+  </div>
+  <div class="ld-sub">밤 호수</div>
+  <div class="ld-bar"><i id="ldFill"></i></div>
+</div>
+
+<!-- 상단 배지 -->
+<header id="topBar">
+  <div id="brand" class="brand glass">
+    <span class="brand-dot"></span><span class="brand-word">NOOK</span><span class="brand-sub">밤 호수</span>
+  </div>
+</header>
+
+<!-- 첫 안내 칩 -->
+<button id="hint" class="glass" type="button">왼쪽 스틱으로 걷고 · 끌어서 돌리고 · 두 손가락으로 다가가요</button>
+
+<!-- 왼손 조이스틱 -->
+<div id="joyZone" aria-label="이동 조이스틱">
+  <div id="joy">
+    <span class="joy-tick n"></span><span class="joy-tick e"></span><span class="joy-tick s"></span><span class="joy-tick w"></span>
+    <div id="joyKnob"></div>
+  </div>
+</div>
+
+<!-- 하단 유리 칩 -->
+<div id="dock" class="dock">
+  <button id="btnCenter" class="dock-btn" type="button" aria-label="단상으로" title="단상으로">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="12" cy="15.2" rx="7.4" ry="3.1"/><path d="M9.2 13.8c1.6-2.8 4-4.2 6.6-4.8"/><circle cx="12" cy="6.6" r="1.5"/>
+    </svg>
+  </button>
+  <button id="btnView" class="dock-btn" type="button" aria-label="시점 되돌리기" title="시점 되돌리기">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5.5 12a6.5 6.5 0 1 0 1.9-4.6"/><path d="M5 5.6v3.6h3.6"/>
+    </svg>
+  </button>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
