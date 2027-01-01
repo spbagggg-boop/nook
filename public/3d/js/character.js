@@ -186,8 +186,8 @@ export class Character {
 
     this.uniforms = {
       uTime: { value: 0 },
-      uRimColor: { value: new THREE.Color('#93b8f5') },   // 달빛 청은빛 (실루엣 위쪽)
-      uAmberColor: { value: new THREE.Color('#ffb166') }, // 석등 호박빛 (실루엣 아래쪽)
+      uRimColor: { value: new THREE.Color('#8fc4ff') },   // 달빛·빛나는 구름의 청은빛 (실루엣 위쪽)
+      uAmberColor: { value: new THREE.Color('#ffb166') }, // 단상의 호박빛 (실루엣 아래쪽)
       uRimStrength: { value: 0.82 },
       uMove: { value: 0 },
       uWalkPhase: { value: 0 },   // 절차적 걷기 위상 (좌우 다리 번갈아)
@@ -202,7 +202,7 @@ export class Character {
       // 4차 "클레이·유령 질감 제거" — 물감으로 그린 듯 반듯한 색면: 몸통은 거의 불투명(0.97),
       // 실루엣에만 아주 옅은 달빛·호박빛 림. (검증 API 호환 위해 키는 유지)
       bodyAlpha: 0.97, backAlpha: 0.30,
-      rimBoost: 0.34, softBoost: 0.05,
+      rimBoost: 0.52, softBoost: 0.07,
       backRimBoost: 0.16, backSoftBoost: 0.012,
       rimColor: '#ffe4b4', amberColor: '#ffcf98', amberMix: 0.9,
       fresPow: 2.4, alphaPow: 2.9, edgeGain: 0.62,
@@ -458,11 +458,11 @@ export class Character {
          vec3 vn = normalize(normal);
          vec3 vv = normalize(vViewPosition);
          float ndv = clamp(dot(vn, vv), 0.0, 1.0);
-         // 화면 속 햇빛(왼쪽 위 앞) — 부드러운 두 단 명암
-         vec3 Ldir = normalize(vec3(-0.42, 0.58, 0.70));
+         // 밤 호수 원화의 빛 — 머리 위에서 내려오는 푸른 달빛(살짝 카메라 쪽), 부드러운 두 단 명암
+         vec3 Ldir = normalize(vec3(-0.22, 0.74, 0.30));
          float nl = dot(vn, Ldir);
-         float lit = smoothstep(-0.38, 0.40, nl);
-         float hi = smoothstep(0.28, 0.92, nl);
+         float lit = smoothstep(-0.40, 0.42, nl);
+         float hi = smoothstep(0.22, 0.90, nl);
          vec3 base = diffuseColor.rgb;
          // 살짝 물감 채도 (맵이 회색빛으로 죽지 않게)
          float bl = dot(base, vec3(0.299, 0.587, 0.114));
@@ -471,11 +471,11 @@ export class Character {
          {
            float bl2 = max(base.b, 0.004) / max(base.r, 0.003);
            float navy = smoothstep(1.18, 1.65, bl2) * smoothstep(0.42, 0.10, bl);
-           vec3 burg = vec3(0.52, 0.10, 0.08) * (0.42 + 1.45 * bl);
+           vec3 burg = vec3(0.58, 0.11, 0.09) * (0.42 + 1.5 * bl);
            base = mix(base, burg, navy * 0.95);
          }
-         vec3 shadowTint = vec3(0.56, 0.50, 0.66);      // 차분한 보랏빛 그림자
-         vec3 warmTint = vec3(1.10, 1.05, 0.98);        // 따뜻한 햇빛 면
+         vec3 shadowTint = vec3(0.42, 0.46, 0.70);      // 깊은 남빛 그림자
+         vec3 warmTint = vec3(1.04, 1.08, 1.14);        // 달빛·구름이 비추는 푸른 옅은 면
          vec3 col = base * mix(shadowTint, vec3(1.0), lit);
          col = mix(col, base * warmTint, hi * 0.45 * lit);
          // 아주 옅은 붓결 입자 (손그림 종이 느낌)
@@ -483,7 +483,7 @@ export class Character {
          col *= 0.985 + 0.03 * grain;
          // 옅은 외곽선 — 실루엣 가장자리에 부드러운 따뜻한 먹선
          float lineK = smoothstep(0.22, 0.03, ndv);
-         col = mix(col, vec3(0.30, 0.19, 0.23), lineK * 0.58);
+         col = mix(col, vec3(0.07, 0.08, 0.19), lineK * 0.60);
          // 아주 은은한 달빛(위)·호박빛(아래) 림
          float fres = pow(1.0 - ndv, max(1.15, uFresPow - uGhostFresDrop * uGhost));
          float soft = pow(1.0 - ndv, 1.2);

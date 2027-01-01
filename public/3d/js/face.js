@@ -76,7 +76,7 @@ export function buildFaceDecal(uniforms) {
 
   // 얼굴은 클레이 마스크가 아니라 '그림 얼굴' — 조명에 먹지 않고 그린 색 그대로(언릿 MeshBasic, toneMapped=false)
   const mat = new THREE.MeshBasicMaterial({
-    color: '#ffffff',
+    color: '#f1e7db',
     transparent: true,
     opacity: 0.97,
     depthWrite: false,

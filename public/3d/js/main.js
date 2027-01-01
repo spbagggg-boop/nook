@@ -1,7 +1,7 @@
 /* Nook 3D · 달빛 초원 — main: 렌더러·카메라·이동·전환(0.4s)·문/옷장/사운드 연결 + 검증용 window.__nook */
 import * as THREE from 'three';
-import { buildNightEnv, buildDayEnv, radialGlowTexture } from './env.js';
-import { MeadowWorld, GATES, MEADOW_RADIUS, GATE_TRIGGER } from './world.js';
+import { buildNightEnv, radialGlowTexture } from './env.js';
+import { MeadowWorld, GATES, MEADOW_RADIUS, GATE_TRIGGER, groundHeight, terrainHeight, DAIS, SPAWN, WATER_Y } from './world.js';
 import { RoomStage, ROOM_INFO, ROOM_WALK_RADIUS, ROOM_FLOOR_RADIUS, ROOM_SCALE } from './rooms.js';
 import { Character, CHAR_FACE_Y, CHAR_BODY_Y, CHAR_HEIGHT, GESTURE_IDS } from './character.js';
 import { HAIR_NAMES } from './hair.js';
@@ -76,20 +76,19 @@ async function boot() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
-  renderer.setClearColor(0xbcd9ef, 1);
+  renderer.setClearColor(0x06122e, 1);
   post = new PainterPost(renderer);
   resize();
   camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.05, 420);
 
-  // 2) 환경맵 — 오행 방은 기존 야간 호수 HDR(PMREM), 푸른 초원 광장은 낮 하늘·구름·해 환경맵
+  // 2) 환경맵 — 야간 호수 HDR(PMREM): 광장·오행 방 모두 같은 밤빛 환경
   const envTex = buildNightEnv(renderer);
-  const dayEnvTex = buildDayEnv(renderer, 1.0);
   if (el.ldFill) el.ldFill.style.width = '30%';
 
-  // 3) 무대 — 푸른 초원(낮)
+  // 3) 무대 — 밤 호수 원화 360° 파노라마 월드
   world = new MeadowWorld();
-  world.scene.environment = dayEnvTex;
-  world.scene.environmentIntensity = 0.85;
+  world.scene.environment = envTex;
+  world.scene.environmentIntensity = 0.55;
   world.setDpr(renderer.getPixelRatio());
   rooms = new RoomStage(envTex);
   rooms.setDpr(renderer.getPixelRatio());
@@ -101,8 +100,8 @@ async function boot() {
     if (el.ldFill) el.ldFill.style.width = (48 + p * 44).toFixed(0) + '%';
   });
   world.scene.add(char.root);
-  char.root.position.set(0, 0, 0);
-  // SKY5처럼 기본 시점은 뒤모습 — 여행자가 원화의 빛줄기 봉우리를 바라본다
+  char.root.position.set(SPAWN.x, groundHeight(SPAWN.x, SPAWN.z), SPAWN.z);
+  // 기본 시점은 뒤모습 — 여행자가 원화의 호수와 빛나는 구름을 바라본다 (둥근 바위 단상 위)
   char.root.rotation.y = Math.PI;
   vel.heading = Math.PI;
 
@@ -368,7 +367,8 @@ function enterRoom(id) {
     const room = rooms.rooms[id];
     room.scene.add(char.root);
     char.root.position.set(0, 0, 0);
-    char.root.rotation.y = 0;
+    char.root.rotation.y = Math.PI;      // 방 안 소품 쪽을 바라보는 뒤모습 (광장과 같은 기본 시점)
+    vel.heading = Math.PI;
     char.play(null);
     char.setWalk(0);
     vel.x = 0; vel.z = 0;
@@ -392,7 +392,7 @@ function exitRoom() {
     // 문에서 안쪽으로 1.8m 물러난 자리로 — 바로 다시 빨려들지 않게
     const r = Math.hypot(g.x, g.z);
     const ix = -g.x / r, iz = -g.z / r;
-    char.root.position.set(g.x + ix * 1.9, 0, g.z + iz * 1.9);
+    char.root.position.set(g.x + ix * 1.9, groundHeight(g.x + ix * 1.9, g.z + iz * 1.9), g.z + iz * 1.9);
     char.root.scale.setScalar(1);
     char.root.rotation.y = Math.atan2(ix, iz);
     vel.x = 0; vel.z = 0; vel.heading = char.root.rotation.y;
@@ -448,9 +448,10 @@ function sim(dt, first = false) {
   const speed = Math.hypot(vel.x, vel.z);
 
   if (S.mode === 'meadow' || S.mode === 'room') {
-    let nx = char.root.position.x + vel.x * dt;
-    let nz = char.root.position.z + vel.z * dt;
-    // 경계 충돌: 초원은 호수 가장자리(원형), 방 안은 넓어진 방의 둘레(ROOM_WALK_RADIUS)
+    const ox = char.root.position.x, oz = char.root.position.z;
+    let nx = ox + vel.x * dt;
+    let nz = oz + vel.z * dt;
+    // 경계 충돌: 초원은 원형 경계 + 물속·선돌, 방 안은 넓어진 방의 둘레(ROOM_WALK_RADIUS)
     const bound = S.mode === 'room' ? ROOM_WALK_RADIUS : MEADOW_RADIUS;
     const rr = Math.hypot(nx, nz);
     if (rr > bound) {
@@ -459,7 +460,18 @@ function sim(dt, first = false) {
       const dot = (vel.x * nx + vel.z * nz) / bound;
       if (dot > 0) { vel.x -= (nx / bound) * dot; vel.z -= (nz / bound) * dot; }
     }
+    if (S.mode === 'meadow' && world.blocked(nx, nz)) {
+      // 호숫가 물·선돌에 막히면 축별로 미끄러진다
+      if (!world.blocked(nx, oz)) { nz = oz; vel.z = 0; }
+      else if (!world.blocked(ox, nz)) { nx = ox; vel.x = 0; }
+      else { nx = ox; nz = oz; vel.x = 0; vel.z = 0; }
+    }
     char.root.position.x = nx; char.root.position.z = nz;
+    // 발밑 3D 지면 높이(단상 2단 계단 포함)를 따라 오르내린다
+    if (S.mode === 'meadow') {
+      const gy = groundHeight(nx, nz);
+      char.root.position.y += (gy - char.root.position.y) * (1 - Math.exp(-dt * 20));
+    } else if (char.root.position.y !== 0) char.root.position.y = 0;
     if (speed > 0.12) {
       const targetH = Math.atan2(vel.x, vel.z);
       let d = targetH - vel.heading;
@@ -480,8 +492,8 @@ function sim(dt, first = false) {
   // ── 무대 업데이트 ──
   if (S.mode === 'meadow') {
     world.update(dt, time);
-    // 발밑 그림자·고리
-    charFx.position.set(char.root.position.x, 0, char.root.position.z);
+    // 발밑 그림자·고리 (3D 지면 높이·단상 위)
+    charFx.position.set(char.root.position.x, groundHeight(char.root.position.x, char.root.position.z) + 0.004, char.root.position.z);
     const jumpH = Math.max(0, char.anim.position.y);
     const sq = 1 / (1 + jumpH * 1.2);
     blobShadow.scale.set(sq, 1, sq);
@@ -517,13 +529,15 @@ function sim(dt, first = false) {
 
 function updateCamera() {
   const faceK = 1 - smoothstep(1.0, 2.4, cam.dist); // 가까우면 얼굴 높이로
-  cam.targetY = CHAR_BODY_Y + (CHAR_FACE_Y - CHAR_BODY_Y) * faceK;
+  const gy = char.root.position.y;
+  cam.targetY = gy + CHAR_BODY_Y + (CHAR_FACE_Y - CHAR_BODY_Y) * faceK;
   const cx = char.root.position.x, cz = char.root.position.z;
   const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
   const px = cx + Math.sin(cam.yaw) * cp * cam.dist;
   const pz = cz + Math.cos(cam.yaw) * cp * cam.dist;
   let py = cam.targetY + sp * cam.dist;
-  py = Math.max(py, 0.12);
+  py = Math.max(py, gy + 0.12);
+  if (S.mode === 'meadow') py = Math.max(py, groundHeight(px, pz) + 0.32);   // 언덕·단상에 카메라가 묻히지 않게
   camera.position.set(px, py, pz);
   camera.lookAt(cx, cam.targetY, cz);
   camera.updateMatrixWorld();
@@ -580,7 +594,8 @@ function render() {
   const scene = inRoom ? rooms.rooms[S.activeRoom].scene : world.scene;
   renderer.toneMappingExposure = inRoom ? 1.0 : MEADOW_EXPOSURE;
   if (post) {
-    if (inRoom) post.setMood({ bloom: 0.55, warm: 1.0, soft: 1.0 }); else post.setMood({ bloom: 0.26, warm: 1.0, soft: 1.0 });
+    if (inRoom) post.setMood({ bloom: 0.46, thresh: 0.50, sat: 1.08, contrast: 0.24, warm: 0.68, vig: 0.84, sheen: 0.45, grain: 0.009 });
+    else post.setMood({ bloom: 0.52, thresh: 0.50, sat: 1.10, contrast: 0.26, warm: 0.58, vig: 0.80, sheen: 0.55, grain: 0.010 });
     post.render(scene, camera, S.time);
   } else renderer.render(scene, camera);
   S.frames++;
@@ -645,12 +660,13 @@ function getState() {
     },
     meadow: {
       radius: MEADOW_RADIUS, look: world.look,
-      backdrop: world.look.backdrop, paperBillboard: world.look.paperBillboard,
-      terrain: world.look.terrain, lake: world.look.lake, clouds: world.look.clouds, mountain: world.look.mountain,
+      backdrop: world.look.backdrop, panorama: world.look.panorama, panoAsset: world.look.panoAsset, paperBillboard: world.look.paperBillboard,
+      terrain: world.look.terrain, lake: world.look.lake, dais: world.look.dais, grass: world.look.grass, flowers: world.look.flowers, particles: world.look.particles, gates: world.look.gates,
       props: world.look.props, grassCount: world.grassCount, flowerCount: world.flowerCount,
-      cloudCount: world.clouds.clouds.length, lightShafts: world.shafts.grp.children.length,
-      bokeh: world.bokeh.geometry.attributes.position.count, lanterns: world.lanterns.length, gateCount: world.gates.length,
-      waterY: world.water.position.y, terrainRange: { min: world.terrain.geometry.boundingBox ? 0 : 0 },
+      flowerDotCount: world.flowerDotCount, moteCount: world.moteCount,
+      stoneCount: world.stones.length, gateCount: world.gates.length,
+      waterY: world.water.mesh.position.y, daisH: DAIS.h, daisRadius: DAIS.r, daisCenter: [DAIS.x, DAIS.z],
+      charGroundY: +char.root.position.y.toFixed(3),
       exposure: MEADOW_EXPOSURE,
       post: post ? { enabled: post.enabled, type: post.type === THREE.HalfFloatType ? 'half-float' : 'uint8' } : null,
     },
@@ -689,6 +705,7 @@ window.__nook = {
   setChar(o = {}) {
     if (o.x != null) char.root.position.x = o.x;
     if (o.z != null) char.root.position.z = o.z;
+    if (S.mode === 'meadow') char.root.position.y = groundHeight(char.root.position.x, char.root.position.z);
     if (o.heading != null) { char.root.rotation.y = o.heading; vel.heading = o.heading; }
     vel.x = 0; vel.z = 0;
     updateCamera(); updateGateLabels();
@@ -722,7 +739,7 @@ window.__nook = {
   debugRoom(id) { const r = rooms && rooms.rooms && rooms.rooms[id]; if (!r) return null; return { scale: [+r.stage.scale.x.toFixed(2), +r.stage.scale.y.toFixed(2), +r.stage.scale.z.toFixed(2)], floorRadius: r.floorRadius, walkRadius: r.walkRadius, props: r.stage.children.length }; },
   hideHint() { hideHint(); },
   hideLoader() { el.loader.classList.add('hide'); },
-  constants: { CHAR_HEIGHT, CHAR_FACE_Y, CHAR_BODY_Y, TRANSITION_DUR, MEADOW_RADIUS, GATE_TRIGGER, MAX_SPEED },
+  constants: { CHAR_HEIGHT, CHAR_FACE_Y, CHAR_BODY_Y, TRANSITION_DUR, MEADOW_RADIUS, GATE_TRIGGER, MAX_SPEED, DAIS, SPAWN, WATER_Y },
 };
 
 boot().catch((err) => {

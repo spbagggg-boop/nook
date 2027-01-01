@@ -7,8 +7,9 @@ export const HAIR_NAMES = ['단발', '긴 생머리', '하이 번', '웨이브',
 const R = 0.145;
 
 function makeMats() {
-  const ivory = new THREE.MeshStandardMaterial({ color: '#f0e8d4', roughness: 0.88, metalness: 0.0, envMapIntensity: 0.25, emissive: new THREE.Color('#3a3022'), emissiveIntensity: 0.12 });
-  const ivoryShade = new THREE.MeshStandardMaterial({ color: '#dccfb4', roughness: 0.92, metalness: 0.0, envMapIntensity: 0.2, emissive: new THREE.Color('#332a1e'), emissiveIntensity: 0.10 });
+  // 밤 호수 원화 조명에서도 GLB 실제 머리(언릿 아이보리 채색)와 같은 아이보리로 읽히도록 자체 발광을 조금 섮는다
+  const ivory = new THREE.MeshStandardMaterial({ color: '#f0e8d4', roughness: 0.88, metalness: 0.0, envMapIntensity: 0.25, emissive: new THREE.Color('#8a7e66'), emissiveIntensity: 0.62 });
+  const ivoryShade = new THREE.MeshStandardMaterial({ color: '#dccfb4', roughness: 0.92, metalness: 0.0, envMapIntensity: 0.2, emissive: new THREE.Color('#6e6452'), emissiveIntensity: 0.55 });
   const ivoryDS = ivory.clone(); ivoryDS.side = THREE.DoubleSide;
   const ribbon = new THREE.MeshStandardMaterial({ color: '#b23a48', roughness: 0.8, metalness: 0.0, envMapIntensity: 0.2 });
   const gold = new THREE.MeshStandardMaterial({ color: '#e6bd78', roughness: 0.5, metalness: 0.35, emissive: new THREE.Color('#5a3a12'), emissiveIntensity: 0.3 });
