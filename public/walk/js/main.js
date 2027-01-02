@@ -40,7 +40,7 @@ const FRAG = {
     void main() {
       vec3 c = texture2D(map, vUv).rgb;
       float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      float star = smoothstep(0.17, 0.34, lum) * (1.0 - smoothstep(0.34, 0.40, lum));   // HQ: only small stars (cloud pixels are bright, never twinkle)
+      float star = smoothstep(0.17, 0.36, lum);
       vec2 cell = floor(vUv * uTex / 2.5);
       float ph = hash21(cell);
       float tw = 0.80 + 0.30 * sin(uTime * (0.7 + ph * 1.8) + ph * 40.0);
@@ -161,7 +161,7 @@ async function boot() {
 
   const canvas = $('#stage');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));   // HQ: iPhone DPR3 full-res canvas (was capped at 2)
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.autoClear = false;
@@ -199,7 +199,7 @@ async function boot() {
     tex.colorSpace = L.name === 'sky' ? THREE.SRGBColorSpace : THREE.SRGBColorSpace;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
-    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     tick();
 
     const type = name === 'cloudL' || name === 'cloudR' ? 'cloud'
@@ -303,11 +303,11 @@ async function boot() {
     return 862 + (838 - 862) * w;
   };
   const YMAX = 1118;
-  // 땅 일체화: 풀밭(meadow)·둑(banks)·단상(dais)은 하나의 땅덩어리다.
-  // 카메라가 캐릭터를 1:1(k=1)로 따라가고, 지형 레이어 셋도 모두 같은 k(=1)로 움직인다.
-  // (이전에는 단상 위에서 k=0.78, 풀밭에서 1.0으로 달라져 땅과 돌이 서로 다른 속도로 미끄러졌다.)
-  const GROUND_K = 1.0;
-  const kOf = () => GROUND_K;
+  const kOf = (x, y) => {
+    const wy = clamp((905 - y) / 18, 0, 1);
+    const wx = clamp((300 - Math.abs(x - DAIS_CX)) / 48, 0, 1);
+    return 1 - 0.22 * wy * wx;
+  };
 
   /* ── 입력: 조이스틱 ── */
   const joyZone = $('#joyZone'), joy = $('#joy'), knob = $('#joyKnob');
@@ -483,12 +483,13 @@ async function boot() {
     U.uCamX.value = st.camX; U.uCamY.value = st.camY; U.uZoom.value = zoom;
 
     // 구름은 아주 천천히 흐르며 스스로도 살짝 밀려 흐른다
-    // 배경 레이어: 구름의 느린 흐름 + 드래그 궤도(시차). 둑·단상도 풀밭과 같은 k(=1)로 궤도를 함께 탄다.
+    // 배경 레이어: 구름의 느린 흐름 + 드래그 궤도(시차). 둑·단상은 캐릭터와 함께 고정된 발판.
     for (const lo of layerObjs) {
       let par = 0;
       if (lo.name === 'cloudL') par = lo.L.driftAmp * Math.sin(st.time * 0.05 + 0.4) + 8.0 * Math.sin(st.time * 0.11);
       else if (lo.name === 'cloudR') par = lo.L.driftAmp * Math.sin(st.time * 0.043 + 1.7) + 9.0 * Math.sin(st.time * 0.09 + 1.0);
-      if (lo.name === 'cloudL' || lo.name === 'cloudR') par += clamp(st.panOrbit * 0.034, -42, 42);
+      if (lo.name === 'banks' || lo.name === 'dais') par += 0;
+      else if (lo.name === 'cloudL' || lo.name === 'cloudR') par += clamp(st.panOrbit * 0.034, -42, 42);
       else par += st.panOrbit * lo.L.k;
       lo.uni.uPar.value = par;
     }
