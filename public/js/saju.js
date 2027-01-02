@@ -14,6 +14,9 @@
   var BRANCH_HANJA = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
   var BRANCH_ELEM = ['수', '토', '목', '목', '토', '화', '화', '토', '금', '금', '토', '수'];
   var BRANCH_MAIN = [9, 5, 0, 1, 4, 2, 3, 5, 6, 7, 4, 8];
+  // 한글 이름(오행까지 붙인 읽기) — 본문에서 한자 괄호 대신 쓴다: 병화 · 신금 · 축토 …
+  var STEM_FULL = ['갑목', '을목', '병화', '정화', '무토', '기토', '경금', '신금', '임수', '계수'];
+  var BRANCH_FULL = ['자수', '축토', '인목', '묘목', '진토', '사화', '오화', '미토', '신금', '유금', '술토', '해수'];
   // 지장간(藏干) — [천간 인덱스, 일수] 여기·중기·본기 (인원용사 30일 배분)
   var HIDDEN = [
     [[8, 10], [9, 20]],              // 자(子): 임10 · 계20
@@ -422,7 +425,7 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
         var h = hits[d.id];
         var uniq = [];
         h.forEach(function (x) { if (!uniq.some(function (u) { return u.pos === x.pos; })) uniq.push(x); });
-        list.push({ id: d.id, count: uniq.length, hits: uniq.map(function (x) { return POS[x.pos] + ' ' + BRANCH_KO[x.branch] + '(' + BRANCH_HANJA[x.branch] + ')'; }) });
+        list.push({ id: d.id, count: uniq.length, hits: uniq.map(function (x) { return POS[x.pos] + ' ' + BRANCH_FULL[x.branch]; }) });
       }
     });
     // 강도 순: count 내림차순, 정의 순서 유지
@@ -503,7 +506,7 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     var xun = ((dayPillar.branch - dayPillar.stem) % 12 + 12) % 12;
     var b0 = (xun + 10) % 12, b1 = (xun + 11) % 12;
     return { b0: b0, b1: b1, br: [b0, b1], ko: BRANCH_KO[b0] + '·' + BRANCH_KO[b1], hanja: BRANCH_HANJA[b0] + BRANCH_HANJA[b1],
-      label: BRANCH_KO[b0] + '(' + BRANCH_HANJA[b0] + ')·' + BRANCH_KO[b1] + '(' + BRANCH_HANJA[b1] + ')' };
+      label: BRANCH_KO[b0] + '·' + BRANCH_KO[b1] };
   }
   // 천간 통근(通根) — 천간 오행이 어느 지지 지장간에 뿌리를 두었는가
   function computeRoots(stems, branches) {
@@ -587,7 +590,7 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
       else { yb = resE; ybWhy = '힘을 다시 불어넣는 인성'; }
     } else {
       var weakest = ELEMS[0]; ELEMS.forEach(function (e) { if (p[e] < p[weakest]) weakest = e; });
-      yb = weakest; ybWhy = '가장 적은 ' + weakest + '을 채우는 보완';
+      yb = weakest; ybWhy = '가장 적은 ' + josa(weakest, '을', '를') + ' 채우는 보완';
     }
     // 2) 조후가 급하면 조후용신 우선
     var joohuOverride = false;
@@ -779,23 +782,23 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
   }
   var TODAY_1 = {
     '인성': [
-      '{tk} 일진이 들어옵니다. 편인과 정인, 곧 배움과 회복을 맡는 인성(印星)의 날입니다. 새로 벌이기보다 미뤄 둔 일을 다시 꺼내 살필 때 답이 보이고, 누가 건넨 한마디가 오래 마음에 남습니다.',
+      '{tk} 일진이 들어옵니다. 편인과 정인, 곧 배움과 회복을 맡는 인성의 날입니다. 새로 벌이기보다 미뤄 둔 일을 다시 꺼내 살필 때 답이 보이고, 누가 건넨 한마디가 오래 마음에 남습니다.',
       '{tk} 일진입니다. 오늘은 인성이 주인이 되어 생각을 깊게 만들고 몸을 쉬게 합니다. 급하게 밀어붙이기보다 읽고 고쳐 쓰는 시간이 하루를 알차게 만듭니다.'
     ],
     '비겁': [
-      '{tk} 일진이 들어옵니다. 비견과 겁재, 곧 나와 같은 편을 뜻하는 비겁(比劫)의 날입니다. 내 주관이 평소보다 또렷해져 남의 말에 쉽게 휘둘리지 않고, 같은 편과 손을 맞추면 힘이 배로 커집니다.',
+      '{tk} 일진이 들어옵니다. 비견과 겁재, 곧 나와 같은 편을 뜻하는 비겁의 날입니다. 내 주관이 평소보다 또렷해져 남의 말에 쉽게 휘둘리지 않고, 같은 편과 손을 맞추면 힘이 배로 커집니다.',
       '{tk} 일진입니다. 오늘은 비겁이 힘을 실어 내 방식대로 밀고 나가고 싶어집니다. 다만 몫을 나누는 순간에 작은 자존심 다툼이 일기 쉬우니 말을 한 번 더 골라야 합니다.'
     ],
     '식상': [
-      '{tk} 일진이 오늘의 문을 엽니다. 식신과 상관, 곧 재주를 밖으로 꺼내는 식상(食傷)의 날입니다. 머릿속에 담아 둔 생각을 말이나 글로 꺼내야 속이 시원해지고 일이 풀립니다.',
+      '{tk} 일진이 오늘의 문을 엽니다. 식신과 상관, 곧 재주를 밖으로 꺼내는 식상의 날입니다. 머릿속에 담아 둔 생각을 말이나 글로 꺼내야 속이 시원해지고 일이 풀립니다.',
       '{tk} 일진입니다. 오늘은 식상이 손끝과 입을 바쁘게 만듭니다. 작게라도 하나 만들어 보여 주면 하루가 깔끔하게 마무리됩니다.'
     ],
     '재성': [
-      '{tk} 일진이 들어옵니다. 편재와 정재, 곧 돈과 현실 감각을 맡는 재성(財星)의 날입니다. 눈에 보이는 숫자가 또렷해져 아낄 곳과 쓸 곳이 금방 구분됩니다.',
+      '{tk} 일진이 들어옵니다. 편재와 정재, 곧 돈과 현실 감각을 맡는 재성의 날입니다. 눈에 보이는 숫자가 또렷해져 아낄 곳과 쓸 곳이 금방 구분됩니다.',
       '{tk} 일진입니다. 오늘은 재성이 현실을 챙기는 눈을 밝혀 줍니다. 손에 들어오는 성과를 하나 챙기기에 알맞은 날입니다.'
     ],
     '관성': [
-      '{tk} 일진이 오늘의 기준을 세웁니다. 편관과 정관, 곧 책임과 규율을 맡는 관성(官星)의 날입니다. 해야 할 일이 분명해지고, 누가 맡긴 부탁이 평소보다 무겁게 다가옵니다.',
+      '{tk} 일진이 오늘의 기준을 세웁니다. 편관과 정관, 곧 책임과 규율을 맡는 관성의 날입니다. 해야 할 일이 분명해지고, 누가 맡긴 부탁이 평소보다 무겁게 다가옵니다.',
       '{tk} 일진입니다. 오늘은 관성이 하루를 반듯하게 다잡아 줍니다. 맡은 일은 잘 풀리지만 자기에게만 잣대가 날카로워지기 쉬우니 스스로를 조금 눅여 주셔야 합니다.'
     ]
   };
@@ -835,7 +838,7 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
   /* =========================================================
      용신 중심 점수 엔진 — 용신·희신 유입(+), 기신·구신(−), 통근, 합·충·형·파·해, 공망, 조후
      ========================================================= */
-  function elemTag(e) { return e + '(' + ELEM_HAN[e] + ')'; }
+  function elemTag(e) { return e; }   // 본문 괄호 정리: 한자는 붙이지 않고 오행 이름만 쓴다
   function eTagEuro(e) { return elemTag(e) + (hasBatchim(e) ? '으로' : '로'); }
   function eTagYi(e) { return elemTag(e) + (hasBatchim(e) ? '이' : '가'); }
   function eTagEun(e) { return elemTag(e) + (hasBatchim(e) ? '은' : '는'); }
@@ -970,7 +973,7 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
         }
         var dv = d * POS_BR_W[i];
         add('rel:' + tp, dv);
-        rels.push({ type: tp, pos: i, ko: branchName(nb) + ' ' + tp, delta: dv, hit: cls, hitTxt: hitTxt });
+        rels.push({ type: tp, pos: i, ko: BRANCH_KO[nb] + ' ' + tp, delta: dv, hit: cls, hitTxt: hitTxt });
       }
     }
     // 6) 천간합: 합화 오행이 용신 · 희신이면 가산 (월간 · 일간 합에 큰 무게)
@@ -1015,11 +1018,11 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
   }
 
   var ROLE_MEAN = {
-    '용신': '용신(用神)은 사주에서 가장 필요한 글자로, 막힌 곳을 틔워 주는 역할을 합니다.',
-    '희신': '희신(喜神)은 용신을 곁에서 돕는 글자로, 일이 매끄럽게 이어지도록 힘을 보탭니다.',
-    '기신': '기신(忌神)은 사주의 균형을 무겁게 누르는 글자로, 애쓴 만큼 피로가 함께 따르기 쉽습니다.',
-    '구신': '구신(仇神)은 은근히 발목을 잡는 글자로, 작은 일이 꼬이지 않게 한 번 더 살펴야 합니다.',
-    '한신': '한신(閑神)은 크게 돕지도 해치지도 않는 글자로, 평소의 흐름을 그대로 이어 갑니다.'
+    '용신': '용신은 사주에서 가장 필요한 글자로, 막힌 곳을 틔워 주는 역할을 합니다.',
+    '희신': '희신은 용신을 곁에서 돕는 글자로, 일이 매끄럽게 이어지도록 힘을 보탭니다.',
+    '기신': '기신은 사주의 균형을 무겁게 누르는 글자로, 애쓴 만큼 피로가 함께 따르기 쉽습니다.',
+    '구신': '구신은 은근히 발목을 잡는 글자로, 작은 일이 꼬이지 않게 한 번 더 살펴야 합니다.',
+    '한신': '한신은 크게 돕지도 해치지도 않는 글자로, 평소의 흐름을 그대로 이어 갑니다.'
   };
   var ROLE_PHRASE = {
     '용신': '이 사주에 꼭 필요한 글자라 막힌 곳을 시원하게 틔워 줍니다',
@@ -1029,17 +1032,17 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     '한신': '크게 돕지도 해치지도 않아 평소 흐름을 유지합니다'
   };
   var TODAY_REL2 = {
-    '육합': '{pos} {b}{bw} 육합(六合, 가까운 두 글자가 짝을 이루는 관계)을 이룹니다. 가까운 사람과 일이 부드럽게 풀리고 약속이 잘 지켜집니다.',
-    '반합': '{pos} {b}{bw} 반합(半合, 삼합의 두 글자가 만나 힘을 보태는 관계)을 이룹니다. 미뤄 둔 일이 사람을 통해 다시 이어집니다.',
-    '방합': '{pos} {b}{bw} 방합(方合, 한 계절의 글자가 모여 힘을 키우는 관계)을 이룹니다. 무리와 힘을 합치는 일이 생깁니다.',
+    '육합': '{pos} {b}{bw} 짝을 이루는 육합을 이룹니다. 가까운 사람과 일이 부드럽게 풀리고 약속이 잘 지켜집니다.',
+    '반합': '{pos} {b}{bw} 두 글자가 만나 힘을 보태는 반합을 이룹니다. 미뤄 둔 일이 사람을 통해 다시 이어집니다.',
+    '방합': '{pos} {b}{bw} 한 계절의 글자가 모여 힘을 키우는 방합을 이룹니다. 무리와 힘을 합치는 일이 생깁니다.',
     '반방': '{pos} {b}{bw} 같은 편의 글자가 둘 모여 마음이 놓입니다. 가까운 사람과 뜻을 함께하게 됩니다.',
-    '삼합': '{pos} {b}{bw} 삼합(三合, 세 글자가 모여 하나의 강한 힘을 이루는 관계)을 이뤄 그 오행의 기세가 크게 살아납니다.',
-    '충': '{pos} {b}{bw} 충(沖, 정반대의 두 글자가 부딪히는 관계)을 이룹니다. 일정이 틀어지거나 말이 날카로워지기 쉬우니 한 박자 늦추시길 권합니다.',
-    '형': '{pos} {b}{bw} 형(刑, 서로 견제하며 부딪히는 관계)이 이뤄져 고집이 맞섭니다. 답은 천천히 보내는 편이 좋습니다.',
-    '자형': '{pos} {b}{bw} 같은 글자끼리 부딪히는 자형(自刑)이 되어 스스로를 몰아세우기 쉽습니다. 한 번 숨을 고르시길 권합니다.',
-    '파': '{pos} {b}{bw} 파(破, 이어져 있던 글자가 어긋나는 관계)가 걸려 잡아 둔 일이 흔들리기 쉽습니다.',
-    '해': '{pos} {b}{bw} 해(害, 가까운 사이에 오해가 생기는 관계)가 걸려 서운한 말이 오가기 쉬우니 짧게라도 확인하십시오.',
-    '원진': '{pos} {b}{bw} 원진(怨嗔, 미워하면서도 끌리는 관계)이 걸려 서운한 말이 오가기 쉽습니다. 마음에 담아 두지 마십시오.',
+    '삼합': '{pos} {b}{bw} 세 글자가 모여 하나의 강한 힘을 이루는 삼합을 이뤄 그 오행의 기세가 크게 살아납니다.',
+    '충': '{pos} {b}{bw} 정반대의 두 글자가 부딪히는 충을 이룹니다. 일정이 틀어지거나 말이 날카로워지기 쉬우니 한 박자 늦추시길 권합니다.',
+    '형': '{pos} {b}{bw} 서로 견제하며 부딪히는 형이 이뤄져 고집이 맞섭니다. 답은 천천히 보내는 편이 좋습니다.',
+    '자형': '{pos} {b}{bw} 같은 글자끼리 부딪히는 자형이 되어 스스로를 몰아세우기 쉽습니다. 한 번 숨을 고르시길 권합니다.',
+    '파': '{pos} {b}{bw} 이어져 있던 글자가 어긋나는 파가 걸려 잡아 둔 일이 흔들리기 쉽습니다.',
+    '해': '{pos} {b}{bw} 가까운 사이에 오해가 생기는 해가 걸려 서운한 말이 오가기 쉬우니 짧게라도 확인하십시오.',
+    '원진': '{pos} {b}{bw} 미워하면서도 끌리는 원진이 걸려 서운한 말이 오가기 쉽습니다. 마음에 담아 두지 마십시오.',
     '겹침': '{pos} {b}{bw} 같은 글자가 겹쳐 그 일이 무겁게 다가옵니다.'
   };
   function fillTplSimple(t, map) { return String(t).replace(/\{(\w+)\}/g, function (m, k) { return map[k] !== undefined ? map[k] : m; }); }
@@ -1066,9 +1069,9 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     var jr = joohuRoad(res);
     if (!jr) return '';
     var winter = jr.elem === '화';
-    var mKo = BRANCH_KO[jr.monthBranch] + '(' + BRANCH_HANJA[jr.monthBranch] + ')';
-    var sKo = STEM_KO[stem] + '(' + STEM_HANJA[stem] + ')';
-    var lead = winter ? ('한겨울 ' + mKo + '월에 태어난 사주라 ') : ('한여름 ' + mKo + '월에 태어난 사주라 ');
+    var mKo = BRANCH_KO[jr.monthBranch] + '월';
+    var sKo = STEM_KO[stem];
+    var lead = winter ? ('한겨울 ' + mKo + '에 태어난 사주라 ') : ('한여름 ' + mKo + '에 태어난 사주라 ');
     if (stem === jr.main) return lead + sKo + (winter ? '화는 얼어붙은 땅을 데우는 조후의 햇살입니다.' : '수는 타오르는 땅을 식히는 조후의 단비입니다.');
     if (stem === jr.sub) return lead + sKo + (winter ? '화는 언 땅에 불씨를 보태는 조후의 불빛입니다.' : '수는 열기를 이슬처럼 덜어 주는 조후의 글자입니다.');
     return '';
@@ -1077,14 +1080,15 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     if (!f.joohu || !f.joohu.stem) return '';
     var neg = ROLE_PTS[f.stemRole] < 0;
     var w = f.joohu.elem === '화';
-    if (f.joohu.stem === 'main') return neg ? ('본래 역할은 ' + f.stemRole + '이지만, 계절이 먼저 반기는 글자라 조후(調候, 계절의 차가움과 더위를 고르는 기준)의 무게를 크게 봅니다.') : (w ? '계절이 기다리던 햇살이라 조후로도 힘이 실립니다.' : '계절이 기다리던 단비라 조후로도 힘이 실립니다.');
+    if (f.joohu.stem === 'main') return neg ? ('본래 역할은 ' + f.stemRole + '이지만, 계절이 먼저 반기는 글자라 계절의 차가움과 더위를 고르는 조후의 무게를 크게 봅니다.') : (w ? '계절이 기다리던 햇살이라 조후로도 힘이 실립니다.' : '계절이 기다리던 단비라 조후로도 힘이 실립니다.');
     return neg ? ('본래 역할은 ' + f.stemRole + '이지만, ' + (w ? '조후로 불씨를 보태니' : '조후로 열기를 덜어 주니') + ' 감점을 덜어 냅니다.') : (w ? '조후로 불씨를 보태 주니 더 반갑습니다.' : '조후로 열기를 덜어 주니 한층 시원합니다.');
   }
+  function roleDesc(role) { return roleShort(role) + '인 ' + role; }
   function stemHapSentence(stem, sr) {
-    var nsKo = STEM_KO[sr.withStem] + '(' + STEM_HANJA[sr.withStem] + ')';
+    var withFull = STEM_FULL[sr.withStem];
     var hy = Math.min(stem, sr.withStem), hi = Math.max(stem, sr.withStem);
-    var hapName = STEM_KO[hy] + STEM_KO[hi] + '합(' + STEM_HANJA[hy] + STEM_HANJA[hi] + '合)';
-    var out = STEM_POS_KO[sr.pos] + ' ' + nsKo + (hasBatchim(STEM_KO[sr.withStem]) ? '과 ' : '와 ') + hapName + '을 이뤄 ' + eTagEuro(sr.elem) + ' 합합니다. 천간합(天干合)은 서로 끌리는 두 천간이 묶여 새로운 힘으로 바뀌는 관계입니다.';
+    var hapName = STEM_KO[hy] + STEM_KO[hi] + '합';
+    var out = STEM_POS_KO[sr.pos] + ' ' + withFull + (hasBatchim(withFull) ? '과 ' : '와 ') + hapName + '을 이뤄 ' + eTagEuro(sr.elem) + ' 합합니다. 천간합은 서로 끌리는 두 천간이 묶여 새로운 힘으로 바뀌는 관계입니다.';
     if (sr.role === '용신' || sr.role === '희신') out += ' 합해 낳은 ' + eTagYi(sr.elem) + ' 이 사주 ' + sr.role + '이라, 둘이 묶이면서 오히려 길이 열립니다.';
     else if (sr.role === '기신') out += ' 다만 합해 낳은 ' + eTagYi(sr.elem) + ' 기신이라, 묶인 만큼 답답함이 따릅니다.';
     else if (sr.role === '구신') out += ' 합해 낳은 ' + eTagYi(sr.elem) + ' 구신이라, 이득보다 잔걱정이 앞섭니다.';
@@ -1096,30 +1100,31 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     var hs = HIDDEN[branch];
     function stemsOf(e) {
       var out = [];
-      for (var i = 0; i < hs.length; i++) if (STEM_ELEM[hs[i][0]] === e) out.push(STEM_KO[hs[i][0]] + '(' + STEM_HANJA[hs[i][0]] + ')' + elemTag(e));
+      for (var i = 0; i < hs.length; i++) if (STEM_ELEM[hs[i][0]] === e) out.push(STEM_FULL[hs[i][0]]);
       return out.join('·');
     }
     var g = stemsOf(sy.give), t = stemsOf(sy.take);
-    var bKo = BRANCH_KO[branch] + '(' + BRANCH_HANJA[branch] + ')';
-    return '지지 ' + bKo + ' 속에는 ' + g + (hasBatchim(g) ? '과 ' : '와 ') + t + '가 함께 들어 있어 ' + eTagYi(sy.give) + ' ' + eTagEul(sy.take) + ' 낳는 ' + (sy.name ? (sy.name + (hasBatchim(sy.name) ? '이 ' : '가 ')) : '상생이 ') + '한꺼번에 열립니다. 지장간 속에서 두 오행이 서로 도와주는 흐름입니다.';
+    var bKo = BRANCH_FULL[branch];
+    return '지지 ' + bKo + ' 속에는 ' + g + (hasBatchim(g) ? '과 ' : '와 ') + t + (hasBatchim(t) ? '이 ' : '가 ') + '함께 들어 있어 ' + eTagYi(sy.give) + ' ' + eTagEul(sy.take) + ' 낳는 ' + (sy.name ? (sy.name + (hasBatchim(sy.name) ? '이 ' : '가 ')) : '상생이 ') + '한꺼번에 열립니다. 지장간 속에서 두 오행이 서로 도와주는 흐름입니다.';
   }
   function joohuBranchSentence(branch, f) {
     if (!f.joohu || !f.joohu.brPts || f.joohu.brPts < 0.5) return '';
     var w = f.joohu.elem === '화';
-    var mKo = BRANCH_KO[f.joohu.monthBranch] + '(' + BRANCH_HANJA[f.joohu.monthBranch] + ')';
-    var bKo = BRANCH_KO[branch] + '(' + BRANCH_HANJA[branch] + ')';
+    var mKo = BRANCH_KO[f.joohu.monthBranch] + '월';
+    var bKo = BRANCH_FULL[branch];
     var what;
-    if (w) what = (f.joohu.mainDays && f.joohu.subDays) ? '병(丙)·정(丁)화(火)' : (f.joohu.mainDays ? '병(丙)화(火)' : '정(丁)화(火)');
-    else what = (f.joohu.mainDays && f.joohu.subDays) ? '임(壬)·계(癸)수(水)' : (f.joohu.mainDays ? '임(壬)수(水)' : '계(癸)수(水)');
-    var lead = w ? ('한겨울 ' + mKo + '월의 얼어붙은 땅을 데워 주니 ') : ('한여름 ' + mKo + '월의 타오르는 땅을 식혀 주니 ');
-    var tail = (f.branchRole === '용신' || f.branchRole === '희신') ? '조후(계절의 차가움과 더위를 고르는 기준)까지 더해져 더없이 반갑습니다.' : ('본래의 몫은 ' + f.branchRole + '이지만, 조후(계절의 차가움과 더위를 고르는 기준)로는 반갑게 봐야 합니다.');
+    if (w) what = (f.joohu.mainDays && f.joohu.subDays) ? '병화·정화' : (f.joohu.mainDays ? '병화' : '정화');
+    else what = (f.joohu.mainDays && f.joohu.subDays) ? '임수·계수' : (f.joohu.mainDays ? '임수' : '계수');
+    var lead = w ? ('한겨울 ' + mKo + '의 얼어붙은 땅을 데워 주니 ') : ('한여름 ' + mKo + '의 타오르는 땅을 식혀 주니 ');
+    var tail = (f.branchRole === '용신' || f.branchRole === '희신') ? '계절의 차가움과 더위를 고르는 조후까지 더해져 더없이 반갑습니다.' : ('본래의 몫은 ' + f.branchRole + '이지만, 계절의 차가움과 더위를 고르는 조후로는 반갑게 봐야 합니다.');
     return '지지 ' + bKo + '에 든 ' + what + '가 ' + lead + tail;
   }
   function branchLine(branch, f) {
     var jb = joohuBranchSentence(branch, f);
     if (jb) return jb;
     var dh = f.domHidden;
-    return '지지 ' + BRANCH_KO[branch] + '(' + BRANCH_HANJA[branch] + ')' + (hasBatchim(BRANCH_KO[branch]) ? '은 ' : '는 ') + '속 글자 ' + STEM_KO[dh[0]] + '(' + STEM_HANJA[dh[0]] + ')' + (hasBatchim(STEM_KO[dh[0]]) ? '이 ' : '가 ') + elemTag(STEM_ELEM[dh[0]]) + '의 힘으로 들어와, 이 사주 ' + f.branchRole + '(' + roleShort(f.branchRole) + ')의 몫을 합니다.';
+    var bf = BRANCH_FULL[branch], sf = STEM_FULL[dh[0]];
+    return '지지 ' + bf + (hasBatchim(bf) ? '은 ' : '는 ') + '속 글자 ' + sf + (hasBatchim(sf) ? '이 ' : '가 ') + elemTag(STEM_ELEM[dh[0]]) + '의 힘으로 들어와, 이 사주에서 ' + roleDesc(f.branchRole) + '의 몫을 합니다.';
   }
   function relTextFor(r, f) {
     var t = null;
@@ -1147,8 +1152,8 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
   function todayWhySentences(res, a, tp, tf) {
     var out = [];
     var se = tf.stemElem;
-    var sKo = STEM_KO[tp.stem] + '(' + STEM_HANJA[tp.stem] + ')';
-    out.push('오늘의 천간 ' + sKo + (hasBatchim(STEM_KO[tp.stem]) ? '은 ' : '는 ') + elemTag(se) + '의 힘을 가진 글자로, 내 사주에서는 ' + tf.stemRole + '에 놓입니다. ' + ROLE_MEAN[tf.stemRole]);
+    var sKo = STEM_FULL[tp.stem];
+    out.push('오늘의 천간 ' + sKo + (hasBatchim(sKo) ? '은 ' : '는 ') + elemTag(se) + '의 힘을 가진 글자로, 내 사주에서는 ' + tf.stemRole + '에 놓입니다. ' + ROLE_MEAN[tf.stemRole]);
     if (tf.joohu && tf.joohu.stem) {
       var jp = joohuSeasonPhrase(res, a, tp.stem);
       if (jp) out.push(jp + ' ' + joohuRoleNote(tf));
@@ -1177,7 +1182,7 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
   function res_branchOfPos(pos, tf) { return (tf.natalBranches && tf.natalBranches[pos] !== undefined) ? tf.natalBranches[pos] : null; }
   function gongmangSentence(tf, a) {
     if (!tf.gongmang) return '';
-    return '오늘 지지가 공망(' + a.gongmang.ko + ', 열 글자 묶음에서 빠지는 두 글자)에 들어 실속이 옅습니다. 욕심을 조금 줄이고 확인을 한 번 더 거치시길 권합니다.';
+    return '오늘 지지가 공망인 ' + a.gongmang.label + '에 들어 실속이 옅습니다. 욕심을 조금 줄이고 확인을 한 번 더 거치시길 권합니다.';
   }
 
   function computeFortune(res, a, now) {
@@ -1191,7 +1196,7 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     var btg = tenGod(dayStem, BRANCH_MAIN[tp.branch]), bgrp = TG_GROUP[btg];
     var score = Math.max(52, Math.min(96, tf.score));
     var seed = [now.key, dayStem, res.pillars[2].p.branch, tp.stem, tp.branch].join('|');
-    var tk = STEM_KO[tp.stem] + BRANCH_KO[tp.branch] + '(' + STEM_HANJA[tp.stem] + BRANCH_HANJA[tp.branch] + ')';
+    var tk = STEM_KO[tp.stem] + BRANCH_KO[tp.branch];
     var mk = STEM_HANJA[dayStem] + '(' + STEM_KO[dayStem] + ')';
     var b1 = pickDet(seed + '|1', TODAY_1[grp]).replace(/\{tk\}/g, tk);
     var b2 = TODAY_2[grp];
@@ -1288,17 +1293,17 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
       LUK: '현실을 쥐어 내는 감각',
       DEF: '버티고 다시 서는 힘'
     }[top.key];
-    return '가장 높은 것은 ' + nameOf[top.key] + '(' + top.value + '점), 가장 낮은 것은 ' + nameOf[low.key] + '(' + low.value + '점)입니다. ' +
+    return '가장 높은 것은 ' + nameOf[top.key] + ' ' + top.value + '점, 가장 낮은 것은 ' + nameOf[low.key] + ' ' + low.value + '점입니다. ' +
       '부족한 ' + josa(a.primary, '을', '를') + ' 채우면 ' + josa(s1, '이', '가') + ' 한층 안정됩니다.';
   }
 
   /* =========================================================
      사주 성향 읽기 (2~3문단)
      ========================================================= */
-  function branchName(b) { return BRANCH_KO[b] + '(' + BRANCH_HANJA[b] + ')'; }
-  function relMap(pos, b) { return { pos: POS_KO[pos], b: branchName(b), bw: hasBatchim(BRANCH_KO[b]) ? '과' : '와' }; }
+  function branchName(b) { return BRANCH_FULL[b]; }
+  function relMap(pos, b) { return { pos: POS_KO[pos], b: branchName(b), bw: hasBatchim(branchName(b)) ? '과' : '와' }; }
   function safeBranchText(str) {
-    return String(str || '').replace(/(^|[^갑을병정무기경신임계])축/g, '$1축(丑)');
+    return String(str || '');
   }
   function relPhraseList(a, n) {
     var pref = ['충', '형', '삼합', '육합', '파', '원진', '반합', '천간합', '천간충', '해', '자형', '방합', '반방', '겹침'];
@@ -1323,14 +1328,15 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     var p2 = '태어난 달은 ' + MONTH_LINE[mi] + '입니다. ' + season + '에 태어난 사주라 계절의 성격이 그대로 묻어납니다. ' +
       '일간을 돕는 비겁과 인성의 힘을 견주면 ' + strengthWord(st) + ' 사주로, ' + GROUP_TEXT[a.domGroup].title + '이 가장 큰 몫을 차지합니다. ' + GROUP_TEXT[a.domGroup].body;
     var order = ELEMS.slice().sort(function (x, y) { return res.counts[y] - res.counts[x]; });
-    var p3 = '오행의 무게는 ' + order.map(function (e) { return e + '(' + ELEM_HAN[e] + ')'; }).join(', ') + ' 차례로 놓입니다. ' +
-      '월지 ' + BRANCH_KO[a.monthBranch] + '(' + BRANCH_HANJA[a.monthBranch] + ')' + (hasBatchim(BRANCH_KO[a.monthBranch]) ? '에서 ' : '은 ') + a.gyeok.tg + '이 드러나 ' + a.gyeok.name + '의 실마리가 잡힙니다. ' +
+    var monthBf = BRANCH_FULL[a.monthBranch];
+    var p3 = '오행의 무게는 ' + order.join(', ') + ' 차례로 놓입니다. ' +
+      '월지 ' + monthBf + '에서 ' + a.gyeok.tg + '이 드러나 ' + a.gyeok.name + '의 실마리가 잡힙니다. ' +
       '용신은 ' + elemTag(ys.yong) + ', 희신은 ' + elemTag(ys.hui) + ', 기신은 ' + elemTag(ys.gi) + '입니다. ' +
       (st.label === '신강' ? '버티는 힘이 넘치니 ' + eTagEuro(ys.yong) + ' 덜어 내고 ' + eTagEuro(ys.hui) + ' 받아 내는 편이 좋습니다.' :
         (st.label === '신약' ? '스스로 서는 힘이 약하니 ' + eTagEuro(ys.yong) + ' 살리고 ' + eTagEuro(ys.hui) + ' 힘을 보태는 편이 좋습니다.' :
           '치우침이 적으니 ' + eTagEul(ys.yong) + ' 고루 챙기면 한 해가 안정됩니다.')) +
       (a.rels.all.length ? ' 원국에서는 ' + relPhraseList(a, 3).join(', ') + '의 관계가 눈에 띕니다.' : '') +
-      (a.gongmang.natal.length ? ' ' + a.gongmang.natal.map(function (g) { return POS_KO[g.pos]; }).join('·') + '가 공망(' + a.gongmang.label + ')에 들어 그 글자는 겉보다 실속이 옅습니다.' : '') +
+      (a.gongmang.natal.length ? ' ' + a.gongmang.natal.map(function (g) { return POS_KO[g.pos]; }).join('·') + '가 공망인 ' + a.gongmang.label + '에 들어 그 글자는 겉보다 실속이 옅습니다.' : '') +
       ' ' + dm.love;
     return [p1, p2, p3];
   }
@@ -1351,7 +1357,7 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
   // 관계의 오행 근거 한 마디 (잘 맞는 일간 = 천간합 · 나를 돕는 일간 · 내가 돕는 일간, 그 밖의 관계도 각자 근거를 붙인다)
   var ILGAN_BASIS = { hap: '천간합', gensMe: '나를 돕는 일간', meGens: '내가 돕는 일간', same: '같은 오행', meConq: '내가 이끄는 일간', conqMe: '나를 누르는 일간' };
   var ILGAN_TEXT = {
-    hap: '{o}은 {m}와 천간합(天干合)으로 딱 붙는 인연입니다. 처음 만나도 오래 알던 사람처럼 말이 통하고, 한 사람이 흔들리면 다른 사람이 조용히 붙잡아 줍니다. 함께 있으면 돈도 같이 모입니다. 다만 너무 가까워져 서로 노력을 멈추면 금세 시들해집니다.',
+    hap: '{o}은 {m}와 천간합으로 딱 붙는 인연입니다. 처음 만나도 오래 알던 사람처럼 말이 통하고, 한 사람이 흔들리면 다른 사람이 조용히 붙잡아 줍니다. 함께 있으면 돈도 같이 모입니다. 다만 너무 가까워져 서로 노력을 멈추면 금세 시들해집니다.',
     gensMe: '{o}은 {m}에게 힘을 보태 주는 사람입니다. 내가 지쳐 있을 때 먼저 연락이 오고, 일이 막힐 때 한 걸음 앞을 내다보는 한마디를 건넵니다. 손윗사람이나 선배가 이 유형이면 오래 가는 인연이 됩니다.',
     meGens: '{o}은 내가 아껴 주고 키워 주는 사람입니다. 곁에 두면 상대의 재주가 밖으로 드러나고, 같이 무언가를 만들 때 손이 잘 맞습니다. 다만 내가 주기만 하는 관계가 오래 이어지면 어느 날 갑자기 지칩니다.',
     same: '{o}은 {m}와 같은 뿌리입니다. 설명을 하지 않아도 통해서 편하지만, 둘 다 고집이 세어 한 번 부딪히면 양보를 잘 하지 않습니다. 한 사람이 먼저 접으면 관계가 오래 갑니다.',
@@ -1389,20 +1395,20 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
   }
 
   function ilganCompat(res, a) {
-    var me = a.dayStem, meKo = STEM_KO[me] + '(' + STEM_HANJA[me] + ')';
+    var me = a.dayStem, meKo = STEM_FULL[me];
     var list = [];
     for (var i = 0; i < 10; i++) {
       if (i === me) continue;
       var rel = ilganRelation(me, i);
-      list.push({ stem: i, ko: STEM_KO[i], hanja: STEM_HANJA[i], rel: rel, score: ILGAN_SCORE[rel] + (i % 3), img: DM_BANK[i].image });
+      list.push({ stem: i, ko: STEM_FULL[i], hanja: STEM_HANJA[i], rel: rel, score: ILGAN_SCORE[rel] + (i % 3), img: DM_BANK[i].image });
     }
     list.sort(function (x, y) { return y.score - x.score; });
     var good = list.slice(0, 5), bad = list.slice(-4).reverse();
     function reason(x) {
-      var oKo = STEM_KO[x.stem] + '(' + STEM_HANJA[x.stem] + ')';
-      var oEun = oKo + (hasBatchim(STEM_KO[x.stem]) ? '은' : '는');
-      var meWa = meKo + (hasBatchim(STEM_KO[me]) ? '과' : '와');
-      var meReul = meKo + (hasBatchim(STEM_KO[me]) ? '을' : '를');
+      var oKo = STEM_FULL[x.stem];
+      var oEun = oKo + (hasBatchim(STEM_FULL[x.stem]) ? '은' : '는');
+      var meWa = meKo + (hasBatchim(STEM_FULL[me]) ? '과' : '와');
+      var meReul = meKo + (hasBatchim(STEM_FULL[me]) ? '을' : '를');
       return ILGAN_TEXT[x.rel].replace('{o}은', oEun).replace('{o}', oKo).replace('{m}와', meWa).replace('{m}를', meReul).replace('{m}', meKo).replace('{img}', x.img);
     }
     good.forEach(function (x) { x.reason = reason(x); });
@@ -1457,6 +1463,10 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
       .replace(/[갑을병정무기경신임계]축/g, '░')
       .replace(/축오원진/g, '░')
       .replace(/축\s*\(丑\)/g, '░')
+      .replace(/축토|축월/g, '░')
+      .replace(/자·축|축·인/g, '░')
+      .replace(/[자축인묘진사오미신유술해]{1,3}(육합|반합|방합|반방|삼합|충|형|자형|파|해|원진|겹침)/g, '░')
+      .replace(/축 (?=육합|반합|방합|반방|삼합|충|형|자형|파|해|원진|겹침)/g, '░')
       .replace(/丑/g, '░');
     var out = [];
     FORBIDDEN.forEach(function (w) {
@@ -1628,13 +1638,13 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
   };
 
   var ROLE_NAME = { '용신': '용신', '희신': '희신', '기신': '기신', '구신': '구신', '한신': '한신' };
-  var NEED_PHRASE = { '화': '한기를 데울 화(火)', '수': '더위를 식힐 수(水)', '금': '들뜬 것을 가라앉힐 금(金)', '목': '막힌 흙을 틔울 목(木)', '토': '흩어진 것을 모을 토(土)' };
+  var NEED_PHRASE = { '화': '한기를 데울 화', '수': '더위를 식힐 수', '금': '들뜬 것을 가라앉힐 금', '목': '막힌 흙을 틔울 목', '토': '흩어진 것을 모을 토' };
   function joohuSentence(a) {
     var j = a.ys.joohu;
     var need = NEED_PHRASE[j.need];
     if (a.ys.override) return '계절의 한난을 먼저 보아 조후용신으로 ' + need + '을 잡았습니다.';
     if (j.met) return '계절로 보면 ' + need + '가 필요하지만 사주에 이미 그 힘이 넉넉히 들어 있어 조후는 크게 급하지 않습니다.';
-    return '계절로 보면 ' + need + '가 아쉽지만 조후보다 억부(강한 곳을 덜고 약한 곳을 채우는 기준)가 급해 용신은 ' + elemTag(a.ys.yong) + '으로 잡았습니다.';
+    return '계절로 보면 ' + need + '가 아쉽지만 조후보다 강한 곳을 덜고 약한 곳을 채우는 억부가 급해 용신은 ' + elemTag(a.ys.yong) + '으로 잡았습니다.';
   }
   function strengthSummary(a) {
     var st = a.strength;
@@ -1649,10 +1659,11 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
   function hiddenSentence(res, a) {
     var parts = [];
     res.pillars.forEach(function (pl, i) {
-      var hs = a.hidden[i].map(function (h) { return STEM_KO[h.stem] + h.days; }).join('·');
-      parts.push(POS_KO[i] + ' ' + BRANCH_KO[pl.p.branch] + '(' + BRANCH_HANJA[pl.p.branch] + ') ' + hs);
+      var hs = a.hidden[i].map(function (h) { return STEM_FULL[h.stem] + ' ' + h.days; }).join('·');
+      parts.push(POS_KO[i] + ' ' + BRANCH_FULL[pl.p.branch] + ' ' + hs);
     });
-    return '지장간(地藏干, 지지 속에 숨은 천간)을 풀면 ' + parts.join(', ') + '입니다. ' + (a.gyeok.exposed ? '월지 지장간의 ' + a.gyeok.label + ' ' + STEM_KO[a.gyeok.stem] + '(' + STEM_HANJA[a.gyeok.stem] + ')' + (hasBatchim(STEM_KO[a.gyeok.stem]) ? '이 ' : '가 ') + '천간에 드러나 ' + a.gyeok.name + '을 이루었습니다.' : '월지 지장간이 천간으로 드러나지 않아 ' + a.gyeok.name + '의 빛이 은근합니다.');
+    var gStem = STEM_FULL[a.gyeok.stem];
+    return '지지 속에 숨은 천간인 지장간을 풀면 ' + parts.join(', ') + '입니다. ' + (a.gyeok.exposed ? '월지 지장간의 ' + a.gyeok.label + ' ' + gStem + (hasBatchim(gStem) ? '이 ' : '가 ') + '천간에 드러나 ' + a.gyeok.name + '을 이루었습니다.' : '월지 지장간이 천간으로 드러나지 않아 ' + a.gyeok.name + '의 빛이 은근합니다.');
   }
 
   function deepReading(res, a, fortune) {
@@ -1671,7 +1682,7 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     var chips = [['강약', st.label + ' ' + st.score + '점'], ['용신', elemTag(ys.yong)], ['희신', elemTag(ys.hui)], ['기신', elemTag(ys.gi)]];
     var persona = [
       dm.line,
-      strengthSummary(a) + '. 가장 무게가 실린 십성(十星)은 ' + a.domGroup + '(' + ST_GROUP_TXT[a.domGroup] + ')이며, ' + GROUP_TEXT[a.domGroup].body + ' ' + GROUP_TIRED[a.domGroup],
+      strengthSummary(a) + '. 가장 무게가 실린 십성은 ' + a.domGroup + '이며, ' + GROUP_TEXT[a.domGroup].body + ' ' + GROUP_TIRED[a.domGroup],
       yongsinSentence(a) + ' ' + joohuSentence(a),
       a.gyeok.name + '의 실마리가 잡힙니다. ' + ENV[a.domGroup] + ' ' + SEASON_FIT[season]
     ];
@@ -1680,7 +1691,7 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
       var d = SHINSAL_BY_ID[it.id];
       var where = it.hits.join(', ');
       var basis = d.basis.replace('{hit}', where).replace('{day}', a.dayKo)
-        .replace('{dk}', STEM_HANJA[a.dayStem] + '(' + STEM_KO[a.dayStem] + ')');
+        .replace('{dk}', STEM_FULL[a.dayStem]);
       return { id: it.id, name: d.name, hanja: d.hanja, tagline: d.tagline, where: where, basis: basis, desc: d.desc, strong: d.strong, caution: d.caution };
     });
 
@@ -1688,9 +1699,9 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
       var pl = res.pillars[i], p = pl.p;
       var tgS = i === 2 ? '일간' : a.tgStems[i];
       var tgB = a.tgBranches[i];
-      var hidden = a.hidden[i].map(function (h) { return STEM_KO[h.stem] + '(' + h.tg + ')'; }).join('·');
+      var hidden = a.hidden[i].map(function (h) { return STEM_FULL[h.stem] + ' ' + h.tg; }).join(', ');
       var rooted = a.roots[i] && a.roots[i].rooted ? '천간이 지지에 뿌리를 두어 힘이 단단합니다' : '천간이 지지에 뿌리를 두지 못해 힘이 조금 가볍습니다';
-      var head = pl.label + ' ' + STEM_KO[p.stem] + BRANCH_KO[p.branch] + '(' + tgS + '·' + tgB + ')';
+      var head = pl.label + ' ' + STEM_KO[p.stem] + BRANCH_KO[p.branch] + ' · ' + tgS + '·' + tgB;
       return head + '\n' + '숨은 글자는 ' + hidden + '이고, ' + rooted + '. ' + body;
     }
     var pillarsParas = [
@@ -1715,10 +1726,11 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
       var sl = SHINSAL_LOVE[a.shinsal[si].id];
       if (sl) { loveParas.push(sl); break; }
     }
-    var loveYong = '잘 맞는 상대는 희신 ' + eTagWa(ys.hui) + ' 통하는 사람입니다. ' + eTagEul(ys.hui) + ' 데리고 오는 일간(' +
-      ic.good.filter(function (x) { return STEM_ELEM[x.stem] === ys.hui || STEM_ELEM[x.stem] === ys.yong; }).slice(0, 3).map(function (x) { return x.ko; }).join('·') + ')이 곁에 있으면 마음이 오래 편합니다.';
+    var loveYong = '잘 맞는 상대는 희신 ' + eTagWa(ys.hui) + ' 통하는 사람입니다. ' + eTagEul(ys.hui) + ' 데리고 오는 ' +
+      ic.good.filter(function (x) { return STEM_ELEM[x.stem] === ys.hui || STEM_ELEM[x.stem] === ys.yong; }).slice(0, 3).map(function (x) { return x.ko; }).join('·') + ' 일간이 곁에 있으면 마음이 오래 편합니다.';
     loveParas.push(loveYong);
-    if (a.gongmang.natal.some(function (g) { return g.pos === 2; })) loveParas.push('다만 배우자궁 ' + BRANCH_KO[a.dayBranch] + '(' + BRANCH_HANJA[a.dayBranch] + ')' + (hasBatchim(BRANCH_KO[a.dayBranch]) ? '이 ' : '가 ') + '공망(' + a.gongmang.label + ')에 들어 있어, 가까워질수록 서운함을 말로 풀어야 합니다.');
+    var dayBf = BRANCH_FULL[a.dayBranch];
+    if (a.gongmang.natal.some(function (g) { return g.pos === 2; })) loveParas.push('다만 배우자궁 ' + dayBf + (hasBatchim(dayBf) ? '이 ' : '가 ') + '공망인 ' + a.gongmang.label + '에 들어 있어, 가까워질수록 서운함을 말로 풀어야 합니다.');
     var relateParas = [RELATE_COND[ys.yong], RELATE_KEEP[st.label === '신강' ? 1 : 0], '희신 ' + eTagYi(ys.hui) + ' 들어오는 사람, 곧 ' + ys.hui + ' 오행이 넉넉한 상대와는 말이 잘 통합니다.'];
 
     var g0 = ic.good[0], b0 = ic.bad[0];
@@ -1787,11 +1799,11 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     비겁: ['지갑이 열리기 쉬운 날', '지출을 한 번 더 보는 날']
   };
   var W_HEAD = {
-    재성: '오늘은 {tk} 일진이 들어와 재성(財星, 돈과 성과를 맡는 글자)의 힘이 밝아집니다. 어제는 지나쳤던 숫자가 눈에 들어오고, 어디에 얼마를 써야 할지가 또렷하게 갈립니다.',
-    식상: '오늘은 {tk} 일진이 식상(食傷, 재주를 밖으로 꺼내는 글자)에 힘을 싣습니다. 머릿속에만 두었던 재주를 꺼내 보이면 그것이 그대로 값으로 이어집니다.',
-    관성: '오늘은 {tk} 일진이 관성(官星, 규율과 책임을 맡는 글자)의 기준을 세웁니다. 새로 벌이기보다 새는 돈을 막고, 내야 할 것과 받아야 할 것을 가려내기에 알맞습니다.',
-    인성: '오늘은 {tk} 일진이 인성(印星, 배움과 회복을 맡는 글자)에 무게를 싣습니다. 급하게 쓰기보다 장부와 약관을 천천히 읽을수록 답이 깔끔하게 나옵니다.',
-    비겁: '오늘은 {tk} 일진이 비겁(比劫, 나와 같은 편을 뜻하는 글자)의 기세를 올립니다. 함께 쓰는 돈이나 나눠 낼 몫에서 말이 어긋나기 쉬우니 지갑을 조금 단단히 쥐시길 권합니다.'
+    재성: '오늘은 {tk} 일진이 들어와 돈과 성과를 맡는 재성의 힘이 밝아집니다. 어제는 지나쳤던 숫자가 눈에 들어오고, 어디에 얼마를 써야 할지가 또렷하게 갈립니다.',
+    식상: '오늘은 {tk} 일진이 재주를 밖으로 꺼내는 식상에 힘을 싣습니다. 머릿속에만 두었던 재주를 꺼내 보이면 그것이 그대로 값으로 이어집니다.',
+    관성: '오늘은 {tk} 일진이 규율과 책임을 맡는 관성의 기준을 세웁니다. 새로 벌이기보다 새는 돈을 막고, 내야 할 것과 받아야 할 것을 가려내기에 알맞습니다.',
+    인성: '오늘은 {tk} 일진이 배움과 회복을 맡는 인성에 무게를 싣습니다. 급하게 쓰기보다 장부와 약관을 천천히 읽을수록 답이 깔끔하게 나옵니다.',
+    비겁: '오늘은 {tk} 일진이 나와 같은 편을 뜻하는 비겁의 기세를 올립니다. 함께 쓰는 돈이나 나눠 낼 몫에서 말이 어긋나기 쉬우니 지갑을 조금 단단히 쥐시길 권합니다.'
   };
   var W_BRANCH = {
     재성: '지지에도 재성이 함께해 오후로 갈수록 계산이 빨라집니다.',
@@ -1831,11 +1843,11 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     재성: ['성과가 숫자로 보이는 날', '일이 손에 잡히는 날']
   };
   var J_HEAD = {
-    관성: '오늘은 {tk} 일진이 관성(官星, 일의 기준과 책임을 맡는 글자)의 기틀을 세웁니다. 해야 할 일이 분명해지고, 누가 맡긴 일도 범위가 눈에 들어옵니다.',
-    식상: '오늘은 {tk} 일진이 식상(食傷, 만들고 표현하는 글자)에 힘을 싣습니다. 기획서와 보고, 발표처럼 밖으로 꺼내는 일이 잘 풀립니다.',
-    인성: '오늘은 {tk} 일진이 인성(印星, 배움과 회복을 맡는 글자)에 무게를 싣습니다. 밀어붙이기보다 읽고 고쳐 쓰는 일에서 답이 나옵니다.',
-    비겁: '오늘은 {tk} 일진이 비겁(比劫, 내 주관과 같은 편을 뜻하는 글자)을 세웁니다. 남의 말에 쉽게 휘둘리지 않고 내 방식대로 밀고 싶어지며, 동료와 손을 맞추면 힘이 몇 배로 커집니다.',
-    재성: '오늘은 {tk} 일진이 재성(財星, 성과와 숫자를 맡는 글자)을 앞에 둡니다. 눈에 보이는 성과를 챙기기에 좋아, 오늘 매듭지은 일은 평가로 남습니다.'
+    관성: '오늘은 {tk} 일진이 일의 기준과 책임을 맡는 관성의 기틀을 세웁니다. 해야 할 일이 분명해지고, 누가 맡긴 일도 범위가 눈에 들어옵니다.',
+    식상: '오늘은 {tk} 일진이 만들고 표현하는 식상에 힘을 싣습니다. 기획서와 보고, 발표처럼 밖으로 꺼내는 일이 잘 풀립니다.',
+    인성: '오늘은 {tk} 일진이 배움과 회복을 맡는 인성에 무게를 싣습니다. 밀어붙이기보다 읽고 고쳐 쓰는 일에서 답이 나옵니다.',
+    비겁: '오늘은 {tk} 일진이 내 주관과 같은 편을 뜻하는 비겁을 세웁니다. 남의 말에 쉽게 휘둘리지 않고 내 방식대로 밀고 싶어지며, 동료와 손을 맞추면 힘이 몇 배로 커집니다.',
+    재성: '오늘은 {tk} 일진이 성과와 숫자를 맡는 재성을 앞에 둡니다. 눈에 보이는 성과를 챙기기에 좋아, 오늘 매듭지은 일은 평가로 남습니다.'
   };
   var J_BRANCH = {
     관성: '지지에 관성이 함께해 윗사람이나 일정의 압박이 더 커지지만, 그만큼 책임도 분명해집니다.',
@@ -1868,11 +1880,11 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
   };
 
   var L_HEAD = {
-    식상: '오늘은 {tk} 일진이 식상(食傷, 표현과 감정의 글자)에 힘을 싣습니다. 마음에 둔 말이 있다면 오늘 꺼내야 훨씬 잘 먹힙니다.',
-    관성: '오늘은 {tk} 일진이 관성(官星, 진지함과 책임의 글자)을 불러냅니다. 가벼운 농담보다 한 번 더 진심을 보여 주는 편이 통합니다.',
-    인성: '오늘은 {tk} 일진이 인성(印星, 마음을 읽는 눈을 밝히는 글자)에 힘을 싣습니다. 상대의 빈말이 아닌 진심을 헤아리게 됩니다.',
-    비겁: '오늘은 {tk} 일진이 비겁(比劫, 내 생각을 세우는 글자)을 올립니다. 내 마음이 앞서고 상대의 기분은 뒤로 밀리기 쉬우니 조심하십시오.',
-    재성: '오늘은 {tk} 일진이 재성(財星, 현실 감각을 깨우는 글자)을 등장시킵니다. 설렘만큼이나 약속과 시간 같은 실제 조건이 눈에 들어옵니다.'
+    식상: '오늘은 {tk} 일진이 표현과 감정을 맡는 식상에 힘을 싣습니다. 마음에 둔 말이 있다면 오늘 꺼내야 훨씬 잘 먹힙니다.',
+    관성: '오늘은 {tk} 일진이 진지함과 책임을 맡는 관성을 불러냅니다. 가벼운 농담보다 한 번 더 진심을 보여 주는 편이 통합니다.',
+    인성: '오늘은 {tk} 일진이 마음을 읽는 눈을 밝히는 인성에 힘을 싣습니다. 상대의 빈말이 아닌 진심을 헤아리게 됩니다.',
+    비겁: '오늘은 {tk} 일진이 내 생각을 세우는 비겁을 올립니다. 내 마음이 앞서고 상대의 기분은 뒤로 밀리기 쉬우니 조심하십시오.',
+    재성: '오늘은 {tk} 일진이 현실 감각을 깨우는 재성을 등장시킵니다. 설렘만큼이나 약속과 시간 같은 실제 조건이 눈에 들어옵니다.'
   };
   var L_TAIL = {
     식상: '짧게라도 먼저 안부를 보내십시오. 오늘 먼저 건넨 말이 관계의 온도를 올립니다.',
@@ -1896,11 +1908,11 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
   };
 
   var S_HEAD = {
-    비겁: '오늘은 {tk} 일진이 비겁(比劫, 사람과 사람을 잇는 글자)을 통해 동료나 친구가 먼저 다가오게 합니다. 같이 뭉치면 힘이 커집니다.',
-    식상: '오늘은 {tk} 일진이 식상(食傷, 말과 표현의 글자)을 살려 모임이나 대화에서 내 한마디가 분위기를 바꿉니다.',
-    인성: '오늘은 {tk} 일진이 인성(印星, 귀와 눈을 열어 주는 글자)을 살립니다. 윗사람이나 선배가 건네는 한마디가 큰 도움이 됩니다.',
-    관성: '오늘은 {tk} 일진이 관성(官星, 예의와 선을 또렷하게 만드는 글자)을 세웁니다. 어른 앞에서는 조심스럽지만 맡은 역할은 믿음을 줍니다.',
-    재성: '오늘은 {tk} 일진이 재성(財星, 현실적인 이야기를 꺼내게 하는 글자)을 불러냅니다. 사람과 만나 밥값이나 일정 같은 실제 이야기가 오갑니다.'
+    비겁: '오늘은 {tk} 일진이 사람과 사람을 잇는 비겁을 통해 동료나 친구가 먼저 다가오게 합니다. 같이 뭉치면 힘이 커집니다.',
+    식상: '오늘은 {tk} 일진이 말과 표현을 맡는 식상을 살려 모임이나 대화에서 내 한마디가 분위기를 바꿉니다.',
+    인성: '오늘은 {tk} 일진이 귀와 눈을 열어 주는 인성을 살립니다. 윗사람이나 선배가 건네는 한마디가 큰 도움이 됩니다.',
+    관성: '오늘은 {tk} 일진이 예의와 선을 또렷하게 만드는 관성을 세웁니다. 어른 앞에서는 조심스럽지만 맡은 역할은 믿음을 줍니다.',
+    재성: '오늘은 {tk} 일진이 현실적인 이야기를 꺼내게 하는 재성을 불러냅니다. 사람과 만나 밥값이나 일정 같은 실제 이야기가 오갑니다.'
   };
   var S_TAIL = {
     비겁: '여럿이 어울리는 모임에서 한 번은 남의 말을 끝까지 들으십시오. 오늘의 고집이 벽이 됩니다.',
@@ -1944,9 +1956,9 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
   };
   function topicReason(a, tp, tf, kind) {
     var se = tf.stemElem, dh = tf.domHidden, hs = dh[0], he = STEM_ELEM[hs];
-    var sKo = STEM_KO[tp.stem] + '(' + STEM_HANJA[tp.stem] + ')';
-    var head = '오늘 천간 ' + sKo + (hasBatchim(STEM_KO[tp.stem]) ? '은 ' : '는 ') + elemTag(se) + '의 힘을 지녔습니다. ';
-    var mKo = tf.joohu ? (BRANCH_KO[tf.joohu.monthBranch] + '(' + BRANCH_HANJA[tf.joohu.monthBranch] + ')월') : '';
+    var sKo = STEM_FULL[tp.stem];
+    var head = '오늘 천간 ' + sKo + (hasBatchim(sKo) ? '은 ' : '는 ') + elemTag(se) + '의 힘을 지녔습니다. ';
+    var mKo = tf.joohu ? (BRANCH_KO[tf.joohu.monthBranch] + '월') : '';
     var s1;
     if (tf.joohu && tf.joohu.stem === 'main' && ROLE_PTS[tf.stemRole] < 0) {
       s1 = head + '본래 이 사주에 ' + tf.stemRole + '으로 놓이지만, ' + (tf.joohu.elem === '화' ? ('한겨울 ' + mKo + '의 조후를 데우는 햇살') : '한여름의 조후를 식히는 단비') + '로 크게 쓰입니다. ' + ROLE_MEAN[tf.stemRole];
@@ -1956,8 +1968,9 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
       s1 = head + '이 사주에서는 ' + tf.stemRole + '에 놓입니다. ' + ROLE_MEAN[tf.stemRole];
     }
     var s2;
-    if (tf.branchRole === tf.stemRole) s2 = '지지에 든 ' + STEM_KO[hs] + '(' + STEM_HANJA[hs] + ')' + '도 ' + elemTag(he) + '로 같은 역할을 거들어, 오늘의 기세가 한층 안정됩니다.';
-    else s2 = '지지에 든 ' + STEM_KO[hs] + '(' + STEM_HANJA[hs] + ')' + (hasBatchim(STEM_KO[hs]) ? '은 ' : '는 ') + elemTag(he) + '로 이 사주 ' + tf.branchRole + '에 해당해, 치우치지 않게 균형을 잡아 줍니다.';
+    var hsf = STEM_FULL[hs];
+    if (tf.branchRole === tf.stemRole) s2 = '지지에 든 ' + hsf + '도 ' + elemTag(he) + '로 같은 역할을 거들어, 오늘의 기세가 한층 안정됩니다.';
+    else s2 = '지지에 든 ' + hsf + (hasBatchim(hsf) ? '은 ' : '는 ') + elemTag(he) + '로 이 사주 ' + tf.branchRole + '에 해당해, 치우치지 않게 균형을 잡아 줍니다.';
     return s1 + ' ' + s2 + ' ' + TOPIC_TAIL[tf.stemTail][kind];
   }
   function topicRelSentence(tf, preferDay) {
@@ -1973,7 +1986,7 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     return relTextFor(r, tf);
   }
   function topicGongmang(tf, a) {
-    return tf.gongmang ? '다만 오늘 지지가 공망(' + a.gongmang.label + ')에 들어, 겉으로 드러난 일보다 실속은 옅습니다.' : '';
+    return tf.gongmang ? '다만 오늘 지지가 공망인 ' + a.gongmang.label + '에 들어, 겉으로 드러난 일보다 실속은 옅습니다.' : '';
   }
 
   function computeTodayTopics(res, a, fortune, now) {
@@ -1985,7 +1998,7 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     var ts = tp.stem, tb = tp.branch;
     var tg = tenGod(dayStem, ts), grp = TG_GROUP[tg];
     var btg = tenGod(dayStem, BRANCH_MAIN[tb]), bgrp = TG_GROUP[btg];
-    var tk = STEM_KO[ts] + BRANCH_KO[tb] + '(' + STEM_HANJA[ts] + BRANCH_HANJA[tb] + ')';
+    var tk = STEM_KO[ts] + BRANCH_KO[tb];
     var seed = [now.key, dayStem, dayBranch, ts, tb].join('|');
     var base = tf.score;
     var roles = a.ys.roles;
@@ -2143,8 +2156,8 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
   function flowReasonText(res, a, stem, branch, f, maxRel) {
     var out = [];
     var se = STEM_ELEM[stem], be = BRANCH_ELEM[branch];
-    var sKo = STEM_KO[stem] + '(' + STEM_HANJA[stem] + ')';
-    out.push('천간 ' + sKo + (hasBatchim(STEM_KO[stem]) ? '은 ' : '는 ') + elemTag(se) + '의 힘을 가진 글자로, 이 사주에서는 ' + f.stemRole + '(' + roleShort(f.stemRole) + ')에 해당합니다.');
+    var sKo = STEM_FULL[stem];
+    out.push('천간 ' + sKo + (hasBatchim(sKo) ? '은 ' : '는 ') + elemTag(se) + '의 힘을 가진 글자로, 이 사주에서는 ' + roleDesc(f.stemRole) + '에 해당합니다.');
     if (f.joohu && f.joohu.stem) {
       var jp = joohuSeasonPhrase(res, a, stem);
       if (jp) out.push(jp + ' ' + joohuRoleNote(f));
@@ -2159,7 +2172,7 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
       var t = relTextFor(list[i], f);
       if (t) out.push(t);
     }
-    if (f.gongmang) out.push('지지가 공망(' + a.gongmang.label + ')에 들어 겉으로 드러난 일보다 실속이 옅습니다.');
+    if (f.gongmang) out.push('지지가 공망인 ' + a.gongmang.label + '에 들어 겉으로 드러난 일보다 실속이 옅습니다.');
     var pk = flowBoostNote(f, '이 10년이 인생 곡선에서 크게 솟는 구간이 됩니다.');
     if (pk) out.push(pk);
     return out.join(' ');
@@ -2247,11 +2260,12 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
       var rel = f.rels.length ? f.rels[0].type : '';
       var seed = [year, a.dayKo, decade.ko].join('|');
       var line = pickDet(seed + '|y', YEAR_FLOW_HEAD[grp]);
-      line += ' 천간 ' + STEM_KO[yp.stem] + '(' + STEM_HANJA[yp.stem] + ')' + (hasBatchim(STEM_KO[yp.stem]) ? '은 ' : '는 ') + elemTag(STEM_ELEM[yp.stem]) + '의 힘으로 이 사주 ' + f.stemRole + '(' + roleShort(f.stemRole) + ')에 해당하고, 지지 ' + BRANCH_KO[yp.branch] + '(' + BRANCH_HANJA[yp.branch] + ')' + (hasBatchim(BRANCH_KO[yp.branch]) ? '은 ' : '는 ') + '이 사주 ' + f.branchRole + '(' + roleShort(f.branchRole) + ')에 해당합니다.';
+      var ysf = STEM_FULL[yp.stem], ybf = BRANCH_FULL[yp.branch];
+      line += ' 천간 ' + ysf + (hasBatchim(ysf) ? '은 ' : '는 ') + elemTag(STEM_ELEM[yp.stem]) + '의 힘으로 이 사주 ' + roleDesc(f.stemRole) + '에 해당하고, 지지 ' + ybf + (hasBatchim(ybf) ? '은 ' : '는 ') + '이 사주 ' + roleDesc(f.branchRole) + '에 해당합니다.';
       var topRel = f.rels.filter(function (r) { return Math.abs(r.delta) >= 0.9; }).sort(function (x, y) { return Math.abs(y.delta) - Math.abs(x.delta); })[0];
       if (topRel) line += ' ' + relTextFor(topRel, f);
       else if (rel && YEAR_FLOW_REL[rel]) line += ' ' + YEAR_FLOW_REL[rel];
-      if (f.gongmang) line += ' 지지가 공망(' + a.gongmang.label + ')에 들어 실속이 옅습니다.';
+      if (f.gongmang) line += ' 지지가 공망인 ' + a.gongmang.label + '에 들어 실속이 옅습니다.';
       if (f.joohu && f.joohu.stem) {
         var jp = joohuSeasonPhrase(res, a, yp.stem);
         if (jp) line += ' ' + jp + ' ' + joohuRoleNote(f);
@@ -2285,24 +2299,24 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
   };
   var YEAR_HEAD = {
     비겁: [
-      '2027년은 정미(丁未)의 해입니다. 연간에 {ytg}이 들어와 나를 세우는 힘이 강해집니다. 남에게 맞춰 주던 것을 멈추고, 내 이름을 걸고 할 일을 골라 밀고 나가기 좋습니다.',
-      '2027년은 정미(丁未)의 해입니다. {ytg}이 들어와 내 생각과 고집이 또렷해집니다. 같은 편과 뭉치면 힘이 세지니, 나와 잘 맞는 사람을 곁에 두고 오래 가는 일을 만드십시오.'
+      '2027년은 정미의 해입니다. 연간에 {ytg}이 들어와 나를 세우는 힘이 강해집니다. 남에게 맞춰 주던 것을 멈추고, 내 이름을 걸고 할 일을 골라 밀고 나가기 좋습니다.',
+      '2027년은 정미의 해입니다. {ytg}이 들어와 내 생각과 고집이 또렷해집니다. 같은 편과 뭉치면 힘이 세지니, 나와 잘 맞는 사람을 곁에 두고 오래 가는 일을 만드십시오.'
     ],
     식상: [
-      '2027년은 정미(丁未)의 해입니다. 연간에 {ytg}이 들어와 밖으로 꺼내는 기회가 많아집니다. 글, 말, 사진, 사업 아이디어처럼 내 손에서 나온 것이 사람들 눈에 띄는 한 해입니다.',
-      '2027년은 정미(丁未)의 해입니다. {ytg}이 들어와 말과 재주가 바쁘게 움직입니다. 완벽하게 다듬느라 숨겨 두기보다 거친 것이라도 먼저 꺼내 보여 줄 때 길이 열립니다.'
+      '2027년은 정미의 해입니다. 연간에 {ytg}이 들어와 밖으로 꺼내는 기회가 많아집니다. 글, 말, 사진, 사업 아이디어처럼 내 손에서 나온 것이 사람들 눈에 띄는 한 해입니다.',
+      '2027년은 정미의 해입니다. {ytg}이 들어와 말과 재주가 바쁘게 움직입니다. 완벽하게 다듬느라 숨겨 두기보다 거친 것이라도 먼저 꺼내 보여 줄 때 길이 열립니다.'
     ],
     재성: [
-      '2027년은 정미(丁未)의 해입니다. 연간에 {ytg}이 들어와 현실 감각과 성과에 눈이 밝아집니다. 손에 쥐고 싶은 것이 생기고, 숫자로 확인되는 일이 올라옵니다.',
-      '2027년은 정미(丁未)의 해입니다. {ytg}이 들어와 돈과 일의 실제 조건이 또렷해집니다. 기회가 보이면 계산이 먼저 끝나니, 욕심보다 순서를 정해 차근차근 밟으십시오.'
+      '2027년은 정미의 해입니다. 연간에 {ytg}이 들어와 현실 감각과 성과에 눈이 밝아집니다. 손에 쥐고 싶은 것이 생기고, 숫자로 확인되는 일이 올라옵니다.',
+      '2027년은 정미의 해입니다. {ytg}이 들어와 돈과 일의 실제 조건이 또렷해집니다. 기회가 보이면 계산이 먼저 끝나니, 욕심보다 순서를 정해 차근차근 밟으십시오.'
     ],
     관성: [
-      '2027년은 정미(丁未)의 해입니다. 연간에 {ytg}이 들어와 책임과 이름이 따라붙습니다. 맡는 일이 늘고 주변에서 나를 먼저 찾는 한 해라 부담도 함께 커집니다.',
-      '2027년은 정미(丁未)의 해입니다. {ytg}이 들어와 해야 할 일과 지켜야 할 선이 분명해집니다. 윗사람이나 조직과의 일이 늘지만, 맡은 범위를 지키면 신뢰가 오래 남습니다.'
+      '2027년은 정미의 해입니다. 연간에 {ytg}이 들어와 책임과 이름이 따라붙습니다. 맡는 일이 늘고 주변에서 나를 먼저 찾는 한 해라 부담도 함께 커집니다.',
+      '2027년은 정미의 해입니다. {ytg}이 들어와 해야 할 일과 지켜야 할 선이 분명해집니다. 윗사람이나 조직과의 일이 늘지만, 맡은 범위를 지키면 신뢰가 오래 남습니다.'
     ],
     인성: [
-      '2027년은 정미(丁未)의 해입니다. 연간에 {ytg}이 들어와 배우고 다시 헤아리는 시간이 길어집니다. 새로 벌이기보다 공부, 자격, 서류처럼 나를 쌓는 일이 잘 맞습니다.',
-      '2027년은 정미(丁未)의 해입니다. {ytg}이 들어와 생각이 깊어지고 한번 이해한 것을 오래 기억합니다. 어려울 때 도와주는 사람이 나타나지만, 생각만 길어지면 발이 멈추니 작게라도 움직이십시오.'
+      '2027년은 정미의 해입니다. 연간에 {ytg}이 들어와 배우고 다시 헤아리는 시간이 길어집니다. 새로 벌이기보다 공부, 자격, 서류처럼 나를 쌓는 일이 잘 맞습니다.',
+      '2027년은 정미의 해입니다. {ytg}이 들어와 생각이 깊어지고 한번 이해한 것을 오래 기억합니다. 어려울 때 도와주는 사람이 나타나지만, 생각만 길어지면 발이 멈추니 작게라도 움직이십시오.'
     ]
   };
   var YEAR_BRANCH_LINE = {
@@ -2313,14 +2327,14 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     인성: '연지의 십성은 {btg}입니다. 연간의 배움이 생활 속으로 스며들어, 공부하거나 기록하는 습관이 몸에 붙습니다.'
   };
   var YEAR_REL_LINE = {
-    육합: '{pos} {pb}({ph}){pwa} 육합(짝을 이루는 관계)을 이룹니다. 사람을 통해 일이 부드럽게 풀리고, 약속이 잘 지켜지는 한 해입니다.',
-    반합: '{pos} {pb}({ph}){pwa} 반합(두 글자가 힘을 보태는 관계)을 이룹니다. 멀리 있던 인연이나 미뤄 둔 거래가 다시 이어집니다.',
-    충: '{pos} {pb}({ph}){pwa} 충(정반대의 두 글자가 부딪히는 관계)을 이룹니다. 그 부분에 기대 둔 계획이 흔들릴 수 있으니 길을 두 갈래로 준비하십시오.',
-    원진: '{pos} {pb}({ph})와 원진(미워하면서도 끌리는 관계)이 걸립니다. 가까운 사람 사이에 서운함이 쌓이기 쉬워 그때그때 말로 푸십시오.',
-    파: '{pos} {pb}({ph}){pwa} 파(이어져 있던 글자가 어긋나는 관계)가 걸립니다. 약속이나 일정이 중간에 틀어지기 쉬우니 여유를 남겨 두십시오.',
-    형: '{pos} {pb}({ph}){pwa} 형(서로 견제하며 부딪히는 관계)이 이뤄집니다. 고집이 부딪히니 한 번은 접는 연습이 필요합니다.'
+    육합: '{pos} {pb}{pwa} 짝을 이루는 육합을 이룹니다. 사람을 통해 일이 부드럽게 풀리고, 약속이 잘 지켜지는 한 해입니다.',
+    반합: '{pos} {pb}{pwa} 두 글자가 힘을 보태는 반합을 이룹니다. 멀리 있던 인연이나 미뤄 둔 거래가 다시 이어집니다.',
+    충: '{pos} {pb}{pwa} 정반대의 두 글자가 부딪히는 충을 이룹니다. 그 부분에 기대 둔 계획이 흔들릴 수 있으니 길을 두 갈래로 준비하십시오.',
+    원진: '{pos} {pb}{pwa} 미워하면서도 끌리는 원진이 걸립니다. 가까운 사람 사이에 서운함이 쌓이기 쉬워 그때그때 말로 푸십시오.',
+    파: '{pos} {pb}{pwa} 이어져 있던 글자가 어긋나는 파가 걸립니다. 약속이나 일정이 중간에 틀어지기 쉬우니 여유를 남겨 두십시오.',
+    형: '{pos} {pb}{pwa} 서로 견제하며 부딪히는 형이 이뤄집니다. 고집이 부딪히니 한 번은 접는 연습이 필요합니다.'
   };
-  var YEAR_SAME_LINE = '{pos} {pb}({ph}){pwa} 같은 글자로 겹칩니다. 그 해의 일이 두 배로 무거워지니 하나를 내려놓고 골라서 하십시오.';
+  var YEAR_SAME_LINE = '{pos} {pb}{pwa} 같은 글자로 겹칩니다. 그 해의 일이 두 배로 무거워지니 하나를 내려놓고 골라서 하십시오.';
   var YEAR_DO = {
     비겁: '내 이름으로 할 일 하나를 정해 끝까지 하십시오. 동업이나 공동 지출은 처음에 몫을 글로 남겨 두십시오.',
     식상: '만든 것을 하나라도 밖에 내보이십시오. 글, 사진, 짧은 영상처럼 손끝에서 나온 것을 꾸준히 올리십시오.',
@@ -2337,11 +2351,11 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
   };
 
   var YEAR_REL_EXTRA = {
-    반방: '{pos} {pb}({ph}){pwa} 같은 편의 글자가 둘 모여 힘을 보탭니다. 그 일에 동료가 붙습니다.',
-    방합: '{pos} {pb}({ph}){pwa} 방합(한 계절의 글자가 모여 힘을 키우는 관계)을 이뤄 한편으로 크게 쏠리니, 그 오행이 용신이면 크게 이롭고 기신이면 무겁습니다.',
-    삼합: '{pos} {pb}({ph}){pwa} 삼합(세 글자가 모여 강한 힘을 이루는 관계)을 이뤄 그 오행이 한 해 안에 크게 살아납니다.',
-    해: '{pos} {pb}({ph})와 해(가까운 사이에 오해가 생기는 관계)가 걸립니다. 가까운 사람과 오해가 생기기 쉬우니 짧게라도 확인하십시오.',
-    자형: '{pos} {pb}({ph}){pwa} 같은 글자끼리 부딪히는 자형이니 스스로를 몰아세우지 마십시오.'
+    반방: '{pos} {pb}{pwa} 같은 편의 글자가 둘 모여 힘을 보탭니다. 그 일에 동료가 붙습니다.',
+    방합: '{pos} {pb}{pwa} 한 계절의 글자가 모여 힘을 키우는 방합을 이뤄 한편으로 크게 쏠리니, 그 오행이 용신이면 크게 이롭고 기신이면 무겁습니다.',
+    삼합: '{pos} {pb}{pwa} 세 글자가 모여 강한 힘을 이루는 삼합을 이뤄 그 오행이 한 해 안에 크게 살아납니다.',
+    해: '{pos} {pb}{pwa} 가까운 사이에 오해가 생기는 해가 걸립니다. 사소한 말이 오해로 커지기 쉬우니 짧게라도 확인하십시오.',
+    자형: '{pos} {pb}{pwa} 같은 글자끼리 부딪히는 자형이니 스스로를 몰아세우지 마십시오.'
   };
   function yearReading(res, a, deep, year) {
     year = year || 2027;
@@ -2350,7 +2364,7 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     var ytg = tenGod(a.dayStem, ys), ygrp = TG_GROUP[ytg];
     var btg = tenGod(a.dayStem, BRANCH_MAIN[yb]), bgrp = TG_GROUP[btg];
     var yKo = STEM_KO[ys] + BRANCH_KO[yb], yHan = STEM_HANJA[ys] + BRANCH_HANJA[yb];
-    var ytk = yKo + '(' + yHan + ')';
+    var ytk = yKo;
     var seed = [year, a.dayKo, a.dayStem].join('|');
     var paras = [];
     paras.push(fillTpl(pickDet(seed + '|yh', YEAR_HEAD[ygrp]), { ytg: ytg }));
@@ -2359,7 +2373,8 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     var relSents = [], used = {};
     for (var oi = 0; oi < order.length && relSents.length < 2; oi++) {
       var pi = order[oi], pb = res.pillars[pi].p.branch;
-      var map = { pos: POS_KO[pi], pb: BRANCH_KO[pb], ph: BRANCH_HANJA[pb], pwa: hasBatchim(BRANCH_KO[pb]) ? '과' : '와' };
+      var pbf = BRANCH_FULL[pb];
+      var map = { pos: POS_KO[pi], pb: pbf, pwa: hasBatchim(pbf) ? '과' : '와' };
       if (pb === yb) { if (!used.same) { relSents.push(fillTpl(YEAR_SAME_LINE, map)); used.same = true; } continue; }
       var rels = branchRelFull(yb, pb);
       for (var rj = 0; rj < rels.length && relSents.length < 2; rj++) {
@@ -2370,19 +2385,21 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
         if (tpl) relSents.push(fillTpl(tpl, map));
       }
     }
-    var relText = relSents.length ? (year + '년 ' + BRANCH_KO[yb] + '(' + BRANCH_HANJA[yb] + ')' + (hasBatchim(BRANCH_KO[yb]) ? '이' : '가') + ' 내 사주와 맺는 관계를 보면 이렇습니다. ' + relSents.join(' '))
-      : year + '년 ' + BRANCH_KO[yb] + '(' + BRANCH_HANJA[yb] + ')' + (hasBatchim(BRANCH_KO[yb]) ? '은' : '는') + ' 내 사주 지지와 크게 부딪히지 않아 한 해가 잔잔하게 지나갑니다. 꾸준히 하던 일을 이어 가기 좋습니다.';
-    paras.push(year + '년의 지지 ' + BRANCH_KO[yb] + '(' + BRANCH_HANJA[yb] + ')는 ' + elemTag(BRANCH_ELEM[yb]) + '의 힘을 가진 글자입니다. ' + relText);
+    var ybf = BRANCH_FULL[yb];
+    var relText = relSents.length ? (year + '년 ' + ybf + (hasBatchim(ybf) ? '이' : '가') + ' 내 사주와 맺는 관계를 보면 이렇습니다. ' + relSents.join(' '))
+      : year + '년 ' + ybf + (hasBatchim(ybf) ? '은' : '는') + ' 내 사주 지지와 크게 부딪히지 않아 한 해가 잔잔하게 지나갑니다. 꾸준히 하던 일을 이어 가기 좋습니다.';
+    paras.push(year + '년의 지지 ' + ybf + (hasBatchim(ybf) ? '은 ' : '는 ') + elemTag(BRANCH_ELEM[yb]) + '의 힘을 가진 글자입니다. ' + relText);
     paras.push(fillTpl(YEAR_BRANCH_LINE[bgrp], { btg: btg, bda: ida(btg) }));
     // 용신 중심 점수 근거
     var f = flowScore(res, a, ys, yb);
     var score = clampScore(scorePillar(ys, yb, res, a));
-    var reason = year + '년 간지 ' + ytk + '를 이 사주 ' + a.strength.label + '·용신 ' + elemTag(a.ys.yong) + ' 기준으로 보면, 천간 ' + STEM_KO[ys] + '(' + STEM_HANJA[ys] + ')' + (hasBatchim(STEM_KO[ys]) ? '은 ' : '는 ') + elemTag(STEM_ELEM[ys]) + '의 힘으로 ' + f.stemRole + '(' + roleShort(f.stemRole) + ')에 해당하고, 지지 ' + BRANCH_KO[yb] + '(' + BRANCH_HANJA[yb] + ')' + (hasBatchim(BRANCH_KO[yb]) ? '은 ' : '는 ') + eTagEuro(BRANCH_ELEM[yb]) + ' ' + f.branchRole + '(' + roleShort(f.branchRole) + ')에 해당합니다.';
+    var ysf2 = STEM_FULL[ys];
+    var reason = year + '년 간지 ' + ytk + '를 이 사주 ' + a.strength.label + '·용신 ' + elemTag(a.ys.yong) + ' 기준으로 보면, 천간 ' + ysf2 + (hasBatchim(ysf2) ? '은 ' : '는 ') + elemTag(STEM_ELEM[ys]) + '의 힘으로 ' + roleDesc(f.stemRole) + '에 해당하고, 지지 ' + ybf + (hasBatchim(ybf) ? '은 ' : '는 ') + eTagEuro(BRANCH_ELEM[yb]) + ' ' + roleDesc(f.branchRole) + '에 해당합니다.';
     if (f.rels.length) {
       var best = f.rels.filter(function (r) { return Math.abs(r.delta) >= 0.9; }).sort(function (x, y) { return Math.abs(y.delta) - Math.abs(x.delta); })[0];
       if (best) reason += ' ' + relTextFor(best, f);
     }
-    if (f.gongmang) reason += ' 지지가 공망(' + a.gongmang.label + ')에 들어 실속이 옅습니다.';
+    if (f.gongmang) reason += ' 지지가 공망인 ' + a.gongmang.label + '에 들어 실속이 옅습니다.';
     reason += ' 그래서 올해 점수는 ' + score + '점입니다.';
     paras.push(reason);
     // 용신·희신 보완
@@ -2433,24 +2450,24 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     var seed = [res.pillars[2].p.stem, res.pillars[2].p.branch, 'wealth'].join('|');
     var paras = [];
     var sJae;
-    if (p > 0 && j > 0) sJae = '겉으로 드러난 글자에 편재(偏財) ' + p + '개와 정재(正財) ' + j + '개가 함께 있습니다. 크게 벌리는 방식과 꼼꼼하게 모으는 방식에 모두 손이 갑니다.';
-    else if (p > 0) sJae = '겉으로 드러난 글자에 편재(偏財) ' + p + '개가 있습니다. 한곳에 묶이기보다 크게 벌리고 넓게 쓰는 방식이 몸에 맞습니다.';
-    else if (j > 0) sJae = '겉으로 드러난 글자에 정재(正財) ' + j + '개가 있습니다. 들어오는 돈을 꼼꼼히 세고, 쓸 곳과 아낄 곳을 또렷하게 나눕니다.';
+    if (p > 0 && j > 0) sJae = '겉으로 드러난 글자에 편재 ' + p + '개와 정재 ' + j + '개가 함께 있습니다. 크게 벌리는 방식과 꼼꼼하게 모으는 방식에 모두 손이 갑니다.';
+    else if (p > 0) sJae = '겉으로 드러난 글자에 편재 ' + p + '개가 있습니다. 한곳에 묶이기보다 크게 벌리고 넓게 쓰는 방식이 몸에 맞습니다.';
+    else if (j > 0) sJae = '겉으로 드러난 글자에 정재 ' + j + '개가 있습니다. 들어오는 돈을 꼼꼼히 세고, 쓸 곳과 아낄 곳을 또렷하게 나눕니다.';
     else sJae = '여덟 글자에 편재와 정재가 직접 보이지 않고 지지 속에 조용히 깃들어 있습니다.';
     var lead;
-    if (cat === 'strong') lead = '타고난 재성(財星, 돈과 성과를 맡는 글자)이 넉넉합니다. 돈 냄새를 맡는 감각이 타고났고, 기회가 보이면 계산이 먼저 끝납니다.';
+    if (cat === 'strong') lead = '돈과 성과를 맡는 재성이 타고나게 넉넉합니다. 돈 냄새를 맡는 감각이 타고났고, 기회가 보이면 계산이 먼저 끝납니다.';
     else if (cat === 'solid') lead = '타고난 재성이 단단합니다. 큰 부자가 되기보다 눈앞의 성과를 놓치지 않고 차곡차곡 쥐는 방식이 맞습니다.';
     else if (cat === 'one') lead = '겉으로는 돈욕심이 크게 드러나지 않아도, 속으로 조용히 알짜를 챙기는 숨은 재성입니다. 이것저것 벌이기보다 한 우물을 깊게 파야 돈이 모입니다.';
     else lead = '타고난 재성이 옅습니다. 돈 자체를 쫓으면 오히려 멀어지는 구조라, 재주나 이름을 먼저 쌓는 편이 길합니다.';
     paras.push(lead + ' ' + sJae);
     var sSrc;
-    if (sp >= 12 && jp >= 8) sSrc = '식상(食傷, 재주를 꺼내는 글자)이 뒤를 도와주어 재주가 돈으로 이어지는 길이 열려 있습니다. 말, 글, 손재주처럼 밖으로 꺼내는 일이 곧 수입이 됩니다.';
+    if (sp >= 12 && jp >= 8) sSrc = '재주를 꺼내는 식상이 뒤를 도와주어 재주가 돈으로 이어지는 길이 열려 있습니다. 말, 글, 손재주처럼 밖으로 꺼내는 일이 곧 수입이 됩니다.';
     else if (sp < 8 && jp >= 8) sSrc = '식상이 옅어 아이디어를 돈으로 바꾸기까지 손이 느립니다. 머릿속에만 두지 말고 만든 것을 먼저 보여 주십시오.';
     else if (jp < 8 && sp >= 12) sSrc = '재주는 많은데 그것을 값으로 바꿔 줄 통로를 스스로 만들어야 합니다. 남이 해 주지 않는 일을 내가 시작하면 돈이 됩니다.';
     else sSrc = '식상과 재성이 모두 옅어 돈보다 배움이나 책임이 앞서는 사주입니다. 실력과 이름이 쌓이면 보상은 뒤따라옵니다.';
     paras.push(sSrc);
     var sLeak;
-    if (bp >= 22) sLeak = '비겁(比劫, 나와 같은 편)이 많아 함께 나누거나 새어 나가는 돈이 생기기 쉽습니다. 동업, 대여, 보증은 종이에 적어 두는 습관이 필요합니다.';
+    if (bp >= 22) sLeak = '비겁이 많아 함께 나누거나 새어 나가는 돈이 생기기 쉽습니다. 동업, 대여, 보증은 종이에 적어 두는 습관이 필요합니다.';
     else if (ip >= 22) sLeak = '인성이 많아 계획만 세우다 쓰지 못하는 일이 생깁니다. 작은 금액부터 바로 움직이는 연습이 돈을 만듭니다.';
     else if (gpw >= 22) sLeak = '관성이 많아 월급처럼 정해진 흐름이 몸에 맞습니다. 단타보다 모아서 목돈으로 묶으십시오.';
     else sLeak = '새는 돈을 막는 감각은 나쁘지 않습니다. 다만 기분이 좋을 때 지갑이 열리는 순간을 조심하십시오.';
@@ -2464,8 +2481,8 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     var yp = yearPillarOf(2027);
     var f27 = flowScore(res, a, yp.stem, yp.branch);
     var y27tg = tenGod(a.dayStem, yp.stem);
-    paras.push(YEAR_MONEY[TG_GROUP[y27tg]] + ' 2027 정미년의 천간 정(丁)은 ' + elemTag(STEM_ELEM[yp.stem]) + '의 힘으로 이 사주 ' + f27.stemRole + ', 지지 미(未)는 ' + eTagEuro(BRANCH_ELEM[yp.branch]) + ' ' + f27.branchRole + '에 해당합니다.' +
-      (f27.gongmang ? ' 지지가 공망(' + a.gongmang.label + ')에 들어 실속이 옅습니다.' : ''));
+    paras.push(YEAR_MONEY[TG_GROUP[y27tg]] + ' 2027 정미년의 천간 정화는 ' + elemTag(STEM_ELEM[yp.stem]) + '의 힘으로 이 사주 ' + f27.stemRole + ', 지지 미토는 ' + eTagEuro(BRANCH_ELEM[yp.branch]) + ' ' + f27.branchRole + '에 해당합니다.' +
+      (f27.gongmang ? ' 지지가 공망인 ' + a.gongmang.label + '에 들어 실속이 옅습니다.' : ''));
     return {
       kicker: '타고난 재물운', title: pickDet(seed, W_DETAIL_TITLE[cat]),
       score: luk ? luk.value : null, scoreLabel: luk ? ('재물 센스 ' + luk.value + '점 · ' + luk.grade) : '',
@@ -2497,37 +2514,38 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     인성: '인연은 배움이나 취미처럼 조용히 오래 머무는 곳에서 붙습니다. 대화가 깊어질수록 마음이 열립니다.'
   };
   var LOVE_2027 = {
-    육합: '2027년 미(未)가 배우자궁과 육합을 이룹니다. 약속이 깊어지거나 두 사람이 한곳에 모이는 일이 생기기 좋은 해입니다.',
-    반합: '2027년 미(未)가 배우자궁과 반합을 이뤄, 오래 끊겼던 인연이 다시 이어지기 좋습니다.',
-    충: '2027년 미(未)가 배우자궁과 충을 이뤄, 다툼이나 큰 변화가 생기기 쉬우니 말을 아끼십시오.',
-    원진: '2027년 미(未)가 배우자궁과 원진을 이뤄, 가까울수록 서운한 일이 생깁니다. 그때그때 말로 푸십시오.',
-    파: '2027년 미(未)가 배우자궁과 파가 걸려, 약속이 중간에 흔들리기 쉬우니 시간을 여유 있게 잡으십시오.',
-    형: '2027년 미(未)가 배우자궁과 형을 이뤄, 서로 고집이 부딪히니 한 번은 양보하십시오.',
-    same: '2027년 미(未)가 배우자궁과 같은 글자로 겹칩니다. 나와 상대의 고집이 함께 세지니 한 번씩 양보하는 편이 좋습니다.',
-    none: '2027년 미(未)는 배우자궁과 크게 부딪히지 않아, 관계가 잔잔하게 이어집니다. 꾸준한 안부가 약이 됩니다.'
+    육합: '2027년 미토가 배우자궁과 육합을 이룹니다. 약속이 깊어지거나 두 사람이 한곳에 모이는 일이 생기기 좋은 해입니다.',
+    반합: '2027년 미토가 배우자궁과 반합을 이뤄, 오래 끊겼던 인연이 다시 이어지기 좋습니다.',
+    충: '2027년 미토가 배우자궁과 충을 이뤄, 다툼이나 큰 변화가 생기기 쉬우니 말을 아끼십시오.',
+    원진: '2027년 미토가 배우자궁과 원진을 이뤄, 가까울수록 서운한 일이 생깁니다. 그때그때 말로 푸십시오.',
+    파: '2027년 미토가 배우자궁과 파가 걸려, 약속이 중간에 흔들리기 쉬우니 시간을 여유 있게 잡으십시오.',
+    형: '2027년 미토가 배우자궁과 형을 이뤄, 서로 고집이 부딪히니 한 번은 양보하십시오.',
+    same: '2027년 미토가 배우자궁과 같은 글자로 겹칩니다. 나와 상대의 고집이 함께 세지니 한 번씩 양보하는 편이 좋습니다.',
+    none: '2027년 미토는 배우자궁과 크게 부딪히지 않아, 관계가 잔잔하게 이어집니다. 꾸준한 안부가 약이 됩니다.'
   };
 
   var LOVE_2027_EXTRA = {
-    해: '2027년 미(未)가 배우자궁과 해를 이뤄, 가까울수록 오해가 생기기 쉽습니다. 짧게라도 확인하는 말이 약이 됩니다.',
-    자형: '2027년 미(未)가 배우자궁과 같은 글자가 되어 스스로 마음을 몰아세우기 쉽습니다. 한 번 멈춰 서십시오.',
-    반방: '2027년 미(未)가 배우자궁과 같은 편 글자로 묶여, 곁의 사람과 어울릴 일이 늘어납니다.',
-    방합: '2027년 미(未)가 배우자궁과 한 편으로 쏠려, 관계의 온도가 크게 오르내립니다.',
-    삼합: '2027년 미(未)가 배우자궁과 삼합을 이뤄, 인연이 깊어질 일이 생깁니다.'
+    해: '2027년 미토가 배우자궁과 해를 이뤄, 가까울수록 오해가 생기기 쉽습니다. 짧게라도 확인하는 말이 약이 됩니다.',
+    자형: '2027년 미토가 배우자궁과 같은 글자가 되어 스스로 마음을 몰아세우기 쉽습니다. 한 번 멈춰 서십시오.',
+    반방: '2027년 미토가 배우자궁과 같은 편 글자로 묶여, 곁의 사람과 어울릴 일이 늘어납니다.',
+    방합: '2027년 미토가 배우자궁과 한 편으로 쏠려, 관계의 온도가 크게 오르내립니다.',
+    삼합: '2027년 미토가 배우자궁과 삼합을 이뤄, 인연이 깊어질 일이 생깁니다.'
   };
-  function safeBranchName(b) { return BRANCH_KO[b] + '(' + BRANCH_HANJA[b] + ')'; }
+  function safeBranchName(b) { return BRANCH_FULL[b]; }
   function loveReading(res, a, stats, ic) {
     var dbTG = tenGod(a.dayStem, BRANCH_MAIN[a.dayBranch]);
     var dbGrp = TG_GROUP[dbTG];
     var dm = DM_BANK[a.dayStem];
     var st = a.strength, ys = a.ys;
     var paras = [];
-    paras.push('일지 ' + safeBranchName(a.dayBranch) + (hasBatchim(BRANCH_KO[a.dayBranch]) ? '이 ' : '가 ') + '배우자궁이고, 그 안의 십성은 ' + dbTG + '입니다. ' + LOVE_PALACE[dbGrp]);
+    var dbF = safeBranchName(a.dayBranch);
+    paras.push('일지 ' + dbF + (hasBatchim(dbF) ? '이 ' : '가 ') + '배우자궁이고, 그 안의 십성은 ' + dbTG + '입니다. ' + LOVE_PALACE[dbGrp]);
     paras.push(dm.love);
-    var good = ic.good.slice(0, 3).map(function (x) { return x.ko + '(' + ILGAN_BASIS[x.rel] + ')'; }).join(', ');
+    var good = ic.good.slice(0, 3).map(function (x) { return x.ko; }).join(', ');
     paras.push('곁에 두면 편한 일간은 ' + good + '입니다. 천간합으로 딱 붙는 인연이 가장 편하고, 나를 돕는 일간은 오래 가는 인연이 됩니다. ' + LOVE_MEET[a.domGroup]);
     paras.push('이 사주는 ' + st.label + '이고 용신은 ' + elemTag(ys.yong) + ', 희신은 ' + elemTag(ys.hui) + '입니다. ' +
       (st.label === '신강' ? '내 힘이 세니 기신 ' + eTagEul(ys.gi) + ' 데려오는 상대보다 ' + eTagEul(ys.hui) + ' 보태 주는 상대가 관계를 오래 편하게 만듭니다.' :
-        (st.label === '신약' ? '내 힘이 약해 나를 도와주는 ' + eTagYi(ys.yong) + ', 곧 ' + elemTag(ys.yong) + '의 인연이 든든합니다.' :
+        (st.label === '신약' ? '내 힘이 약해 나를 도와주는 용신 ' + eTagYi(ys.yong) + ', 곧 ' + ys.yong + ' 오행의 인연이 든든합니다.' :
           '치우침이 적어 ' + eTagWa(ys.yong) + ' 통하는 사람과 오래 편합니다.')));
     var sh = a.shMap, extra = [];
     if (sh.dohwa) extra.push('도화가 있어 연애 기회는 많은데, 여러 사람을 동시에 챙기다 한 사람이 지칠 수 있습니다.');
@@ -2537,7 +2555,7 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     if (sh.baekho) extra.push('백호가 있어 화가 나면 말이 세게 나갑니다. 소리부터 낮추는 편이 좋습니다.');
     if (!extra.length) extra.push('강하게 튀는 신살이 적어 관계가 잔잔하게 이어집니다. 표현을 조금만 더 자주 하면 충분합니다.');
     paras.push(extra.slice(0, 2).join(' ') + ' ' + RELATE_KEEP[st.label === '신강' ? 1 : 0]);
-    if (a.gongmang.natal.some(function (g) { return g.pos === 2; })) paras.push('배우자궁 ' + safeBranchName(a.dayBranch) + (hasBatchim(BRANCH_KO[a.dayBranch]) ? '이 ' : '가 ') + '공망(' + a.gongmang.label + ')에 들어 있어, 가까운 사람일수록 서운함을 그때그때 말로 풀어야 합니다.');
+    if (a.gongmang.natal.some(function (g) { return g.pos === 2; })) paras.push('배우자궁 ' + dbF + (hasBatchim(dbF) ? '이 ' : '가 ') + '공망인 ' + a.gongmang.label + '에 들어 있어, 가까운 사람일수록 서운함을 그때그때 말로 풀어야 합니다.');
     var yp = yearPillarOf(2027);
     var rels = branchRelFull(yp.branch, a.dayBranch);
     var order = ['육합', '반합', '삼합', '방합', '반방', '충', '원진', '파', '형', '해', '자형'];
@@ -2546,12 +2564,12 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     if (rk === 'none' && yp.branch === a.dayBranch) rk = 'same';
     var f27 = flowScore(res, a, yp.stem, yp.branch);
     var l2027 = LOVE_2027[rk] || LOVE_2027_EXTRA[rk] || LOVE_2027.none;
-    paras.push(l2027 + ' 2027년 천간 정(丁)은 ' + elemTag(STEM_ELEM[yp.stem]) + '의 힘으로 이 사주 ' + f27.stemRole + '이라, ' +
+    paras.push(l2027 + ' 2027년 천간 정화는 ' + elemTag(STEM_ELEM[yp.stem]) + '의 힘으로 이 사주 ' + f27.stemRole + '이라, ' +
       (f27.stemRole === '용신' || f27.stemRole === '희신' ? '마음을 표현하기에 좋은 해입니다.' : (f27.stemRole === '기신' ? '감정의 기복을 다스리는 것이 먼저입니다.' : '감정보다 현실 조건을 함께 보게 되는 해입니다.')));
     return {
       kicker: '타고난 애정운', title: LOVE_TITLE[dbGrp], score: null,
-      paras: paras, meta: '배우자궁 ' + safeBranchName(a.dayBranch) + ' · ' + dbTG,
-      chips: [['배우자궁', safeBranchName(a.dayBranch)], ['일지 십성', dbTG], ['2027 인연', rk === 'none' ? '잔잔함' : (rk === 'same' ? '겹침' : rk)]]
+      paras: paras, meta: '배우자궁 ' + dbF + ' · ' + dbTG,
+      chips: [['배우자궁', dbF], ['일지 십성', dbTG], ['2027 인연', rk === 'none' ? '잔잔함' : (rk === 'same' ? '겹침' : rk)]]
     };
   }
 
@@ -2606,9 +2624,9 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     var f27 = flowScore(res, a, yp.stem, yp.branch);
     var y27tg = tenGod(a.dayStem, yp.stem), y27grp = TG_GROUP[y27tg];
     var f27rel = f27.rels.filter(function (r) { return Math.abs(r.delta) >= 0.9; }).sort(function (x, y) { return Math.abs(y.delta) - Math.abs(x.delta); })[0];
-    paras.push(YEAR_WORK[y27grp] + ' 2027 정미년은 천간 정(丁)이 ' + y27tg + '으로 이 사주 ' + f27.stemRole + '이고 지지 미(未)는 ' + f27.branchRole + '에 해당합니다.' +
+    paras.push(YEAR_WORK[y27grp] + ' 2027 정미년은 천간 정화가 ' + y27tg + '으로 이 사주 ' + f27.stemRole + '이고 지지 미토는 ' + f27.branchRole + '에 해당합니다.' +
       (f27rel ? ' ' + fillTplSimple(TODAY_REL2[f27rel.type], relMap(f27rel.pos, f27.natalBranches[f27rel.pos])) : '') +
-      (f27.gongmang ? ' 지지가 공망(' + a.gongmang.label + ')에 들어 실속이 옅습니다.' : ''));
+      (f27.gongmang ? ' 지지가 공망인 ' + a.gongmang.label + '에 들어 실속이 옅습니다.' : ''));
     return {
       kicker: '타고난 직장 · 사업운', title: CAREER_TITLE[a.domGroup], score: null,
       paras: paras, meta: '가장 센 십성 ' + a.domGroup + (a.second ? ' · 그다음 ' + a.second : ''),
@@ -2681,8 +2699,8 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() };
   }
   function mdLabel(jd) { var t = jdKST(jd); return t.m + '월 ' + t.d + '일'; }
-  function branchKoList(arr, joiner) { return arr.map(function (b) { return BRANCH_KO[b] + '(' + BRANCH_HANJA[b] + ')'; }).join(joiner || '·'); }
-  function monthLabelOf(br) { return br === 1 ? '축(丑)월' : (BRANCH_KO[br] + '월'); }
+  function branchKoList(arr, joiner) { return arr.map(function (b) { return BRANCH_FULL[b]; }).join(joiner || '·'); }
+  function monthLabelOf(br) { return br === 1 ? '축월' : (BRANCH_KO[br] + '월'); }
 
   function guinInfo(res, a) {
     var ds = a.dayStem, mb = a.monthBranch;
@@ -2731,7 +2749,8 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
       var ko = STEM_KO[st] + BRANCH_KO[br], hanja = STEM_HANJA[st] + BRANCH_HANJA[br];
       var label = monthLabelOf(br);
       var period = mdLabel(c0.jd) + '~' + mdLabel(c1.jd);
-      var roleTxt = '천간 ' + STEM_KO[st] + '(' + STEM_HANJA[st] + ')' + (hasBatchim(STEM_KO[st]) ? '은 ' : '는 ') + elemTag(STEM_ELEM[st]) + '의 힘으로 이 사주 ' + f.stemRole + '(' + roleShort(f.stemRole) + ')에 해당하고, 지지 ' + BRANCH_KO[br] + '(' + BRANCH_HANJA[br] + ')' + (hasBatchim(BRANCH_KO[br]) ? '은 ' : '는 ') + '이 사주 ' + f.branchRole + '(' + roleShort(f.branchRole) + ')에 해당합니다.';
+      var msf = STEM_FULL[st], mbf = BRANCH_FULL[br];
+      var roleTxt = '천간 ' + msf + (hasBatchim(msf) ? '은 ' : '는 ') + elemTag(STEM_ELEM[st]) + '의 힘으로 이 사주 ' + roleDesc(f.stemRole) + '에 해당하고, 지지 ' + mbf + (hasBatchim(mbf) ? '은 ' : '는 ') + '이 사주 ' + roleDesc(f.branchRole) + '에 해당합니다.';
       var line = roleTxt;
       var topRel = f.rels.filter(function (r) { return Math.abs(r.delta) >= 0.9; }).sort(function (p, q) { return Math.abs(q.delta) - Math.abs(p.delta); })[0];
       if (topRel) line += ' ' + relTextFor(topRel, f);
@@ -2739,7 +2758,7 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
       var h0 = f.stemRels.filter(function (r) { return r.type === '천간합'; })[0];
       if (h0) line += ' ' + stemHapSentence(st, h0);
       if (f.synergy) line += ' ' + synergySentence(br, f);
-      if (f.gongmang) line += ' 지지가 공망(' + a.gongmang.label + ')에 들어 실속이 옅습니다.';
+      if (f.gongmang) line += ' 지지가 공망인 ' + a.gongmang.label + '에 들어 실속이 옅습니다.';
       var iljiRel = branchRelFull(br, a.dayBranch);
       var mwd = WGS[grp] + WGB[bgrp];
       if (f.stemTone > 0) mwd += 2; else if (f.stemTone < 0) mwd -= 2;
@@ -2783,7 +2802,7 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     var s = list.slice().sort(function (x, y) { return rev ? (x[key] - y[key]) : (y[key] - x[key]); });
     return s.slice(0, n);
   }
-  function monthTag(x, key) { return x.label + ' ' + x.ko + '(' + x.hanja + ') ' + x[key] + '점'; }
+  function monthTag(x, key) { return x.label + ' ' + x.ko + ' ' + x[key] + '점'; }
 
   /* 1) 27년 귀인운 */
   function guinReading(res, a, year) {
@@ -2792,10 +2811,10 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     var yKo = STEM_KO[yp.stem] + BRANCH_KO[yp.branch], yHan = STEM_HANJA[yp.stem] + BRANCH_HANJA[yp.branch];
     var info = guinInfo(res, a);
     var mf = monthFlow(res, a, year);
-    var dsKo = STEM_KO[a.dayStem] + '(' + STEM_HANJA[a.dayStem] + ')';
-    var mbKo = BRANCH_KO[a.monthBranch] + '(' + BRANCH_HANJA[a.monthBranch] + ')';
-    var chunTxt = info.chun.kind === 'stem' ? (STEM_KO[info.chun.v] + '(' + STEM_HANJA[info.chun.v] + ')' + elemTag(STEM_ELEM[info.chun.v])) : (BRANCH_KO[info.chun.v] + '(' + BRANCH_HANJA[info.chun.v] + ')' + elemTag(BRANCH_ELEM[info.chun.v]));
-    var wolTxt = STEM_KO[info.wolStem] + '(' + STEM_HANJA[info.wolStem] + ')' + elemTag(STEM_ELEM[info.wolStem]);
+    var dsKo = STEM_FULL[a.dayStem];
+    var mbKo = BRANCH_KO[a.monthBranch] + '월';
+    var chunTxt = info.chun.kind === 'stem' ? STEM_FULL[info.chun.v] : BRANCH_FULL[info.chun.v];
+    var wolTxt = STEM_FULL[info.wolStem];
     var chips = [
       ['천을귀인', branchKoList(info.cheon)],
       ['태극귀인', branchKoList(info.tae)],
@@ -2803,16 +2822,16 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
       ['월덕귀인', wolTxt]
     ];
     var paras = [];
-    paras.push('일간 ' + dsKo + '를 기준으로 보면 천을귀인은 ' + branchKoList(info.cheon) + '이고, 태극귀인은 ' + branchKoList(info.tae) + '입니다. 천을귀인은 막혔을 때 사람의 손을 빌려 길을 트는 가장 좋은 귀인이며, 태극귀인은 일의 처음과 끝이 뒤집히며 풀리도록 돕는 귀인입니다. 태어난 달 ' + mbKo + '월을 기준으로 월덕귀인은 ' + wolTxt + ', 천덕귀인은 ' + chunTxt + '입니다.' + (chunTxt === wolTxt ? ' 둘이 같은 글자라 한 글자만 들어와도 천덕과 월덕이 함께 작동합니다.' : ''));
+    paras.push('일간 ' + dsKo + '를 기준으로 보면 천을귀인은 ' + branchKoList(info.cheon) + '이고, 태극귀인은 ' + branchKoList(info.tae) + '입니다. 천을귀인은 막혔을 때 사람의 손을 빌려 길을 트는 가장 좋은 귀인이며, 태극귀인은 일의 처음과 끝이 뒤집히며 풀리도록 돕는 귀인입니다. 태어난 달 ' + mbKo + '을 기준으로 월덕귀인은 ' + wolTxt + ', 천덕귀인은 ' + chunTxt + '입니다.' + (chunTxt === wolTxt ? ' 둘이 같은 글자라 한 글자만 들어와도 천덕과 월덕이 함께 작동합니다.' : ''));
     var yHits = guinHits(info, yp.stem, yp.branch);
     if (yHits.length) {
-      paras.push(year + '년 ' + yKo + '(' + yHan + ')년은 해의 간지에서 ' + yHits.join('·') + '이 들어옵니다. 한 해의 큰 흐름이 막힐 때 누군가 먼저 손을 내미는 해라, 혼자 붙들고 있던 일을 밖으로 꺼내 도움을 청하기 좋습니다.');
+      paras.push(year + '년 ' + yKo + '년은 해의 간지에서 ' + yHits.join('·') + '이 들어옵니다. 한 해의 큰 흐름이 막힐 때 누군가 먼저 손을 내미는 해라, 혼자 붙들고 있던 일을 밖으로 꺼내 도움을 청하기 좋습니다.');
     } else {
-      paras.push(year + '년 ' + yKo + '(' + yHan + ')년은 해의 간지에 귀인이 크게 겹치지는 않습니다. 대신 해 안의 월건으로 들어오는 달에 귀인이 몰려 있어, 그 달을 골라 움직이는 편이 낫습니다.');
+      paras.push(year + '년 ' + yKo + '년은 해의 간지에 귀인이 크게 겹치지는 않습니다. 대신 해 안의 월건으로 들어오는 달에 귀인이 몰려 있어, 그 달을 골라 움직이는 편이 낫습니다.');
     }
     var hitMonths = mf.list.filter(function (x) { return x.guin && x.guin.length; });
     if (hitMonths.length) {
-      var listTxt = hitMonths.map(function (x) { return x.label + ' ' + x.ko + '(' + x.hanja + ')' + ' ' + x.guin.join('·'); }).join(', ');
+      var listTxt = hitMonths.map(function (x) { return x.label + ' ' + x.ko + ' ' + x.guin.join('·'); }).join(', ');
       paras.push('귀인이 들어오는 달은 ' + listTxt + '입니다. 이 달에는 부탁할 일, 면접, 계약처럼 사람의 손을 빌려야 하는 일을 먼저 잡으십시오.');
       var kinds = {};
       hitMonths.forEach(function (x) { x.guin.forEach(function (g) { kinds[g] = true; }); });
@@ -2823,7 +2842,7 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
       paras.push(year + '년 월건에는 귀인이 따로 크게 걸리지 않습니다. 귀인은 기다리기보다 내가 먼저 베푸는 태도로 만들면 좋습니다.');
     }
     var badB = CHUNG[yp.branch], wonB = WONJIN[yp.branch];
-    paras.push(year + '년 ' + BRANCH_KO[yp.branch] + '(' + BRANCH_HANJA[yp.branch] + ')년과 부딪히는 띠는 ' + ZODIAC_KO[badB] + ' 띠, 원진이 걸리는 띠는 ' + ZODIAC_KO[wonB] + ' 띠입니다. 이 띠의 사람과 큰돈이나 약속을 섞을 때는 말로만 하지 말고 글로 남기십시오. 반대로 ' + info.cheon.map(function (b) { return ZODIAC_KO[b] + ' 띠'; }).join('와 ') + ' 사람은 내 천을귀인을 타고나 막힐 때 도움을 주는 인연입니다.');
+    paras.push(year + '년 ' + BRANCH_KO[yp.branch] + '년과 부딪히는 띠는 ' + ZODIAC_KO[badB] + ' 띠, 원진이 걸리는 띠는 ' + ZODIAC_KO[wonB] + ' 띠입니다. 이 띠의 사람과 큰돈이나 약속을 섞을 때는 말로만 하지 말고 글로 남기십시오. 반대로 ' + info.cheon.map(function (b) { return ZODIAC_KO[b] + ' 띠'; }).join('와 ') + ' 사람은 내 천을귀인을 타고나 막힐 때 도움을 주는 인연입니다.');
     paras.push('방위는 용신 ' + elemTag(a.ys.yong) + '의 ' + DIR_BY_ELEM[a.ys.yong] + ', 희신 ' + elemTag(a.ys.hui) + '의 ' + josa(DIR_BY_ELEM[a.ys.hui], '이', '가') + ' 나를 돕습니다. 기신 ' + elemTag(a.ys.gi) + '의 ' + DIR_BY_ELEM[a.ys.gi] + '은 새 일을 벌일 때 피하는 편이 좋습니다.');
     paras.push('실천 팁: ' + ELEM_TIPS[a.ys.yong][0] + ' 귀인이 든 달에 받은 도움은 그 달 안에 꼭 갚으십시오. 그 한 번이 다음 귀인을 부릅니다.');
     return {
@@ -2841,8 +2860,8 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     var best = mf.list[mf.bestIdx], worst = mf.list[mf.worstIdx];
     return {
       kicker: '프리미엄 운세 · 27년 월별 그래프', title: '2027년 열두 달의 곡선',
-      chips: [['올해', mf.ko + '(' + mf.hanja + ')'], ['월건', '인월~축(丑)월 · 절입 기준'], ['가장 높은 달', best.label + ' ' + best.score + '점'], ['가장 낮은 달', worst.label + ' ' + worst.score + '점']],
-      paras: ['2027년을 입춘부터 다음 입춘까지 열두 월건(절입으로 나뉜 달의 간지)으로 나눠 점수를 그렸습니다. 점을 누르면 그 달의 간지와 까닭, 할 일과 피할 일이 펼쳐집니다. 봄부터 겨울까지 기세가 오르내리는 모습을 살펴, 중요한 일정을 놓기에 알맞은 달을 골라 보십시오.'],
+      chips: [['올해', mf.ko], ['월건', '인월~축월 · 절입 기준'], ['가장 높은 달', best.label + ' ' + best.score + '점'], ['가장 낮은 달', worst.label + ' ' + worst.score + '점']],
+      paras: ['2027년을 입춘부터 다음 입춘까지, 절입으로 나뉜 달의 간지인 열두 월건으로 나눠 점수를 그렸습니다. 점을 누르면 그 달의 간지와 까닭, 할 일과 피할 일이 펼쳐집니다. 봄부터 겨울까지 기세가 오르내리는 모습을 살펴, 중요한 일정을 놓기에 알맞은 달을 골라 보십시오.'],
       flow: mf
     };
   }
@@ -2856,9 +2875,9 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     var paras = [];
     var cntTxt = (a.tgCounts.편재 + a.tgCounts.정재 === 0) ? '타고난 여덟 글자에 편재와 정재가 직접 보이지 않고 지지 속에 깃들어 있습니다.' : ('타고난 여덟 글자에 편재 ' + a.tgCounts.편재 + '개, 정재 ' + a.tgCounts.정재 + '개가 있습니다.');
     paras.push(cntTxt + ' 재성은 돈과 성과를 맡는 글자로, 이 사주에서는 ' + (a.groupPower.재성 >= 15 ? '힘이 넉넉한 편이라 들어오는 돈을 모으는 데 강합니다.' : '힘이 옅은 편이라 새는 돈을 막는 습관이 먼저입니다.'));
-    paras.push('2027년 돈이 가장 잘 들어오는 달은 ' + peaks.map(function (x) { return monthTag(x, 'money'); }).join(', ') + ' 순입니다. ' + p0.label + ' ' + p0.ko + '(' + p0.hanja + ')월에는 ' + MONEY_REASON[p0.grp] + ', 들어오는 돈을 그대로 묶거나 새 수입원이 열리기에 좋습니다.');
+    paras.push('2027년 돈이 가장 잘 들어오는 달은 ' + peaks.map(function (x) { return monthTag(x, 'money'); }).join(', ') + ' 순입니다. ' + p0.label + ' ' + p0.ko + '에는 ' + MONEY_REASON[p0.grp] + ', 들어오는 돈을 그대로 묶거나 새 수입원이 열리기에 좋습니다.');
     if (p1) paras.push(p1.label + ' ' + p1.ko + '에도 ' + MONEY_REASON[p1.grp] + ', 큰 지출보다 모으는 데 힘을 실으면 남는 것이 있습니다.');
-    paras.push('조심할 달은 ' + lows.map(function (x) { return monthTag(x, 'money'); }).join(', ') + '입니다. ' + l0.label + ' ' + l0.ko + '(' + l0.hanja + ') 달은 ' + (l0.grp === '비겁' ? '겁재의 성향이 강해 지출이 새기 쉬우니 큰돈을 쓰거나 빌려주지 마십시오.' : '재물의 흐름이 무겁게 꺾이니 큰 계약은 한 달 미뤄 두십시오.') + (l1 ? ' ' + l1.label + ' ' + l1.ko + '(' + l1.hanja + ') 달도 씀씀이가 커지기 쉬우니 지갑을 닫는 연습이 필요합니다.' : ''));
+    paras.push('조심할 달은 ' + lows.map(function (x) { return monthTag(x, 'money'); }).join(', ') + '입니다. ' + l0.label + ' ' + l0.ko + '에는 ' + (l0.grp === '비겁' ? '겁재의 성향이 강해 지출이 새기 쉬우니 큰돈을 쓰거나 빌려주지 마십시오.' : '재물의 흐름이 무겁게 꺾이니 큰 계약은 한 달 미뤄 두십시오.') + (l1 ? ' ' + l1.label + ' ' + l1.ko + '도 씀씀이가 커지기 쉬우니 지갑을 닫는 연습이 필요합니다.' : ''));
     paras.push('큰돈을 쓰기보다 묶기 좋은 때는 ' + p0.label + ' 전후입니다. 새는 돈을 막으려면 수입이 들어오는 날 바로 쓸 돈과 모을 돈을 나누고, ' + l0.label + '에는 공동 지출이나 보증을 조건 글로 남기십시오.');
     return {
       kicker: '프리미엄 운세 · 27년 돈·투자 타이밍', title: '돈이 들어오는 달, 새는 달',
@@ -2877,10 +2896,10 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     var p0 = peaks[0], l0 = lows[1];
     var hasYeok = a.shinsal.some(function (s) { return s.id === 'yeokma'; });
     var paras = [];
-    paras.push('타고난 사주에서 역마(驛馬, 옮겨 다니며 재주를 살리는 신살)는 ' + (hasYeok ? '이미 들어 있어 옮기고 넓히는 일이 잘 맞습니다.' : '아직 없습니다. 움직임은 해와 달의 간지가 역마를 건드릴 때 들어옵니다.') + ' 인성은 ' + a.groupCounts.인성 + '개로, 문서와 계약, 공부의 바탕이 ' + (a.groupPower.인성 >= 20 ? '넉넉합니다.' : '옅은 편이니 서류를 꼼꼼히 챙겨야 합니다.'));
-    paras.push('2027년 이동과 문서에 유리한 달은 ' + peaks.map(function (x) { return monthTag(x, 'move'); }).join(', ') + ' 순입니다. ' + p0.label + ' ' + p0.ko + '(' + p0.hanja + ')월에는 ' + MOVE_REASON[p0.grp] + (p0.yeokma ? ' 역마까지 함께 움직이니 이사나 거처를 옮기는 때로 삼으십시오.' : ' 이직·계약·시험 중 하나를 골라 밀어붙이십시오.'));
+    paras.push('타고난 사주에서 옮겨 다니며 재주를 살리는 신살인 역마는 ' + (hasYeok ? '이미 들어 있어 옮기고 넓히는 일이 잘 맞습니다.' : '아직 없습니다. 움직임은 해와 달의 간지가 역마를 건드릴 때 들어옵니다.') + ' 인성은 ' + a.groupCounts.인성 + '개로, 문서와 계약, 공부의 바탕이 ' + (a.groupPower.인성 >= 20 ? '넉넉합니다.' : '옅은 편이니 서류를 꼼꼼히 챙겨야 합니다.'));
+    paras.push('2027년 이동과 문서에 유리한 달은 ' + peaks.map(function (x) { return monthTag(x, 'move'); }).join(', ') + ' 순입니다. ' + p0.label + ' ' + p0.ko + '에는 ' + MOVE_REASON[p0.grp] + (p0.yeokma ? ' 역마까지 함께 움직이니 이사나 거처를 옮기는 때로 삼으십시오.' : ' 이직·계약·시험 중 하나를 골라 밀어붙이십시오.'));
     if (peaks[1]) paras.push(peaks[1].label + ' ' + peaks[1].ko + '에도 ' + MOVE_REASON[peaks[1].grp] + ', 서류를 넣거나 면접을 보기 좋습니다.');
-    paras.push('피하면 좋은 달은 ' + lows.map(function (x) { return monthTag(x, 'move'); }).join(', ') + '입니다. ' + l0.label + ' ' + l0.ko + '(' + l0.hanja + ')에는 ' + (l0.iljiRel.indexOf('충') >= 0 ? '일지와 부딪히니 이사 날짜를 옮기거나 계약 조건을 다시 확인하십시오.' : '움직임이 무겁게 붙으니 큰일은 한 달 미루고 준비에 시간을 쓰십시오.'));
+    paras.push('피하면 좋은 달은 ' + lows.map(function (x) { return monthTag(x, 'move'); }).join(', ') + '입니다. ' + l0.label + ' ' + l0.ko + '에는 ' + (l0.iljiRel.indexOf('충') >= 0 ? '일지와 부딪히니 이사 날짜를 옮기거나 계약 조건을 다시 확인하십시오.' : '움직임이 무겁게 붙으니 큰일은 한 달 미루고 준비에 시간을 쓰십시오.'));
     paras.push('실천 팁: 계약서는 서명 전날 다시 읽고, 이사를 한다면 ' + p0.label + '을 기준으로 날짜를 잡으십시오.');
     return {
       kicker: '프리미엄 운세 · 27년 이사·이동·문서운', title: '옮기고 계약하기 좋은 달',
@@ -2900,9 +2919,10 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     var hasDohwa = a.shinsal.some(function (s) { return s.id === 'dohwa'; });
     var hasHong = a.shinsal.some(function (s) { return s.id === 'hongyeom'; });
     var paras = [];
-    paras.push('배우자궁인 일지 ' + BRANCH_KO[a.dayBranch] + '(' + BRANCH_HANJA[a.dayBranch] + ')' + (hasBatchim(BRANCH_KO[a.dayBranch]) ? '은 ' : '는 ') + a.dayBranchElem + '의 글자이고, 일간 ' + STEM_KO[a.dayStem] + '(' + STEM_HANJA[a.dayStem] + ')' + (hasBatchim(STEM_KO[a.dayStem]) ? '과' : '와') + ' 견주어 ' + josa(a.tgBranches[2], '이', '가') + ' 놓여 있습니다. 원국에 도화는 ' + (hasDohwa ? '있어 먼저 눈에 띄는 힘이 있고' : '없어 먼저 다가가기보다 시간을 두고 가까워지는 편이고') + ', 홍염은 ' + (hasHong ? '있어 표정과 말투에 사람을 끄는 열기가 있습니다.' : '없어 감정을 겉으로 크게 드러내지 않습니다.'));
-    paras.push('2027년 마음이 소통하기 좋은 달은 ' + peaks.map(function (x) { return x.label + ' ' + x.ko + '(' + x.hanja + ') ' + x.love + '점'; }).join(', ') + ' 순입니다. ' + p0.label + '에는 ' + LOVE_REASON[p0.grp] + (p0.dohwa || p0.hong ? ' 도화와 홍염이 함께 비치니 새 인연이 생기거나 오래된 사이가 다시 달아오르기 좋습니다.' : ' 마음에 둔 말이 있다면 꺼내 보기 좋습니다.'));
-    if (peaks[1]) paras.push(peaks[1].label + ' ' + peaks[1].ko + '(' + peaks[1].hanja + ')에도 ' + LOVE_REASON[peaks[1].grp] + ', 약속이나 고백을 잡기 좋습니다.');
+    var dayBfC = BRANCH_FULL[a.dayBranch], stemBfC = STEM_FULL[a.dayStem];
+    paras.push('배우자궁인 일지 ' + dayBfC + (hasBatchim(dayBfC) ? '은 ' : '는 ') + a.dayBranchElem + '의 글자이고, 일간 ' + stemBfC + (hasBatchim(stemBfC) ? '과' : '와') + ' 견주어 ' + josa(a.tgBranches[2], '이', '가') + ' 놓여 있습니다. 원국에 도화는 ' + (hasDohwa ? '있어 먼저 눈에 띄는 힘이 있고' : '없어 먼저 다가가기보다 시간을 두고 가까워지는 편이고') + ', 홍염은 ' + (hasHong ? '있어 표정과 말투에 사람을 끄는 열기가 있습니다.' : '없어 감정을 겉으로 크게 드러내지 않습니다.'));
+    paras.push('2027년 마음이 소통하기 좋은 달은 ' + peaks.map(function (x) { return x.label + ' ' + x.ko + ' ' + x.love + '점'; }).join(', ') + ' 순입니다. ' + p0.label + '에는 ' + LOVE_REASON[p0.grp] + (p0.dohwa || p0.hong ? ' 도화와 홍염이 함께 비치니 새 인연이 생기거나 오래된 사이가 다시 달아오르기 좋습니다.' : ' 마음에 둔 말이 있다면 꺼내 보기 좋습니다.'));
+    if (peaks[1]) paras.push(peaks[1].label + ' ' + peaks[1].ko + '에도 ' + LOVE_REASON[peaks[1].grp] + ', 약속이나 고백을 잡기 좋습니다.');
     paras.push('갈등을 조심할 달은 ' + lows.map(function (x) { return x.label + ' ' + x.ko + ' ' + x.love + '점'; }).join(', ') + '입니다. ' + l0.label + '에는 ' + (l0.iljiRel.indexOf('충') >= 0 ? '일지와 부딪히니 말이 날카로워지기 쉽습니다. 한 박자 늦춰 말하십시오.' : (l0.iljiRel.indexOf('원진') >= 0 ? '원진이 걸려 서운한 말이 오가기 쉬우니 쌓아 두지 말고 그때그때 짧게 푸십시오.' : '감정이 가라앉기 쉬우니 서운함을 혼자 삭이지 말고 말로 꺼내십시오.')));
     paras.push('실천 팁: 좋은 달에는 먼저 안부를 보내고, 조심할 달에는 상대의 말을 끝까지 들은 뒤 대답하십시오.');
     return {
@@ -3023,7 +3043,7 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     paras.push(p1);
     var p2 = '용신은 ' + elemTag(ys.yong) + ', 희신은 ' + elemTag(ys.hui) + ', 기신은 ' + elemTag(ys.gi) + '입니다. ' + joohuSentence(a) +
       (a.rels.all.length ? ' 원국에서는 ' + relPhraseList(a, 3).join(', ') + '의 관계가 눈에 띄니, 그 부분에서 오는 마찰을 미리 살피는 것이 좋습니다.' : ' 원국에 크게 부딪히는 합충이 적어 비교적 잔잔한 흐름을 타고 있습니다.') +
-      (a.gongmang.natal.length ? ' ' + a.gongmang.natal.map(function (g) { return POS_KO[g.pos]; }).join('·') + '가 공망(' + a.gongmang.label + ')에 들어, 그 글자에 기댄 계획은 실속이 옅을 수 있습니다.' : '');
+      (a.gongmang.natal.length ? ' ' + a.gongmang.natal.map(function (g) { return POS_KO[g.pos]; }).join('·') + '가 공망인 ' + a.gongmang.label + '에 들어, 그 글자에 기댄 계획은 실속이 옅을 수 있습니다.' : '');
     paras.push(p2);
 
     var minds = [
@@ -3032,9 +3052,9 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
       SUPP_MIND_YONG[ys.yong]
     ];
     var cautions = [SUPP_CAUT_GI[ys.gi]];
-    if (a.rels.chung.length) cautions.push('충(부딪히는 관계)이 있는 곳에서는 일정 변경과 말다툼을 조심하십시오. 약속은 글로 남기고 한 박자 늦추십시오.');
-    else if (a.rels.hyeong.length || a.rels.jahyeong.length) cautions.push('형(서로 견제하는 관계)이 걸린 곳에서는 고집이 부딪히기 쉬우니, 한 번은 상대의 말을 끝까지 들으십시오.');
-    else if (a.rels.wonjin.length) cautions.push('원진(서운함이 쌓이는 관계)이 있어 가까운 사람일수록 말을 아껴야 합니다. 서운함은 그때그때 짧게 푸십시오.');
+    if (a.rels.chung.length) cautions.push('서로 부딪히는 충이 있는 곳에서는 일정 변경과 말다툼을 조심하십시오. 약속은 글로 남기고 한 박자 늦추십시오.');
+    else if (a.rels.hyeong.length || a.rels.jahyeong.length) cautions.push('서로 견제하는 형이 걸린 곳에서는 고집이 부딪히기 쉬우니, 한 번은 상대의 말을 끝까지 들으십시오.');
+    else if (a.rels.wonjin.length) cautions.push('서운함이 쌓이는 원진이 있어 가까운 사람일수록 말을 아껴야 합니다. 서운함은 그때그때 짧게 푸십시오.');
     else if (a.gongmang.natal.length) cautions.push('공망에 든 글자와 얽힌 일은 겉으로 잘 보여도 실속이 옅습니다. 큰돈과 약속은 한 번 더 확인하십시오.');
     else cautions.push('원국에 크게 부딪히는 관계가 적으니, 안일하게 흐르지 않도록 매달 점검할 일 하나를 정하십시오.');
     if (a.shinsal.length && SHINSAL_BY_ID[a.shinsal[0].id]) cautions.push(SHINSAL_BY_ID[a.shinsal[0].id].caution);
@@ -3044,7 +3064,7 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     var tips = [
       ELEM_TIPS[ys.yong][0],
       ELEM_TIPS[ys.yong][1],
-      '넘치는 ' + elemTag(maxE) + '을 덜어 내려면 ' + BODY_CARE[maxE]
+      '넘치는 ' + eTagEul(maxE) + ' 덜어 내려면 ' + BODY_CARE[maxE]
     ];
     return {
       kicker: '사주 살펴보기 · 보완할 점', title: '마음가짐과 주의할 행동',
