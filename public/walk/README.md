@@ -101,3 +101,14 @@ python3 tools/demo.py            # 1280×720 데모 영상 녹화
 - **애니메이션**: 풀·꽃은 셰이더 살랑임(±1.7px)·반짝임이고 개별 잎이 흔들리는 프레임 애니메이션이 아니다. 소리는 없다.
 - **성능**: 헤드리스 SwiftShader로만 측정했다. 실기기 GPU fps·iOS Safari·메모리(텍스처 약 2MB 압축 / GPU ~35MB) 실측 미확인.
 - **Render Free**: 자동 배포가 꺼져 있어 이후 수정은 대시보드 Manual Deploy가 필요하다(10분 핑 예약 작업은 그대로 동작).
+
+## v3.1 (2027-01-02) — 조이스틱 판 터치 겹침 수정 (`css/app.css`)
+
+- **증상**: 왼쪽 아래 투명한 조이스틱 판 `#joyZone`(178×186, z-index 12)이 `pointer-events: auto` 라 조이스틱 원(104px) 바깥의 판 영역에서 시작한 터치·스와이프·핀치를 plate가 먼저 먹었다(모바일에서 왼쪽 아래 터치·핀치가 씹힘).
+- **수정**(CSS만, JS·렌더 코드 무수정): `#joyZone { pointer-events: none; }` + `#joy { pointer-events: auto; touch-action: none; }`. 조이스틱 이벤트는 `#joy`에서 버블되어 기존 `joyZone` 의 `pointerdown/move/up` 핸들러와 `setPointerCapture(joyZone)` 가 그대로 동작한다. `dragStart` 의 `closest('#joyZone, .dock-btn')` 제외도 그대로 유효(조이스틱 원 위 터치는 궤도 드래그·핀치에 들어가지 않음).
+- **검증** `tools/touch_gate.py` → **18/18 PASS** (`tools/touch_gate_report.json`, 세로 393×852 · 가로 844×390, CDP `Input.dispatchTouchEvent` 실제 터치):
+  - `#joyZone` computed `pointer-events: none`, `#joy` `auto`; 판 빈 모서리 `elementFromPoint` = `canvas#stage`(조이스틱·판 아님), 조이스틱 원 중심 = `#joy`.
+  - 조이스틱 터치 드래그 → `joyX/joyY 0.68·0.68`·knob on·걷기(`charX/Y` 이동·`walk 1`) → 손 뗌 → `joyX/Y 0`·off·`walk` 감쇠.
+  - 판 빈 모서리에서 터치 스와이프 → 월드 궤도 회전(`orbitTarget 0→1.16`, 조이스틱 미작동) / 판 모서리에서 시작한 두 손가락 핀치 → `zoomUser 1→2.6`(오므리기 2.6→1).
+  - `#btnView`·`#btnCenter` 탭 정상, 캔버스 한 손가락 드래그 → `tilt 0→−216`(기존 동작 유지), 콘솔·페이지 에러 0 · 실패 응답 0 · 외부 요청 0.
+- **회귀**: 기존 `tools/inputtest.py`(조이스틱·드래그·휠·칩) · `tools/pinchtest.py`(핀치 아웃 2.6·인 0.62) · `tools/dragtest2.py` · `tools/walktest.py` 모두 정상.
