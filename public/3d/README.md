@@ -195,3 +195,17 @@ tools/                make_face.py · verify.py · video.py · make_outfits.py �
   - 검증(CDP `Input.dispatchTouchEvent` 두 손가락): distTarget 6.0 → 핀치 아웃(벌리기) 1.895(가까워짐, dist 1.898까지 추종) → 핀치 인(모으기) 6.0(멀어짐, dist 5.997), 반복 시 0.8 / 12.5 상한 유지, 핀치 중 yaw 변화 0.05→0.05, 화면 아래(옛 조이스틱 판 자리) 핀치도 6.0→4.571.
 - **회귀**: `tools/verify.py` **53/53 PASS** (콘솔/페이지 에러 0).
 - **배포**: GitHub `spbagggg-boop/nook` main 커밋(아래 보고) → Render Manual Deploy.
+
+## 7.2차 (2027-01-02 오전 KST) — AudioContext 자동재생 차단 경고 제거 (첫 제스처 뒤에만 생성)
+
+- **증상**: 로딩 직후 `The AudioContext was not allowed to start. It must be resumed (or created) after a user gesture on the page.` 경고가 반복(실측 14~20회)되고 `ctxState: suspended`였다.
+- **원인**: `boot()` 이 끝나자마자 `audio.playScene('meadow')` 가 `new AudioContext()` 를 만들고, `_amb_meadow` 가 소스 15개(루프 3·LFO 6·패드 3 등)를 한꺼번에 `start()` 해서 그 하나하나가 차단 경고를 찍었다.
+- **수정** (`js/audio.js` + `js/main.js`, 렌더·그래픽 코드 무수정):
+  - `NookAudio` 에 `unlocked`·`want` 추가. `ensure()` 는 `unlocked` 전에는 `null` 을 돌려주고 **AudioContext 를 새로 만들지 않는다**. `playScene(name)` 은 제스처 전이면 `want`·`scene` 만 기억하고 앰비언스를 만들지 않는다.
+  - `resume()` 이 `unlocked = true` → `ensure()` → `ctx.resume()` → 쌓여 있던 `want` 장면을 `playScene` 으로 시작한다. `ui()`·`step()` 은 `_touch()`→`ensure()` 가 false 라 제스처 전엔 조용히 무시(프레임마다 재시도 없음).
+  - `main.js` `boot()` 에서 `pointerdown`·`touchstart`·`keydown`·`click` 을 window capture 리스너로 한 번만 받아 `audio.resume()` 호출(첫 제스처에서 리스너 해제). 버튼·게이트·휠·핀치 핸들러의 기존 `audio.resume()` 도 그대로 둔다.
+  - `getState().audio` 에 `unlocked`·`want`·`playing` 추가(기존 키 유지).
+- **검증** `tools/audio_gate.py` → **18/18 PASS** (`tools/audio_gate_report.json`). 헤드리스 Chromium 은 자동재생 정책을 강제하지 않아, 페이지보다 먼저 주입한 래퍼가 `navigator.userActivation` 전의 `AudioContext` 생성·`resume()` 을 라이브와 같은 경고로 기록한다.
+  - 로딩 직후(1.5초치 프레임 진행 포함): 생성 0 · 경고 0 · `started=false` · `ctxState='none'` · `want=scene='meadow'`.
+  - 첫 제스처 = 화면 터치 / 키보드 W / `#btnMute` 탭 각각: 생성 1 · 경고 0 · `ctxState='running'` · 앰비언스 재생 · 이후 UI 차임·발소리·방 진입(`수 · 빗소리`)·초원 복귀·음소거 토글 정상.
+- **회귀**: `tools/verify.py` **53/53**, `tools/mobile_layout.py` **48/48**, `tools/mobile_touch.py` **92/92** PASS.
