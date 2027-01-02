@@ -71,11 +71,14 @@ body.loading #hint { opacity: 0; }
   display: flex; align-items: flex-end; justify-content: flex-start;
   padding: 0 0 calc(14px + env(safe-area-inset-bottom, 0px)) 18px;
   touch-action: none; transition: opacity 0.35s ease; opacity: 0.62;
+  /* v3.1: 투명한 178×186 판이 왼쪽 아래 터치·핀치를 가로채지 않게 판은 통과시키고 조이스틱 원(#joy)만 받는다 */
+  pointer-events: none;
 }
 #joyZone.active { opacity: 1; }
 body.loading #joyZone { opacity: 0; }
 #joy {
   position: relative; width: 104px; height: 104px; border-radius: 50%;
+  pointer-events: auto; touch-action: none;
   background: radial-gradient(circle at 50% 40%, rgba(130, 172, 255, 0.2), rgba(7, 15, 34, 0.46) 72%);
   border: 1px solid rgba(190, 215, 255, 0.3);
   box-shadow: inset 0 0 26px rgba(94, 146, 255, 0.18), 0 8px 20px rgba(0, 0, 0, 0.36);
