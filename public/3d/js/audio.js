@@ -12,6 +12,8 @@ export class NookAudio {
     this.amb = null;
     this.bufs = {};
     this.started = false;
+    this.unlocked = false;   // 첫 사용자 제스처를 받기 전에는 false — AudioContext를 만들지 않는다
+    this.want = null;        // 마지막으로 요청된 장면 (제스처 전이면 첫 제스처 때 시작)
     this.chimeCount = 0;
     this.stepCount = 0;
   }
@@ -21,6 +23,8 @@ export class NookAudio {
       if (this.ctx.state === 'suspended') { try { this.ctx.resume(); } catch (e) { /* noop */ } }
       return true;
     }
+    // 자동재생 차단 경고 방지: 사용자 제스처(resume) 전에는 AudioContext를 새로 만들지 않는다
+    if (!this.unlocked) return false;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
     try { this.ctx = new AC(); } catch (e) { return false; }
@@ -31,9 +35,13 @@ export class NookAudio {
     return true;
   }
 
+  /* 첫 사용자 제스처(pointerdown·touchstart·keydown·click) 핸들러에서만 부른다.
+     제스처 전에 쌓여 있던 장면(want)은 여기서 처음 시작된다. */
   resume() {
+    this.unlocked = true;
     if (!this.ensure()) return;
     if (this.ctx.state === 'suspended') { try { this.ctx.resume(); } catch (e) { /* noop */ } }
+    if (this.want && (!this.amb || this.scene !== this.want)) this.playScene(this.want);
   }
 
   setMuted(m) {
@@ -135,8 +143,11 @@ export class NookAudio {
 
   /* ───────────────────────── 장면 전환 ───────────────────────── */
   playScene(name) {
-    if (!this.ensure()) return;
-    if (this.scene === name && this.amb) return;
+    this.want = name;
+    this.scene = name;
+    // 아직 사용자 제스처가 없으면 기억만 해 둔다 — resume()이 첫 제스처에서 시작한다
+    if (!this.unlocked || !this.ensure()) return;
+    if (this.amb && this.amb.scene === name) return;
     if (this.amb) { this.amb.stop(); this.amb = null; }
     this.scene = name;
     const bus = this._bus();
@@ -155,6 +166,7 @@ export class NookAudio {
       try { fn.call(this, B); } catch (e) { /* 오디오 빌드 실패는 화면을 막지 않는다 */ }
     }
     this.amb = this._finish(bus, nodes, timers);
+    this.amb.scene = name;
   }
 
   _amb_meadow(B) {
@@ -351,7 +363,10 @@ export class NookAudio {
   getState() {
     return {
       started: this.started,
+      unlocked: this.unlocked,
+      want: this.want,
       ctxState: this.ctx ? this.ctx.state : 'none',
+      playing: !!this.amb,
       muted: this.muted,
       scene: this.scene,
       label: SCENE_LABEL[this.scene] || '',
