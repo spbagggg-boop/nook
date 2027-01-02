@@ -96,7 +96,7 @@ async function boot() {
 
   // 4) 실제 .glb 캐릭터
   char = new Character();
-  const info = await char.load('assets/nook_char_moves.glb', (p) => {
+  const info = await char.load('assets/nook_doll_moves.glb', (p) => {
     if (el.ldFill) el.ldFill.style.width = (48 + p * 44).toFixed(0) + '%';
   });
   world.scene.add(char.root);

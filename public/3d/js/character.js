@@ -1,6 +1,8 @@
-/* Nook 3D · 스키닝 GLB 캐릭터 (사용자가 Blender rig_walk.py 로 뽑은 nook_char_rigged.glb · Outfit #10)
- *   — 실제 뼈대(NookRig 21본) + Walk 클립을 THREE.AnimationMixer 로 재생하고,
- *     같은 3패스(뒷면/깊이/앞면) 셰이더를 SkinnedMesh 로 입힌다. 얼굴 데칼은 얼굴 정점의 skinIndex/skinWeight 을 물려받아 같은 스켈레톤에 묶는다. */
+/* Nook 3D · 스키닝 GLB 캐릭터 (인형 캐릭터 nook_doll_moves.glb · NookRig 23본 · Greet/Idle/Walk)
+ *   — 실제 뼈대 + Greet/Idle/Walk 클립을 THREE.AnimationMixer 로 재생하고,
+ *     같은 3패스(뒷면/깊이/앞면) 셰이더를 SkinnedMesh 로 입힌다.
+ *   — 인형 캐릭터는 자기 아틀라스(날개·얼굴·허니블론드 헤어 포함)를 GLB 안에 그대로 갖고 있어서 그것을 쓴다.
+ *     이전 판초 캐릭터(nook_char_moves.glb)만 예전 경로(고정 아틀라스 + 2D 얼굴 데칼)를 탄다. */
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/jsm/loaders/GLTFLoader.js';
 import { buildFaceDecal } from './face.js';
@@ -287,18 +289,25 @@ export class Character {
       if (onProgress && e.total) onProgress(e.loaded / e.total);
     }, rej));
     const model = gltf.scene;
+    // 예전 판초 캐릭터(nook_char_moves.glb)만 고정 아틀라스 덮어쓰기 + 2D 얼굴 데칼을 쓴다.
+    // 인형 캐릭터(nook_doll_moves.glb)는 GLB에 든 자기 아틀라스(atlas_patched)를 그대로 쓰고, 얼굴은 텍스처에 이미 있다.
+    const legacy = /nook_char_moves\.glb(\?|$)/.test(url);
     let meshes = 0, triangles = 0, vertices = 0, computedNormals = false, weldedRecomputed = false;
     const targets = [];
     model.traverse((o) => { if (o.isMesh) targets.push(o); });
+    let embeddedMap = null;
+    for (const o of targets) { if (!embeddedMap && o.material && o.material.map) embeddedMap = o.material.map; }
     const T = this.translucent;
-    // 아틀라스 덮어쓰기 — GLB 원본은 그대로, 얼굴 UV 섬만 따뜻한 아이보리로 재도장한 PNG(점눈·먹칠 제거)
+    // 아틀라스: 이전 캐릭터는 얼굴 UV 섬만 아이보리로 재도장한 PNG로 덮어쓰고, 인형은 GLB 자체 텍스처를 쓴다
     const texLoader = new THREE.TextureLoader();
-    const atlasTex = await texLoader.loadAsync('assets/nook_outfit10_atlas_fixed.png');
-    atlasTex.flipY = false;
-    atlasTex.colorSpace = THREE.SRGBColorSpace;
-    atlasTex.anisotropy = 8;
-    atlasTex.minFilter = THREE.LinearMipmapLinearFilter;
-    atlasTex.magFilter = THREE.LinearFilter;
+    const atlasTex = legacy ? await texLoader.loadAsync('assets/nook_outfit10_atlas_fixed.png') : embeddedMap;
+    if (atlasTex) {
+      atlasTex.flipY = false;
+      atlasTex.colorSpace = THREE.SRGBColorSpace;
+      atlasTex.anisotropy = 8;
+      atlasTex.minFilter = THREE.LinearMipmapLinearFilter;
+      atlasTex.magFilter = THREE.LinearFilter;
+    }
     this.atlasTex = atlasTex;
     for (const o of targets) {
       meshes++;
@@ -372,26 +381,29 @@ export class Character {
     this.model = model;
     this.anim.add(model);
 
-    // ── 얼굴 데칼 레이어: 1024px 얼굴 그림(assets/nook_face.png)을 얼굴 앞면 곡면 패치에 얹는다 ──
-    const faceTex = await texLoader.loadAsync('assets/nook_face.png');
-    faceTex.flipY = false;                       // glTF UV 관례 (v=0 = 이미지 위)
-    faceTex.colorSpace = THREE.SRGBColorSpace;
-    faceTex.anisotropy = 8;
-    faceTex.generateMipmaps = true;
-    faceTex.minFilter = THREE.LinearMipmapLinearFilter;
-    faceTex.magFilter = THREE.LinearFilter;
-    const decal = buildFaceDecal(this.uniforms);
-    decal.mat.map = faceTex;
-    decal.mat.needsUpdate = true;
-    model.updateMatrixWorld(true);
-    let decalSkin = null;
-    if (this.skinned && this.mainSkinned) {
-      // 얼굴 정점의 스킨 가중치를 그대로 물려받은 SkinnedMesh → Head/Neck 뼈가 움직여도 얼굴 표면에 정확히 붙는다
-      decalSkin = skinDecalToSkeleton(decal.mesh, this.mainSkinned.geometry, this.skeleton);
-      if (decalSkin) { decal.mesh = decalSkin.mesh; decal.skinned = true; this.decalNear = decalSkin.nearIdx; }
-      else model.add(decal.mesh);
-    } else model.add(decal.mesh);
-    if (decalSkin) model.add(decal.mesh);
+    // ── 얼굴 데칼 레이어(이전 판초 캐릭터 전용): 1024px 얼굴 그림(assets/nook_face.png)을 얼굴 앞면 곡면 패치에 얹는다 ──
+    //    인형 캐릭터는 얼굴(큰 갈색 눈·진한 속눈썹·주근깨·발그레 볼)이 GLB 아틀라스에 들어 있어 데칼을 얹지 않는다.
+    let faceTex = null, decal = null, decalSkin = null;
+    if (legacy) {
+      faceTex = await texLoader.loadAsync('assets/nook_face.png');
+      faceTex.flipY = false;                       // glTF UV 관례 (v=0 = 이미지 위)
+      faceTex.colorSpace = THREE.SRGBColorSpace;
+      faceTex.anisotropy = 8;
+      faceTex.generateMipmaps = true;
+      faceTex.minFilter = THREE.LinearMipmapLinearFilter;
+      faceTex.magFilter = THREE.LinearFilter;
+      decal = buildFaceDecal(this.uniforms);
+      decal.mat.map = faceTex;
+      decal.mat.needsUpdate = true;
+      model.updateMatrixWorld(true);
+      if (this.skinned && this.mainSkinned) {
+        // 얼굴 정점의 스킨 가중치를 그대로 물려받은 SkinnedMesh → Head/Neck 뼈가 움직여도 얼굴 표면에 정확히 붙는다
+        decalSkin = skinDecalToSkeleton(decal.mesh, this.mainSkinned.geometry, this.skeleton);
+        if (decalSkin) { decal.mesh = decalSkin.mesh; decal.skinned = true; this.decalNear = decalSkin.nearIdx; }
+        else model.add(decal.mesh);
+      } else model.add(decal.mesh);
+      if (decalSkin) model.add(decal.mesh);
+    }
     this.decal = decal;
 
     // ── 리그: 스켈레톤·본 이름·정지 자세 기록 + Walk 클립 AnimationMixer ──
@@ -465,17 +477,17 @@ export class Character {
       frontYawFix: 0,
       front: '+Z (눈·얼굴이 +Z에서 보임, 등 별장식은 -Z)',
       box: { min: box.min.toArray().map((v) => +v.toFixed(3)), max: box.max.toArray().map((v) => +v.toFixed(3)) },
-      atlas: 'assets/nook_outfit10_atlas_fixed.png',
+      atlas: legacy ? 'assets/nook_outfit10_atlas_fixed.png' : 'embedded GLB baseColor texture (atlas_patched)',
       translucent: { ...this.translucent, passes: 3 },
-      faceDecal: {
+      faceDecal: decal ? {
         ...decal.info, textureSize: faceTex.image ? [faceTex.image.width, faceTex.image.height] : null,
         skinned: !!decalSkin, skinBound: !!decalSkin, faceVerts: decalSkin ? decalSkin.faceVerts : 0,
-      },
+      } : { name: null, texture: null, skinned: false, skinBound: false, faceVerts: 0, note: 'none — 얼굴은 GLB 아틀라스에 포함' },
       rig: {
         skinned: this.skinned, skeleton: this.skinned ? 'NookRig' : null, bones: boneNames.length, boneNames,
         clips: clipNames, clip: clipInfo, normals: weldedRecomputed ? 'welded-recomputed' : 'source',
         passes: 'front+back+depth = 3 SkinnedMesh (same skeleton)',
-        decal: decalSkin ? `SkinnedMesh · ${decalSkin.faceVerts} face verts weight-copied` : 'plain mesh',
+        decal: decalSkin ? `SkinnedMesh · ${decalSkin.faceVerts} face verts weight-copied` : (legacy ? 'plain mesh' : 'none (doll face in GLB atlas)'),
         hairAlt: `attached to ${this.hairGroupParent || 'model'}`,
       },
       hairMask: { ...(this.hairInfo || {}), styles: HAIR_NAMES, alt: 'procedural-3d-hair (1..7)' },
@@ -785,7 +797,7 @@ export class Character {
 
   state() {
     const deg = {};
-    for (const n of ['UpperLeg.L', 'UpperLeg.R', 'LowerLeg.L', 'LowerLeg.R', 'Foot.L', 'Foot.R', 'UpperArm.L', 'UpperArm.R', 'LowerArm.R', 'Hand.R', 'Cape.L', 'Cape.R', 'Head', 'Spine', 'Chest']) deg[n] = this._boneDeg(n);
+    for (const n of ['UpperLeg.L', 'UpperLeg.R', 'LowerLeg.L', 'LowerLeg.R', 'Foot.L', 'Foot.R', 'UpperArm.L', 'UpperArm.R', 'LowerArm.R', 'Hand.R', 'Cape.L', 'Cape.R', 'WingUpper.L', 'WingLower.L', 'WingUpper.R', 'WingLower.R', 'Head', 'Spine', 'Chest']) deg[n] = this._boneDeg(n);
     const fp = (n) => {
       const b = this._bone(n);
       if (!b) return null;
