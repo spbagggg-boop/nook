@@ -986,3 +986,94 @@ body[data-detail] #totalHub { opacity: 0; visibility: hidden; pointer-events: no
 .prem-item.on .mi-txt b { color: #fff3da; }
 .prem-item:focus-visible { outline: 1px solid rgba(255, 250, 235, .85); outline-offset: -2px; }
 .prem-item i { font-style: normal; font-size: 15px; line-height: 1; color: rgba(230, 198, 144, .7); pointer-events: none; }
+
+/* =========================================================
+   첫 화면 성별 토글(남 · 여) · 일간 궁합 — 천간 + 지지(일주 60갑자) 종합
+   ========================================================= */
+.frow-gender { gap: 6px; }
+.fgender { display: flex; gap: 8px; width: 100%; }
+.fg-btn {
+  flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid rgba(224, 238, 250, .32); background: rgba(8, 16, 32, .28);
+  color: rgba(247, 245, 238, .82); font-family: inherit; font-size: 15px; font-weight: 380; letter-spacing: .14em;
+  cursor: pointer; text-shadow: 0 1px 8px rgba(0, 4, 14, .55);
+  transition: background-color .2s ease, border-color .2s ease, color .2s ease;
+}
+.fg-btn[aria-pressed="true"] {
+  border-color: rgba(230, 198, 144, .62); background: rgba(232, 191, 122, .18); color: #fff3da;
+  box-shadow: 0 0 18px rgba(232, 191, 122, .16);
+}
+.fg-btn:active { background: rgba(232, 191, 122, .24); }
+.fg-btn:focus-visible { outline: 1px solid rgba(255, 250, 235, .85); outline-offset: 2px; }
+
+.cp-pick {
+  margin: 4px 0 12px; padding: 12px 12px 11px;
+  border: 1px solid var(--hair); border-radius: 16px; background: rgba(8, 16, 32, .34);
+}
+.cp-lab { margin: 0 0 7px; font-size: 11px; font-weight: 540; letter-spacing: .16em; color: rgba(230, 198, 144, .94); }
+.cp-chips { display: grid; gap: 4px; margin-bottom: 5px; }
+.cp-stems { grid-template-columns: repeat(10, 1fr); }
+.cp-branches { grid-template-columns: repeat(6, 1fr); }
+.cp-chip {
+  min-width: 0; height: 38px; padding: 0 2px; border-radius: 999px;
+  border: 1px solid rgba(190, 216, 236, .26); background: rgba(10, 18, 38, .5);
+  color: rgba(244, 242, 236, .84); font-family: inherit; font-size: 13.5px; font-weight: 420; letter-spacing: .01em;
+  cursor: pointer; text-shadow: 0 1px 3px rgba(0, 4, 14, .5);
+  transition: background-color .16s ease, border-color .16s ease;
+}
+.cp-chip.on { border-color: rgba(230, 198, 144, .68); background: rgba(232, 191, 122, .2); color: #fff3da; }
+.cp-chip:disabled { opacity: .26; cursor: default; }
+.cp-chip:focus-visible { outline: 1px solid rgba(255, 250, 235, .85); outline-offset: 2px; }
+.cp-birth { display: flex; align-items: center; gap: 7px; margin-top: 5px; }
+.cp-birth-lab { flex: 0 0 auto; font-size: 11px; letter-spacing: .06em; color: rgba(244, 242, 236, .74); }
+.cp-date {
+  flex: 1 1 auto; min-width: 0; height: 40px; padding: 0 9px; border-radius: 12px;
+  border: 1px solid rgba(190, 216, 236, .28); background: rgba(6, 12, 26, .42);
+  color: #f7f5ee; font-family: inherit; font-size: 13px; color-scheme: dark;
+}
+.cp-go {
+  flex: 0 0 auto; height: 40px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid rgba(230, 198, 144, .56); background: rgba(232, 191, 122, .14);
+  color: #fff3da; font-family: inherit; font-size: 12.5px; letter-spacing: .05em; cursor: pointer;
+}
+.cp-go:active { background: rgba(232, 191, 122, .24); }
+.cp-go:focus-visible { outline: 1px solid rgba(255, 250, 235, .85); outline-offset: 2px; }
+.cp-result { margin-top: 4px; }
+.cp-head { margin-bottom: 2px; }
+.cp-pair {
+  margin: 0 0 3px; font-size: 22px; font-weight: 340; letter-spacing: .04em; color: #fff6e4;
+  text-shadow: 0 1px 2px rgba(0, 4, 14, .55), 0 2px 12px rgba(0, 4, 14, .45);
+}
+.cp-pair i { font-style: normal; opacity: .55; margin: 0 4px; font-size: 15px; }
+.cp-score { margin: 0 0 8px; font-size: 14.5px; font-weight: 400; color: rgba(244, 242, 236, .92); letter-spacing: .02em; }
+.cp-score b { font-size: 30px; font-weight: 360; color: #fff3da; letter-spacing: -.01em; margin-right: 2px; font-variant-numeric: tabular-nums; }
+.cp-score span { opacity: .5; margin: 0 7px; }
+.cp-result .sec-head { letter-spacing: .07em; font-size: 12.5px; }
+.cp-rank .cp-ritem { display: inline-flex; max-width: 100%; }
+.cp-rbtn {
+  display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; padding: 5px 10px 6px;
+  border: 1px solid var(--hair); border-radius: 999px; background: rgba(8, 16, 32, .28);
+  font-family: inherit; cursor: pointer; color: inherit; text-align: left;
+}
+.cp-rbtn b { font-size: 13.5px; font-weight: 430; letter-spacing: .01em; color: #fff6e2; white-space: nowrap; }
+.cp-rbtn em { font-style: normal; font-size: 10.5px; font-weight: 460; letter-spacing: .03em; color: rgba(232, 203, 150, .96); }
+.cp-rbtn i { font-style: normal; font-size: 11px; font-weight: 430; color: rgba(244, 242, 236, .64); font-variant-numeric: tabular-nums; }
+.cp-rbtn.top { border-color: rgba(230, 198, 144, .55); background: rgba(232, 191, 122, .12); }
+.cp-rbtn:active { background: rgba(232, 191, 122, .2); }
+.cp-rbtn:focus-visible { outline: 1px solid rgba(255, 250, 235, .85); outline-offset: 2px; }
+.cp-rank-low .cp-rbtn { border-color: rgba(190, 216, 236, .24); }
+.cp-low-head { margin-top: 13px; }
+
+@media (max-height: 600px) {
+  .cover-stack { padding-bottom: 12px; }
+  .wordmark { font-size: 34px; margin-bottom: 4px; }
+  .cov-date { font-size: 13px; margin-bottom: 8px; }
+  .cov-form { gap: 6px; margin: 0 0 8px; }
+  .flabel { font-size: 10px; letter-spacing: .16em; }
+  .flabel em { font-size: 9px; }
+  select.fsel { font-size: 15px; padding: 2px 18px 4px 0; }
+  .finput { font-size: 15px; padding: 2px 0 4px; }
+  .fgender { gap: 6px; }
+  .fg-btn { min-height: 40px; font-size: 14px; }
+  .cp-chip { height: 36px; }
+}
