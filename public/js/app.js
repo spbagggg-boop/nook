@@ -15,7 +15,7 @@
     screen: 'cover', page: 0, profile: null,
     res: null, analyze: null, fortune: null, stats: null, ilgan: null, tendency: null, deep: null, now: null,
     shActive: null, pages: [],
-    topics: null, gender: 'female', detail: null, menuOpen: false, daeun: null, daeunSel: 0,
+    topics: null, gender: 'female', detail: null, menuOpen: false, daeun: null, daeunSel: 0, compat: null,
     yearR: null, wealthR: null, loveR: null, careerR: null,
     hubOpen: false, hubFrom: null, monthSel: null, monthR: null,
     menuFrom: null, detailFrom: null
@@ -87,6 +87,7 @@
     state.daeun = null; state.daeunSel = 0;
     state.yearR = null; state.wealthR = null; state.loveR = null; state.careerR = null;
     state.monthSel = null; state.monthR = null;
+    state.compat = null;
     state.pages = [];
     if (state.detail) closeDetail();
     if ($('deck')) $('deck').innerHTML = '';
@@ -100,13 +101,19 @@
     if (!prof || !prof.date) return '';
     var parts = String(prof.date).split('-');
     var h = (prof.hour === null || prof.hour === undefined || prof.hour === '') ? '시간 모름' : ((+prof.hour < 10 ? '0' : '') + (+prof.hour) + '시');
-    var s = parts[0] + '.' + parts[1] + '.' + parts[2] + ' · ' + h;
+    var s = parts[0] + '.' + parts[1] + '.' + parts[2] + ' · ' + h + ' · ' + (state.gender === 'male' ? '남' : '여');
     return prof.nick ? (prof.nick + ' · ' + s) : s;
+  }
+  function syncGenderUI() {
+    var box = $('inGender'); if (!box) return;
+    var bs = box.querySelectorAll('.fg-btn');
+    for (var i = 0; i < bs.length; i++) bs[i].setAttribute('aria-pressed', bs[i].getAttribute('data-g') === state.gender ? 'true' : 'false');
   }
   function renderCover() {
     var now = S.seoulNow();
     $('covDate').textContent = fmtDateLong(now);
     if (state.profile) setForm(state.profile);   // 다시 돌아왔을 때는 적어 둔 생년월일이 그대로 채워져 있다
+    syncGenderUI();
     if (state.analyze) document.body.setAttribute('data-water', state.analyze.primary);
   }
 
@@ -229,37 +236,98 @@
     return h;
   }
 
-  /* ⑤ 일간궁합 심화 + 오늘의 운세 실전 */
+  /* ⑤ 일간 궁합 · 천간 열 글자와 지지 열두 글자를 모두 보는 일주 종합 궁합 */
+  function compatMe() { var p = state.res.pillars[2].p; return { stem: p.stem, branch: p.branch }; }
+  function compatEnsure() {
+    if (!state.compat) {
+      var me = compatMe();
+      var rk = S.iljuCompatRank(me.stem, me.branch);
+      state.compat = { stem: rk.best.stem, branch: rk.best.branch };
+    }
+    return state.compat;
+  }
+  function setCompat(stem, branch) {
+    if (!state.res) return false;
+    stem = +stem; branch = +branch;
+    if (!(stem >= 0 && stem <= 9 && branch >= 0 && branch <= 11)) return false;
+    if ((stem % 2) !== (branch % 2)) branch = (branch + ((stem % 2) ? 1 : 11)) % 12;
+    state.compat = { stem: stem, branch: branch };
+    return true;
+  }
+  function compatRerender(toResult) {
+    if (state.detail !== 'compat' || !state.res) return;
+    var body = $('detailBody'), sc = $('detailScroll');
+    body.innerHTML = pageIlgan();
+    drawDynamic();
+    if (toResult && sc) {
+      var el = $('cpResult');
+      if (el) sc.scrollTop = Math.max(0, sc.scrollTop + el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 12);
+    }
+  }
+  function cpRankItem(x, good) {
+    return '<li class="cp-ritem"><button type="button" class="cp-rbtn' + (good && (x.tier === 'top' || x.tier === 'good') ? ' top' : '') + '" data-i="' + x.idx + '" aria-label="' + x.ko + ' ' + x.score + '점 ' + x.tierLabel + '"><b>' + x.ko + '(' + x.hanja + ')</b><em>' + x.basis + '</em><i>' + x.score + '</i></button></li>';
+  }
   function pageIlgan() {
-    var ig = state.deep.ilgan, td = state.deep.today;
-    var h = '<h2 class="pg-title sm sheen">내 일간 ' + ig.meKo + '</h2>';
-    h += '<div class="ig-rows">'
-      + '<div class="ig-row"><span class="ig-lab">잘 맞는 일간</span><span class="ig-names">' + ig.goodNames + '</span></div>'
-      + '<div class="ig-row"><span class="ig-lab">안 맞는 일간</span><span class="ig-names">' + ig.badNames + '</span></div>'
+    var me = compatMe(), cur = compatEnsure();
+    var r = S.iljuCompatFull(me.stem, me.branch, cur.stem, cur.branch);
+    var rank = S.iljuCompatRank(me.stem, me.branch);
+    var h = '<p class="kicker sheen">일간 궁합</p>'
+      + '<h2 class="pg-title sm sheen">내 일주 ' + r.meKo + '(' + r.meHanja + ')</h2>'
+      + '<p class="g-who">일간 ' + S.STEM_FULL[me.stem] + ' · 일지 ' + S.BRANCH_FULL[me.branch] + '</p>';
+    var sc = '', bc = '';
+    for (var i = 0; i < 10; i++) sc += '<button type="button" class="cp-chip cp-stem' + (i === cur.stem ? ' on' : '') + '" data-cs="' + i + '" aria-pressed="' + (i === cur.stem ? 'true' : 'false') + '" aria-label="상대 천간 ' + S.STEM_KO[i] + '">' + S.STEM_KO[i] + '</button>';
+    for (var j = 0; j < 12; j++) {
+      var okb = (j % 2) === (cur.stem % 2);
+      bc += '<button type="button" class="cp-chip cp-branch' + (j === cur.branch ? ' on' : '') + '" data-cb="' + j + '" aria-pressed="' + (j === cur.branch ? 'true' : 'false') + '"' + (okb ? '' : ' disabled') + ' aria-label="상대 지지 ' + S.BRANCH_KO[j] + '">' + S.BRANCH_KO[j] + '</button>';
+    }
+    h += '<div class="cp-pick">'
+      + '<p class="cp-lab">상대 일주 고르기</p>'
+      + '<div class="cp-chips cp-stems" role="group" aria-label="상대 천간 열 글자">' + sc + '</div>'
+      + '<div class="cp-chips cp-branches" role="group" aria-label="상대 지지 열두 글자">' + bc + '</div>'
+      + '<div class="cp-birth"><label class="cp-birth-lab" for="cpBirth">상대 생년월일</label>'
+      + '<input id="cpBirth" class="cp-date" type="date" min="1930-01-01" max="2027-12-31" aria-label="상대 생년월일">'
+      + '<button type="button" id="cpBirthBtn" class="cp-go">일주 보기</button></div>'
       + '</div>';
-    // 잘 맞는 일간 5명을 오행 근거와 함께 한 명씩 (천간합 · 나를 돕는 일간 · 내가 돕는 일간)
-    h += '<ul class="ig-list" aria-label="잘 맞는 일간과 오행 근거">'
-      + ig.goodList.map(function (x) {
-        return '<li class="ig-item' + (x.rel === 'hap' ? ' top' : '') + '"><b>' + x.ko + '</b><em>' + x.basis + '</em><i>' + x.score + '</i></li>';
-      }).join('')
-      + '</ul>';
-    h += '<div class="sec">'
-      + '<h3 class="sec-head">가장 잘 맞는 대표: ' + ig.good.ko + '</h3>'
-      + '<p class="prose">' + ig.good.text + '</p>'
-      + '<h3 class="sec-head">부딪히는 상대: ' + ig.bad.ko + '</h3>'
-      + '<p class="prose">' + ig.bad.text + '</p>'
+    h += '<div id="cpResult" class="cp-result">'
+      + '<div class="cp-head">'
+      + '<p class="cp-pair">' + r.meKo + '(' + r.meHanja + ') <i>×</i> ' + r.thKo + '(' + r.thHanja + ')</p>'
+      + '<p class="cp-score"><b>' + r.total + '</b>점<span>·</span>' + r.tierLabel + '</p>'
+      + '<div class="d-chips">'
+      + '<span class="d-chip"><em>천간</em><b>' + r.stem.short + '</b></span>'
+      + '<span class="d-chip"><em>지지</em><b>' + r.branch.chip + '</b></span>'
+      + '<span class="d-chip"><em>십성</em><b>' + r.stem.tgMe + ' · ' + r.stem.tgYou + '</b></span>'
+      + '</div></div>'
+      + '<div class="sec"><h3 class="sec-head">' + r.stem.headline + '</h3><p class="prose">' + r.stem.text + '</p></div>'
+      + '<div class="sec"><h3 class="sec-head">' + r.branch.headline + '</h3>' + r.branch.texts.map(function (t) { return '<p class="prose">' + t + '</p>'; }).join('') + '</div>'
+      + '<div class="sec"><h3 class="sec-head">둘 사이 흐름</h3>' + r.summary.map(function (t) { return '<p class="prose">' + t + '</p>'; }).join('') + '</div>'
+      + '<div class="sec"><h3 class="sec-head">대화와 갈등</h3>' + r.talk.map(function (x) { return '<p class="td-row"><em>' + x.k + '</em>' + x.v + '</p>'; }).join('') + '</div>'
+      + '<div class="sec"><h3 class="sec-head">현실 팁</h3>' + r.tips.map(function (x) { return '<p class="td-row"><em>' + x.k + '</em>' + x.v + '</p>'; }).join('') + '</div>'
       + '</div>';
-    h += '<div class="hr-sheen"></div>';
-    h += '<p class="p5-fortune sheen">' + td.score + '점<span>·</span>' + td.tg + ' · ' + td.grp + '의 날</p>';
-    h += '<div class="sec today">'
-      + '<h3 class="sec-head">오늘 ' + td.ko + '일, 이렇게 써라</h3>'
-      + '<p class="td-row"><em>할 일</em>' + td.doIt + '</p>'
-      + '<p class="td-row"><em>피할 일</em>' + td.avoid + '</p>'
-      + '<p class="td-row"><em>한마디</em>' + td.word + '</p>'
-      + (td.relLine ? '<p class="td-row"><em>일지</em>' + td.relLine + '</p>' : '')
+    h += '<div class="hr-sheen"></div>'
+      + '<div class="sec cp-rank-sec">'
+      + '<h3 class="sec-head">나와 잘 맞는 일주</h3>'
+      + '<ul class="ig-list cp-rank" aria-label="잘 맞는 일주">' + rank.top.map(function (x) { return cpRankItem(x, true); }).join('') + '</ul>'
+      + '<h3 class="sec-head cp-low-head">주의할 일주</h3>'
+      + '<ul class="ig-list cp-rank cp-rank-low" aria-label="주의할 일주">' + rank.bottom.map(function (x) { return cpRankItem(x, false); }).join('') + '</ul>'
       + '</div>';
-    h += '<p class="pg-fine">' + ig.summary + '</p>';
+    h += '<p class="pg-fine">점수는 내 일주 ' + r.meKo + '와 상대 일주의 천간 관계와 지지 관계를 전통 명리의 합·충·형·파·해·원진으로 헤아린 상대 지표입니다. 상대 생년월일은 그날의 일주로 풀이합니다. 잘 맞는 일주나 주의할 일주를 누르면 그 조합의 풀이가 위에 열립니다.</p>';
     return h;
+  }
+  function selectCompatChip(cs, cb) {
+    if (!state.res) return;
+    var cur = compatEnsure();
+    var st = cs !== null ? +cs : cur.stem;
+    var br = cb !== null ? +cb : cur.branch;
+    if (cs !== null && (st % 2) !== (br % 2)) br = (br + ((st % 2) ? 1 : 11)) % 12;
+    setCompat(st, br);
+    compatRerender(false);
+  }
+  function applyCompatBirth() {
+    var inp = $('cpBirth'); if (!inp || !inp.value) return;
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(inp.value); if (!m) return;
+    var dp = S.dayPillar(+m[1], +m[2], +m[3]);
+    setCompat(dp.stem, dp.branch);
+    compatRerender(true);
   }
 
   /* ⑥ 월드 입장하기 · 마지막 장. 글씨 없이 배경 정중앙에 단독 버튼 하나 */
@@ -649,7 +717,7 @@
   var HUB_SUB = [
     ['shinstats', '신살 · 스탯', '실제로 가진 신살과 6대 스탯'],
     ['pillars', '사주 기둥', '사주 네 기둥 깊이 읽기'],
-    ['compat', '일간 궁합', '타고난 기질끼리의 케미 · 내 일간 기준'],
+    ['compat', '일간 궁합', '천간과 지지로 보는 일주 궁합 · 내 일주 기준'],
     ['supplement', '보완할 점', '마음가짐과 주의할 행동']
   ];
   var PREMIUM_ITEMS = [
@@ -774,7 +842,7 @@
     var d = state.daeun;
     var h = '<p class="kicker sheen">10년 인생 그래프</p>'
       + '<h2 class="pg-title sm sheen">인생의 큰 곡선</h2>'
-      + '<p class="g-who">' + profileLabel(state.profile) + ' · ' + (d.gender === 'male' ? '남' : '여') + '</p>'
+      + '<p class="g-who">' + profileLabel(state.profile) + '</p>'
       + '<div class="d-chips g-chips">' + state.deep.persona.chips.map(function (c) {
         return '<span class="d-chip"><em>' + c[0] + '</em><b>' + c[1] + '</b></span>';
       }).join('') + '</div>'
@@ -1021,7 +1089,8 @@
   function setGender(g) {
     g = g === 'male' ? 'male' : 'female';
     state.gender = g; lsSet(LS.gender, g);
-    state.daeun = null;
+    syncGenderUI();
+    state.daeun = null;   // 성별을 쓰는 모든 풀이 캐시(대운·1년 흐름)를 비운다
     if (state.detail === 'graph') {
       ensureDaeun();
       state.daeunSel = state.daeun.curIdx;
@@ -1032,6 +1101,9 @@
       body.innerHTML = graphHtml();
       if (sc) sc.scrollTop = 0;
       drawDynamic();
+    } else if (state.detail === 'mograph') {
+      var who = document.querySelector('#detailBody .g-who');
+      if (who) who.textContent = profileLabel(state.profile);
     }
   }
   function bindMenu() {
@@ -1056,8 +1128,17 @@
     $('detailBody').addEventListener('click', function (e) {
       var g = e.target.closest ? e.target.closest('.g-gender button') : null;
       if (g) { setGender(g.getAttribute('data-g')); return; }
+      var cs = e.target.closest ? e.target.closest('.cp-chip') : null;
+      if (cs) { selectCompatChip(cs.hasAttribute('data-cs') ? cs.getAttribute('data-cs') : null, cs.hasAttribute('data-cb') ? cs.getAttribute('data-cb') : null); return; }
+      var rb = e.target.closest ? e.target.closest('.cp-rbtn') : null;
+      if (rb) { var ri = +rb.getAttribute('data-i'); setCompat(ri % 10, ri % 12); compatRerender(true); return; }
+      var bb = e.target.closest ? e.target.closest('#cpBirthBtn') : null;
+      if (bb) { applyCompatBirth(); return; }
       var hit = e.target.closest ? e.target.closest('.dc-hit') : null;
       if (hit) { if (state.detail === 'mograph') selectMonth(+hit.getAttribute('data-i')); else selectDaeun(+hit.getAttribute('data-i')); return; }
+    });
+    $('detailBody').addEventListener('change', function (e) {
+      if (e.target && e.target.id === 'cpBirth') applyCompatBirth();
     });
     $('detailBody').addEventListener('keydown', function (e) {
       var hit = e.target.closest ? e.target.closest('.dc-hit') : null;
@@ -1087,13 +1168,14 @@
     heroBind();
     heroStart();   // 첫 진입: 히어로 영상이 맨 먼저 재생 → 끝나면 부드럽게 첫 화면(cover)으로
 
+    $('inGender').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.fg-btn') : null;
+      if (b) setGender(b.getAttribute('data-g'));
+    });
     function submitProfile() {
       var prof = readProfile();
       if (!S.parseDateStr(prof.date)) { toast('생년월일을 다시 살펴봐 주세요.'); return false; }
-      // 다른 사주(날짜·시각)로 바뀌면 이전 사주의 남/여 선택이 남지 않게 여성 기본값으로 돌리고, 모든 풀이 캐시를 다시 비운다
-      var prev = state.profile;
-      var prevH = (prev && prev.hour !== null && prev.hour !== undefined && prev.hour !== '') ? +prev.hour : null;
-      if (!prev || prev.date !== prof.date || prevH !== prof.hour) { state.gender = 'female'; lsSet(LS.gender, 'female'); }
+      // 첫 화면에서 고른 성별(state.gender)을 그대로 쓴다. 날짜·시각을 바꿔도 성별을 덮어쓰지 않고, 모든 풀이 캐시만 다시 비운다
       state.profile = prof; lsSet(LS.profile, JSON.stringify(prof));
       computeAll(); renderCover();
       return true;
@@ -1135,6 +1217,17 @@
     openMenu: openMenu, closeMenu: dismissMenu, openDetail: openDetail, closeDetail: closeDetail,
     openHub: openHub, closeHub: closeHub, selectMonth: selectMonth,
     selectDaeun: selectDaeun, setGender: setGender,
+    setCompat: function (s, b) { if (!setCompat(s, b)) return false; if (state.detail === 'compat') compatRerender(false); return true; },
+    setCompatBirth: function (dateStr) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || '')); if (!m) return false; var dp = S.dayPillar(+m[1], +m[2], +m[3]); if (!setCompat(dp.stem, dp.branch)) return false; if (state.detail === 'compat') compatRerender(true); return true; },
+    compat: function () {
+      if (!state.res) return null;
+      var me = compatMe(), th = compatEnsure();
+      var r = S.iljuCompatFull(me.stem, me.branch, th.stem, th.branch);
+      return { meKo: r.meKo, thKo: r.thKo, thStem: th.stem, thBranch: th.branch, total: r.total, tier: r.tier, tierLabel: r.tierLabel,
+        stemKey: r.stem.key, stemShort: r.stem.short, stemHeadline: r.stem.headline, tgMe: r.stem.tgMe, tgYou: r.stem.tgYou,
+        branchKeys: r.branch.rels.map(function (x) { return x.key; }), branchChips: r.branch.rels.map(function (x) { return x.chip; }),
+        branchHeadline: r.branch.headline, basis: r.basis, summary: r.summary };
+    },
     detail: function () { return { id: state.detail, menuOpen: state.menuOpen, gender: state.gender, sel: state.daeunSel, hubOpen: state.hubOpen, monthSel: state.monthSel }; },
     hero: {
       state: function () { return { done: introDone, active: hero.active, played: hero.played, phase: hero.phase, shown: !!(hero.root && hero.root.classList.contains('on')) }; },

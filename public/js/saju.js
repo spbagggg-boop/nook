@@ -1422,6 +1422,330 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
     return { me: me, meKo: meKo, good: good, bad: bad, lines: lines };
   }
 
+  /* =========================================================
+     일주 종합 궁합 — 천간 10글자 + 지지 12글자(60갑자)
+     · 천간: 천간합과 합화 오행 · 천간충 · 상생(생아·아생) · 상극(극아·아극) · 비화
+     · 지지: 육합 · 삼합/반합 · 방합 · 충 · 형(삼형·상형·자형) · 파 · 해 · 원진
+     ========================================================= */
+  var CP_STEM_SCORE = { hap: 24, chung: -18, saengMe: 13, saengYou: 9, same: 3, conqYou: -4, conqMe: -7 };
+  var CP_STEM_LABEL = { hap: '천간합', chung: '천간충', saengMe: '상생 생아', saengYou: '상생 아생', same: '비화', conqYou: '상극 아극', conqMe: '상극 극아' };
+  var CP_STEM_HAP_NAME = ['갑기', '을경', '병신', '정임', '무계'];
+  var CP_STEM_CHUNG_NAME = { '0-6': '갑경', '1-7': '을신', '2-8': '병임', '3-9': '정계' };
+  var CP_BR_SCORE = { '육합': 16, '반합': 11, '방합': 6, '충': -16, '형': -8, '자형': -5, '원진': -9, '파': -7, '해': -5, same: 0 };
+  var CP_BR_LABEL = { '육합': '육합', '반합': '반합', '방합': '방합', '충': '충', '형': '형', '자형': '자형', '원진': '원진', '파': '파', '해': '해', same: '같은 지지' };
+  var CP_PAIR = {
+    '육합': { '0-1': '자축', '2-11': '인해', '3-10': '묘술', '4-9': '진유', '5-8': '사신', '6-7': '오미' },
+    '충': { '0-6': '자오', '1-7': '축미', '2-8': '인신', '3-9': '묘유', '4-10': '진술', '5-11': '사해' },
+    '원진': { '0-7': '자미', '1-6': '축오', '2-9': '인유', '3-8': '묘신', '4-11': '진해', '5-10': '사술' },
+    '해': { '0-7': '자미', '1-6': '축오', '2-5': '인사', '3-4': '묘진', '8-11': '신해', '9-10': '유술' },
+    '파': { '0-9': '자유', '1-4': '진축', '2-11': '인해', '3-6': '오묘', '5-8': '사신', '7-10': '미술' }
+  };
+  var CP_SAMHAP_KO = SAMHAP.map(function (sp) { return sp.b.map(function (b) { return BRANCH_KO[b]; }).join(''); });
+  var CP_BANGHAP_KO = BANGHAP.map(function (bp) { return bp.b.map(function (b) { return BRANCH_KO[b]; }).join(''); });
+
+  var CP_STEM_TEXT = {
+    hap: '{t}이 {m}와 천간합을 이뤄 {elem}로 합합니다. 타고난 글자가 서로를 끌어당겨, 처음 만난 순간부터 오래 알던 사람처럼 말이 통합니다. 한 사람이 흔들릴 때 다른 사람이 조용히 손을 내밀어 줍니다. 다만 둘만의 세계에 오래 머물면 바깥 일이 소홀해지니 각자의 약속도 함께 챙기십시오.',
+    chung: '{t}이 {m}와 천간충으로 정면에서 부딪힙니다. 생각의 방향과 말의 속도가 정반대라, 처음에는 낯선 자극이 끌림으로 느껴지지만 가까워질수록 고집이 세게 맞섭니다. 답하기 전에 한 박자 늦추고, 맞는 말이라도 한 번 다듬어 전하십시오.',
+    saengMe: '{t}이 {m}를 살려 줍니다. 상대의 재주와 여유가 내게 힘이 되어, 지쳐 있을 때 먼저 기댈 곳을 내어 줍니다. 나에게 {tgMe}로 들어오는 만큼 고마운 마음이 앞서지만, 받기만 하면 서운함이 쌓이니 먼저 챙기는 말도 건네십시오.',
+    saengYou: '내 {m}가 {t}를 살려 줍니다. 내가 먼저 길을 열고 상대가 그 위를 키워 가는 모양이라, 함께 무언가를 만들 때 손이 잘 맞습니다. 다만 내가 베푸는 편에 서기 쉬우니, 상대에게도 고마움을 말할 기회를 남겨 두십시오.',
+    same: '{t}이 {m}와 같은 {elem}의 글자입니다. 설명하지 않아도 마음이 통해 편하고 취향도 닮았습니다. 다만 같은 약점을 함께 안고 있어 한 번 틀어지면 둘 다 물러서지 않으니, 먼저 양보할 사람을 정해 두십시오.',
+    conqMe: '{t}이 {m}를 극합니다. 나에게는 {tgMe}로 들어와 긴장과 자극을 주고, 상대에게는 내 {m}가 {tgYou}로 보여 챙기고 싶은 마음이 앞섭니다. 주도권을 두고 팽팽해지기 쉬우니 큰일은 상대에게 맡기고 살림은 내가 쥐는 식으로 나누어 보십시오.',
+    conqYou: '내 {m}가 {t}를 극합니다. 나에게 상대는 {tgMe}로 보이고 상대에게 내 {m}는 {tgYou}로 들어와, 내가 이끌고 상대가 따르는 모양이 되기 쉽습니다. 답답해하지 않도록 상대의 의견을 끝까지 듣고 최종 답은 함께 정하십시오.'
+  };
+  var CP_BR_TEXT = {
+    '육합': '{mb}와 {yb}가 육합을 이뤄 {elem}로 합합니다. 성격이 다른 두 사람이 한데 묶여, 곁에 있으면 마음이 놓이고 서로의 빈 곳을 채워 줍니다. 다만 너무 가까워지면 서로에게 기대기만 하게 되니 각자의 시간도 남겨 두십시오.',
+    '반합': '{mb}와 {yb}가 {samko} 삼합 가운데 두 글자를 이뤄 {elem}국으로 반합합니다. 끌림과 함께 움직이는 힘이 생겨, 둘이 계획을 세우면 일이 빨리 굴러갑니다. 한 사람이 불을 지피면 다른 사람이 꾸준히 밀고 나가는 모양이 잘 맞습니다.',
+    '방합': '{mb}와 {yb}가 {bangko} 방합에 함께 듭니다. 같은 방향을 바라보는 사이라 목표가 같을 때 큰 힘이 됩니다. 한 사람이 앞서면 다른 사람이 속도를 맞추어, 둘이 함께라면 혼자보다 멀리 갑니다.',
+    '충': '{mb}와 {yb}가 충으로 정면에서 부딪힙니다. 생활 리듬과 고집이 정반대라 크고 작은 마찰이 잦습니다. 다만 서로가 모르는 세계를 열어 주는 자극이 되기도 하니, 규칙을 먼저 정해 두면 오히려 남다른 사이가 됩니다.',
+    '형': '{mb}와 {yb}가 {grp} 형을 이룹니다. 서로의 방식을 굽히지 않아 사소한 일로 틀어지기 쉽습니다. 한 번은 상대의 말을 끝까지 듣는 규칙을 두십시오.',
+    '자형': '두 일지가 같은 {mb}로 자형을 이룹니다. 닮은 만큼 같은 곳에서 함께 막히기 쉽습니다. 둘 다 머뭇거릴 때는 제삼자의 조언을 빌리십시오.',
+    '파': '{mb}와 {yb}가 파를 이뤄 계획이 중간에 틀어지기 쉽습니다. 약속과 일정은 글로 남기고, 서로의 기대를 미리 맞춰 두십시오.',
+    '해': '{mb}와 {yb}가 해를 이뤄 마음이 은근히 상하기 쉽습니다. 서운한 일을 쌓지 말고 그때그때 짧게 말하십시오.',
+    '원진': '{mb}와 {yb}가 원진입니다. 가까울수록 서운함이 커지고 미워하면서도 곁을 맴도는 사이입니다. 서운함은 쌓기 전에 그때그때 꺼내십시오.',
+    'same': '두 일지가 같은 {mb}입니다. 생활 습관이 닮아 편하지만 같은 약점도 함께 드러납니다. 한 사람이 먼저 양보하는 규칙을 두십시오.',
+    'none': '두 일지 사이에 큰 합이나 충이 없습니다. 무난한 거리에서 서로의 속도를 맞추어 가는 사이입니다.'
+  };
+  var CP_SYN = {
+    hap: {
+      combine: '천간합과 지지의 합이 겹쳐, 타고난 글자가 두 겹으로 서로를 향합니다. 끌림이 처음부터 분명하고 곁에 있을수록 마음이 놓이는 조합입니다.',
+      clash: '천간에서는 단단히 합하는데 지지는 부딪혀, 마음은 가는데 생활 방식이 달라 엇박자가 납니다. 좋아하는 마음과 현실의 규칙을 따로 맞춰 가야 합니다.',
+      friction: '천간합이 두 사람을 단단히 묶어 주지만 지지에 작은 마찰이 있어, 가까울수록 사소한 서운함이 쌓이기 쉽습니다. 마음이 편할수록 말을 아끼지 마십시오.',
+      none: '천간합이 중심을 잡아 주어 처음 만난 순간부터 편안합니다. 지지는 크게 부딪히지 않으니 무난하게 오래 가는 조합입니다.'
+    },
+    gen: {
+      combine: '한 사람이 살려 주고 다른 사람이 키우는 흐름에 지지의 합까지 더해져, 함께하면 서로의 장점이 커집니다. 무리 없이 가까워지고 오래 곁에 두고 싶은 사이입니다.',
+      clash: '서로를 살려 주는 마음은 있는데 지지가 부딪혀, 챙기려는 방식이 어긋나기 쉽습니다. 고마운 마음을 말로 자주 확인하십시오.',
+      friction: '천천히 살려 주는 흐름이 있어 오래 볼수록 정이 깊어지지만, 지지의 마찰이 작은 오해를 만듭니다. 서운함은 쌓지 말고 짧게 말하십시오.',
+      none: '서로를 살려 주는 천간 관계에 지지도 무난해, 함께 있으면 편안하고 오래 가는 조합입니다.'
+    },
+    chung: {
+      combine: '천간은 정면으로 부딪히는데 지지는 서로를 끌어당겨, 밀고 당기는 힘이 강한 조합입니다. 다투다가도 금방 붙고, 붙었다가도 금방 틀어집니다.',
+      clash: '천간과 지지가 모두 부딪히는 드문 조합이라 끌림과 갈등이 함께 큽니다. 서로 다른 사람이라는 것을 인정하고 규칙을 글로 정해 두어야 오래 갑니다.',
+      friction: '천간충에 지지의 마찰까지 겹쳐, 말 한마디에 마음이 쉽게 상합니다. 감정이 오를 때는 답을 미루고 하루 뒤에 말하십시오.',
+      none: '천간이 부딪혀 생각이 자주 갈리지만 지지는 잔잔해, 논쟁이 길어지지 않는 것이 다행입니다. 답을 내릴 때는 시간을 두고 만나십시오.'
+    },
+    conq: {
+      combine: '한 사람이 이끄는 긴장이 있지만 지지의 합이 그 힘을 부드럽게 눅여 줍니다. 서로 밀고 당기는 가운데 끌림이 살아 있는 조합입니다.',
+      clash: '천간의 극에 지지의 부딪힘이 겹쳐 주도권 다툼이 잦습니다. 누가 옳은지를 가리기보다 맡는 일의 범위를 나누어 정하십시오.',
+      friction: '천간에서 한 사람이 누르는 구도에 지지의 마찰이 더해져, 참다가 한 번에 터지기 쉽습니다. 불만은 작을 때 꺼내십시오.',
+      none: '천간에서 한 사람이 이끄는 구도지만 지지는 잔잔해, 역할을 나누면 무난하게 굴러갑니다.'
+    }
+  };
+  var CP_TALK = {
+    hap: '말이 잘 통해 설명을 줄여도 서로 알아듣습니다.',
+    saengMe: '상대의 이야기가 내 생각을 넓혀 줍니다.',
+    saengYou: '내가 꺼낸 생각을 상대가 잘 키워 줍니다.',
+    same: '취향과 리듬이 닮아 함께 있어 편합니다.',
+    conqMe: '상대의 날카로운 지적이 내가 못 본 곳을 짚어 줍니다.',
+    conqYou: '내가 방향을 잡아 주면 상대가 편하게 따라옵니다.',
+    chung: '서로 다른 시선 덕분에 한 사람만 봤다면 놓쳤을 답이 나옵니다.',
+    combine: '지지에 합이 있어 함께 계획을 세우면 말이 빨리 맞고 일이 잘 굴러갑니다.',
+    none: '무리 없이 편하게 어울리는 사이입니다.'
+  };
+  var CP_CLASH = {
+    '충': '말의 속도와 고집이 정반대라 작은 일이 크게 번지기 쉽습니다.',
+    '형': '서로의 방식을 굽히지 않아 사소한 일로 틀어집니다.',
+    '자형': '닮은 약점이 함께 드러나 둘 다 같은 곳에서 막힙니다.',
+    '원진': '가까울수록 서운함이 커져 말이 날카로워집니다.',
+    '파': '약속이 중간에 틀어지면 서로 탓으로 번지기 쉽습니다.',
+    '해': '은근한 서운함이 쌓여 나중에 한꺼번에 터집니다.',
+    chung: '말의 속도와 고집이 정반대라 작은 일이 크게 번지기 쉽습니다.',
+    conqMe: '상대가 기준을 세우려 하고 내가 맞서면 주도권 다툼이 됩니다.',
+    conqYou: '내가 앞서 나가면 상대가 지친 기색을 보이기 쉽습니다.',
+    none: '크게 부딪히는 곳은 적지만, 무관심이 쌓이면 멀어집니다.'
+  };
+  var CP_TUNE = {
+    chung: '화가 오르면 답을 미루고 하루 뒤에 말하십시오. 일정과 약속은 글로 남기십시오.',
+    hyeong: '서로의 방식을 고집할 때는 한 번 양보하는 규칙을 지키십시오. 정해 둔 것은 감정과 따로 다루십시오.',
+    wonjin: '서운함은 그때그때 짧게 말하고 밤에 혼자 곱씹지 마십시오.',
+    conq: '역할을 나누십시오. 큰일은 상대에게 맡기고 작은 습관은 내가 정하는 식이 좋습니다.',
+    none: '한 달에 한 번은 서로의 기대를 솔직하게 나누고, 각자의 시간도 남겨 두십시오.'
+  };
+  var CP_ELEM_ACT = {
+    목: '산책과 독서, 식물 키우기처럼 자라나는 일이 잘 맞습니다.',
+    화: '요리와 여행, 공연 보기처럼 온도를 올리는 일이 잘 맞습니다.',
+    토: '집 꾸미기와 살림 계획, 천천히 쌓는 저축이 잘 맞습니다.',
+    금: '가계부와 일정표를 가지런히 하기, 깔끔한 약속이 잘 맞습니다.',
+    수: '물가 산책과 대화, 조용한 독서가 잘 맞습니다.'
+  };
+  var CP_CARE = {
+    '충': '말다툼이 붙을 때는 잠시 밖을 거닐며 열을 식히십시오.',
+    '형': '서로의 방식을 고집할 때는 한 번 양보하는 규칙을 지키십시오.',
+    '자형': '둘 다 머뭇거릴 때는 제삼자의 조언을 빌리십시오.',
+    '원진': '서운함을 밤새 곱씹지 말고 그날 안에 짧게 말하십시오.',
+    '파': '큰 약속은 글로 남기고, 일정이 바뀌면 바로 알리십시오.',
+    '해': '농담과 충고의 선을 지키십시오. 상대가 예민한 날은 한 발 물러서십시오.',
+    chung: '맞는 말이라도 한 번 다듬어 전하고, 답은 하루 뒤로 미루십시오.',
+    conqMe: '주도권을 두고 다투기보다 맡는 일을 나누어 정하십시오.',
+    conqYou: '상대의 의견을 끝까지 들은 뒤에 내 생각을 말하십시오.',
+    none: '안일하게 넘어가지 않도록 한 달에 한 번은 서로의 마음을 물어보십시오.'
+  };
+  var CP_HABIT = '고맙다는 말과 미안하다는 말을 아끼지 말고, 한 주에 한 번은 둘만의 저녁 시간을 정해 두십시오.';
+
+  function cpPairKey(a, b) { return a < b ? (a + '-' + b) : (b + '-' + a); }
+  function cpFill(tpl, map) {
+    var t = String(tpl);
+    ['t', 'm', 'mb', 'yb', 'tgMe', 'tgYou', 'elem', 'grp', 'samko', 'bangko'].forEach(function (k) {
+      var w = map[k];
+      if (w === undefined || w === null || w === '') return;
+      t = t.replace(new RegExp('\\{' + k + '\\}이', 'g'), josa(w, '이', '가'))
+        .replace(new RegExp('\\{' + k + '\\}가', 'g'), josa(w, '이', '가'))
+        .replace(new RegExp('\\{' + k + '\\}를', 'g'), josa(w, '을', '를'))
+        .replace(new RegExp('\\{' + k + '\\}와', 'g'), josa(w, '과', '와'))
+        .replace(new RegExp('\\{' + k + '\\}과', 'g'), josa(w, '과', '와'))
+        .replace(new RegExp('\\{' + k + '\\}은', 'g'), josa(w, '은', '는'))
+        .replace(new RegExp('\\{' + k + '\\}는', 'g'), josa(w, '은', '는'))
+        .replace(new RegExp('\\{' + k + '\\}을', 'g'), josa(w, '을', '를'))
+        .replace(new RegExp('\\{' + k + '\\}로', 'g'), josa(w, '으로', '로'));
+    });
+    Object.keys(map).forEach(function (k) { if (map[k] !== undefined && map[k] !== null) t = t.split('{' + k + '}').join(map[k]); });
+    return t;
+  }
+  function cpStemRel(me, th) {
+    var meKo = STEM_KO[me], thKo = STEM_KO[th];
+    var eMe = STEM_ELEM[me], eTh = STEM_ELEM[th];
+    var key, short, elem = '';
+    if (STEM_HAP[me] === th) {
+      key = 'hap';
+      var ci = Math.min(me, th) % 5;
+      short = CP_STEM_HAP_NAME[ci] + '합';
+      elem = STEM_HAP_ELEM[ci];
+    } else if (STEM_CHUNG[me] === th) {
+      key = 'chung';
+      short = CP_STEM_CHUNG_NAME[cpPairKey(me, th)] + '충';
+    } else if (eMe === eTh) {
+      key = 'same'; short = '비화'; elem = eMe;
+    } else if (ELEM_GEN[eTh] === eMe) {
+      key = 'saengMe'; short = eTh + '생' + eMe;
+    } else if (ELEM_GEN[eMe] === eTh) {
+      key = 'saengYou'; short = eMe + '생' + eTh;
+    } else if (ELEM_CONQ[eTh] === eMe) {
+      key = 'conqMe'; short = thKo + meKo + '극';
+    } else {
+      key = 'conqYou'; short = meKo + thKo + '극';
+    }
+    var tgMe = tenGod(me, th), tgYou = tenGod(th, me);
+    var hl;
+    if (key === 'hap') hl = '천간 ' + short + ' · ' + elem + (hasBatchim(elem) ? '으로' : '로') + ' 합';
+    else if (key === 'chung') hl = '천간 ' + short;
+    else if (key === 'same') hl = '천간 비화';
+    else if (key === 'saengMe') hl = '천간 ' + short + ' · 생아';
+    else if (key === 'saengYou') hl = '천간 ' + short + ' · 아생';
+    else if (key === 'conqMe') hl = '천간 ' + short + ' · 극아';
+    else hl = '천간 ' + short + ' · 아극';
+    var text = cpFill(CP_STEM_TEXT[key], { t: STEM_FULL[th], m: STEM_FULL[me], elem: elem, tgMe: tgMe, tgYou: tgYou });
+    return { key: key, label: CP_STEM_LABEL[key], short: short, elem: elem, score: CP_STEM_SCORE[key], tgMe: tgMe, tgYou: tgYou, headline: hl, text: text };
+  }
+  function cpHyeongGroup(a, b) {
+    if (a === b) return SELF_HYEONG.indexOf(a) >= 0 ? 'self' : '';
+    if ([2, 5, 8].indexOf(a) >= 0 && [2, 5, 8].indexOf(b) >= 0) return '인사신';
+    if ([1, 10, 7].indexOf(a) >= 0 && [1, 10, 7].indexOf(b) >= 0) return '축술미';
+    if ((a === 0 && b === 3) || (a === 3 && b === 0)) return '자묘';
+    return '';
+  }
+  function cpBranchRels(a, b) {
+    var out = [], i, pk = cpPairKey(a, b);
+    function push(key, name, elem, group) {
+      var hl, chip;
+      if (key === '형') { hl = name + ' 형 · ' + group; chip = name + ' ' + group + ' 형'; }
+      else if (key === '자형') { hl = name + ' 자형'; chip = name + ' 자형'; }
+      else if (key === '반합' || key === '방합') { hl = name + ' ' + key + ' ' + elem + '국'; chip = name + ' ' + key + ' ' + elem + '국'; }
+      else if (key === '육합') { hl = name + ' 육합 ' + elem; chip = name + ' 육합 ' + elem; }
+      else { hl = name + ' ' + CP_BR_LABEL[key]; chip = name + ' ' + CP_BR_LABEL[key]; }
+      out.push({ key: key, label: CP_BR_LABEL[key], name: name, elem: elem || '', group: group || '', score: CP_BR_SCORE[key], hl: hl, chip: chip });
+    }
+    if (a === b) {
+      if (SELF_HYEONG.indexOf(a) >= 0) push('자형', BRANCH_KO[a] + BRANCH_KO[a], '', '');
+      else out.push({ key: 'same', label: CP_BR_LABEL.same, name: '', elem: '', group: '', score: 0, hl: '같은 지지', chip: '같은 지지' });
+      return out;
+    }
+    if (YUKHAP[a] === b) push('육합', CP_PAIR['육합'][pk], YUKHAP_ELEM[a], '');
+    for (i = 0; i < SAMHAP.length; i++) if (SAMHAP[i].b.indexOf(a) >= 0 && SAMHAP[i].b.indexOf(b) >= 0) {
+      var sn = SAMHAP[i].b.filter(function (x) { return x === a || x === b; }).map(function (x) { return BRANCH_KO[x]; }).join('');
+      push('반합', sn, SAMHAP_ELEM[i], CP_SAMHAP_KO[i]);
+    }
+    for (i = 0; i < BANGHAP.length; i++) if (BANGHAP[i].b.indexOf(a) >= 0 && BANGHAP[i].b.indexOf(b) >= 0) {
+      var bn = BANGHAP[i].b.filter(function (x) { return x === a || x === b; }).map(function (x) { return BRANCH_KO[x]; }).join('');
+      push('방합', bn, BRANCH_ELEM[BANGHAP[i].b[0]], CP_BANGHAP_KO[i]);
+    }
+    if (CHUNG[a] === b) push('충', CP_PAIR['충'][pk], '', '');
+    var hg = cpHyeongGroup(a, b);
+    if (hg && hg !== 'self') {
+      var hn = [a, b].sort(function (x, y) { return x - y; }).map(function (x) { return BRANCH_KO[x]; }).join('');
+      push('형', hn, '', hg);
+    }
+    if (WONJIN[a] === b) push('원진', CP_PAIR['원진'][pk], '', '');
+    if (PA[a] === b) push('파', CP_PAIR['파'][pk], '', '');
+    if (HAE[a] === b) push('해', CP_PAIR['해'][pk], '', '');
+    return out;
+  }
+  function cpTier(total, stemKey, has) {
+    if (stemKey === 'hap' && (has['육합'] || has['반합'] || has['방합'])) return { tier: 'top', label: '천지합' };
+    if (stemKey === 'chung' && has['충']) return { tier: 'low', label: '천지충' };
+    if (total >= 84) return { tier: 'top', label: '매우 잘 맞는 조합' };
+    if (total >= 72) return { tier: 'good', label: '잘 맞는 조합' };
+    if (total >= 58) return { tier: 'mid', label: '무난한 조합' };
+    if (total >= 46) return { tier: 'caution', label: '노력이 필요한 조합' };
+    return { tier: 'low', label: '부딪힘이 큰 조합' };
+  }
+  function iljuCompatFull(meS, meB, thS, thB) {
+    meS = ((meS % 10) + 10) % 10; thS = ((thS % 10) + 10) % 10;
+    meB = ((meB % 12) + 12) % 12; thB = ((thB % 12) + 12) % 12;
+    var stem = cpStemRel(meS, thS);
+    var rels = cpBranchRels(meB, thB);
+    var has = {}, delta = 0;
+    rels.forEach(function (r) { has[r.key] = true; delta += r.score; });
+    var total = clamp(Math.round(50 + stem.score + delta), 20, 99);
+    var tt = cpTier(total, stem.key, has);
+    var fmap = { mb: BRANCH_FULL[meB], yb: BRANCH_FULL[thB] };
+    rels.forEach(function (r) {
+      r.text = cpFill(CP_BR_TEXT[r.key] || '', { mb: fmap.mb, yb: fmap.yb, elem: r.elem, grp: r.group, samko: r.group, bangko: r.group });
+    });
+    var texts = rels.length ? rels.map(function (r) { return r.text; }) : [cpFill(CP_BR_TEXT.none, fmap)];
+    var branchHeadline = rels.length ? '지지 ' + rels.map(function (r) { return r.hl; }).join(' · ') : '지지 합충 없음';
+    var branchChip = rels.length ? rels.map(function (r) { return r.chip; }).join(' · ') : '합충 없음';
+
+    var sg = { hap: 'hap', saengMe: 'gen', saengYou: 'gen', same: 'gen', chung: 'chung', conqMe: 'conq', conqYou: 'conq' }[stem.key];
+    var bg;
+    if (has['충'] || has['형'] || has['자형']) bg = 'clash';
+    else if (has['육합'] || has['반합'] || has['방합']) bg = 'combine';
+    else if (has['원진'] || has['파'] || has['해']) bg = 'friction';
+    else bg = 'none';
+
+    var thF = STEM_FULL[thS], meF = STEM_FULL[meS];
+    var stemPhrase = cpFill({
+      hap: '천간에서는 {t}이 {m}와 합해 {elem}로 묶이고',
+      chung: '천간에서는 {t}이 {m}와 정면으로 부딪히고',
+      saengMe: '천간에서는 {t}이 {m}를 살려 주고',
+      saengYou: '천간에서는 {m}가 {t}를 살려 주고',
+      same: '천간에서는 두 사람이 같은 {elem} 글자로 닮고',
+      conqMe: '천간에서는 {t}이 {m}를 극하고',
+      conqYou: '천간에서는 {m}가 {t}를 극하고'
+    }[stem.key], { t: thF, m: meF, elem: stem.elem });
+    var firstC = rels.filter(function (r) { return r.key === '육합' || r.key === '반합' || r.key === '방합'; })[0];
+    var firstX = rels.filter(function (r) { return r.key === '충' || r.key === '형' || r.key === '자형'; })[0];
+    var firstF = rels.filter(function (r) { return r.key === '원진' || r.key === '파' || r.key === '해'; })[0];
+    var branchPhrase;
+    if (bg === 'combine') branchPhrase = '지지에서는 ' + firstC.name + ' ' + josa(firstC.label, '이', '가') + ' 이뤄져 끌림이 있습니다';
+    else if (bg === 'clash') branchPhrase = '지지에서는 ' + firstX.name + ' ' + josa(firstX.label, '이', '가') + ' 걸려 부딪힙니다';
+    else if (bg === 'friction') branchPhrase = '지지에서는 ' + firstF.name + ' ' + josa(firstF.label, '이', '가') + ' 숨어 마음이 상하기 쉽습니다';
+    else branchPhrase = '지지에서는 큰 합충 없이 잔잔합니다';
+    var p1 = stemPhrase + ', ' + branchPhrase + '. 두 글자를 합친 점수는 ' + total + '점으로 ' + tt.label + '입니다.';
+    var p2 = CP_SYN[sg][bg];
+
+    var talk = [], tips = [];
+    var posTalk;
+    if (stem.key === 'hap' || stem.key === 'saengMe' || stem.key === 'saengYou' || stem.key === 'same') posTalk = CP_TALK[stem.key];
+    else if (firstC) posTalk = CP_TALK.combine;
+    else if (stem.key === 'conqMe' || stem.key === 'conqYou' || stem.key === 'chung') posTalk = CP_TALK[stem.key];
+    else posTalk = CP_TALK.none;
+    talk.push({ k: '통하는 곳', v: posTalk });
+
+    var negBr = rels.filter(function (r) { return CP_BR_SCORE[r.key] < 0; }).sort(function (x, y) { return x.score - y.score; })[0];
+    var clashV;
+    if (negBr) clashV = CP_CLASH[negBr.key];
+    else if (stem.key === 'chung' || stem.key === 'conqMe' || stem.key === 'conqYou') clashV = CP_CLASH[stem.key];
+    else clashV = CP_CLASH.none;
+    talk.push({ k: '부딪히는 곳', v: clashV });
+
+    var tuneKey;
+    if (has['충'] || stem.key === 'chung') tuneKey = 'chung';
+    else if (has['형'] || has['자형']) tuneKey = 'hyeong';
+    else if (has['원진'] || has['해'] || has['파']) tuneKey = 'wonjin';
+    else if (stem.key === 'conqMe' || stem.key === 'conqYou') tuneKey = 'conq';
+    else tuneKey = 'none';
+    talk.push({ k: '조율법', v: CP_TUNE[tuneKey] });
+
+    var actElem = stem.key === 'hap' ? stem.elem : (firstC && firstC.elem ? firstC.elem : STEM_ELEM[thS]);
+    tips.push({ k: '같이 하면', v: CP_ELEM_ACT[actElem] });
+    var careKey = negBr ? negBr.key : (stem.key === 'chung' || stem.key === 'conqMe' || stem.key === 'conqYou' ? stem.key : 'none');
+    tips.push({ k: '조심할 때', v: CP_CARE[careKey] });
+    tips.push({ k: '오래 가는 습관', v: CP_HABIT });
+
+    var basis = stem.label + (rels.length ? ' · ' + rels.map(function (r) { return r.label; }).join(' · ') : '');
+    return {
+      meStem: meS, meBranch: meB, thStem: thS, thBranch: thB,
+      meKo: STEM_KO[meS] + BRANCH_KO[meB], meHanja: STEM_HANJA[meS] + BRANCH_HANJA[meB],
+      thKo: STEM_KO[thS] + BRANCH_KO[thB], thHanja: STEM_HANJA[thS] + BRANCH_HANJA[thB],
+      meFull: STEM_FULL[meS] + ' · ' + BRANCH_FULL[meB], thFull: STEM_FULL[thS] + ' · ' + BRANCH_FULL[thB],
+      stem: stem,
+      branch: { rels: rels, delta: delta, headline: branchHeadline, chip: branchChip, texts: texts, has: has },
+      total: total, tier: tt.tier, tierLabel: tt.label, basis: basis,
+      summary: [p1, p2], talk: talk, tips: tips
+    };
+  }
+  function iljuCompatRank(meS, meB) {
+    var all = [];
+    for (var i = 0; i < 60; i++) {
+      var s = i % 10, b = i % 12;
+      if (s === meS && b === meB) continue;
+      var r = iljuCompatFull(meS, meB, s, b);
+      all.push({ idx: i, stem: s, branch: b, ko: STEM_KO[s] + BRANCH_KO[b], hanja: STEM_HANJA[s] + BRANCH_HANJA[b], score: r.total, tier: r.tier, tierLabel: r.tierLabel, basis: r.basis, stemKey: r.stem.key });
+    }
+    all.sort(function (x, y) { return y.score - x.score || x.idx - y.idx; });
+    return { all: all, best: all[0], worst: all[all.length - 1], top: all.slice(0, 8), bottom: all.slice(-6).reverse(), count: all.length };
+  }
+
   function chartLine(res) { return res.pillars.map(function (pl) { return pillarHan(pl.p); }).join(' · '); }
   function pillarMark(res) { return res.pillars.map(function (pl) { return pillarLabel(pl.p); }).join(' · '); }
 
@@ -3076,15 +3400,15 @@ var NUT_T = [[0,0,0,0,1,-171996,-174.2],[-2,0,0,2,2,-13187,-1.6],[0,0,0,2,2,-227
      내보내기
      ========================================================= */
   var API = {
-    STEM_KO: STEM_KO, STEM_HANJA: STEM_HANJA, STEM_ELEM: STEM_ELEM,
-    BRANCH_KO: BRANCH_KO, BRANCH_HANJA: BRANCH_HANJA, BRANCH_ELEM: BRANCH_ELEM,
+    STEM_KO: STEM_KO, STEM_HANJA: STEM_HANJA, STEM_ELEM: STEM_ELEM, STEM_FULL: STEM_FULL,
+    BRANCH_KO: BRANCH_KO, BRANCH_HANJA: BRANCH_HANJA, BRANCH_ELEM: BRANCH_ELEM, BRANCH_FULL: BRANCH_FULL,
     ELEMS: ELEMS, ELEM_HAN: ELEM_HAN, ELEM_HEX: ELEM_HEX, ELEM_GEN: ELEM_GEN, ELEM_CONQ: ELEM_CONQ,
     SHINSAL_DEF: SHINSAL_DEF, SHINSAL_BY_ID: SHINSAL_BY_ID, DM_BANK: DM_BANK, GROUP_TEXT: GROUP_TEXT,
     STAT_DEF: STAT_DEF, TERM_NAME: TERM_NAME, MONTH_LINE: MONTH_LINE, MONTH_SEASON: MONTH_SEASON,
     termJD: termJD, term24JD: term24JD, termByDeg: termByDeg, jdToKSTString: jdToKSTString, TERM24_NAME: TERM24_NAME, TERM24_DEG: TERM24_DEG, solarMonth: solarMonth, jdOfUTC: jdOfUTC,
     HIDDEN: HIDDEN, computeStrength: computeStrength, deriveYongsin: deriveYongsin, computeRelations: computeRelations, branchRelFull: branchRelFull, gongmangOf: gongmangOf, flowScore: flowScore, deltaTSeconds: deltaTSeconds,
     calcSaju: calcSaju, analyze: analyze, computeFortune: computeFortune, computeStats: computeStats,
-    tendencyText: tendencyText, ilganCompat: ilganCompat, ilganRelation: ilganRelation, ilganScore: ilganRelation, ILGAN_SCORE: ILGAN_SCORE, ILGAN_BASIS: ILGAN_BASIS, iljuCompat: iljuCompat, iljuBranch: iljuBranch, samhapWith: samhapWith, deepReading: deepReading,
+    tendencyText: tendencyText, ilganCompat: ilganCompat, ilganRelation: ilganRelation, ilganScore: ilganRelation, ILGAN_SCORE: ILGAN_SCORE, ILGAN_BASIS: ILGAN_BASIS, iljuCompat: iljuCompat, iljuBranch: iljuBranch, iljuCompatFull: iljuCompatFull, iljuCompatRank: iljuCompatRank, cpStemRel: cpStemRel, cpBranchRels: cpBranchRels, samhapWith: samhapWith, deepReading: deepReading,
     chartLine: chartLine, pillarLabel: pillarLabel, pillarHan: pillarHan, pillarMark: pillarMark,
     seoulNow: seoulNow, parseDateStr: parseDateStr, tenGod: tenGod, branchRel: branchRel,
     makeInvite: makeInvite, parseInvite: parseInvite, b64urlEnc: b64urlEnc, b64urlDec: b64urlDec,
