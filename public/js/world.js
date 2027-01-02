@@ -444,7 +444,7 @@
     var name = who.name || '여행자';
     var ilju = iljuText(who.ds, who.db);
     var title, text, okLabel;
-    if (a.kind === 'compat') { title = name; text = name + '님이 같이 궁합 보자고 해요'; okLabel = 'OK'; }
+    if (a.kind === 'compat') { title = name; text = name + '님이 같이 일간 궁합 보자고 해요'; okLabel = 'OK'; }
     else if (a.kind === 'friend') { title = name; text = name + '님이 친구로 추가해도 될까요'; okLabel = '수락'; }
     else { title = name; text = name + '님이 친구로 초대했어요'; okLabel = '수락'; }
     host.innerHTML = '<div class="ask-card" data-kind="' + a.kind + '">'
@@ -815,7 +815,7 @@
       h += '<div class="w-bar-act"><span class="w-basis">차단한 사람</span></div>';
     } else {
       h += '<div class="w-bar-act"><button id="wTouch" class="w-chip primary" type="button">등불 맞대기</button>'
-        + '<button id="wCompat" class="w-chip" type="button">궁합 보기</button>'
+        + '<button id="wCompat" class="w-chip" type="button">일간 궁합</button>'
         + (fr ? '<button id="wFriendAdd" class="w-chip done" type="button" disabled>친구</button>'
               : (pending ? '<button id="wFriendAdd" class="w-chip done" type="button" disabled>요청 보냄</button>'
                          : '<button id="wFriendAdd" class="w-chip" type="button">친구 추가</button>'))
@@ -1158,7 +1158,7 @@
     var h = '';
     if (W.menu.view === 'main') {
       h = '<button class="fm-item" type="button" data-a="talk">대화하기</button>'
-        + '<button class="fm-item" type="button" data-a="compat">궁합 보기</button>'
+        + '<button class="fm-item" type="button" data-a="compat">일간 궁합</button>'
         + '<button class="fm-item" type="button" data-a="manage">관리</button>';
     } else if (W.menu.view === 'compat') {
       h = '<p class="fm-label">어떤 사이로 볼까</p><div class="fm-chips">';

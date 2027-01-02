@@ -628,7 +628,7 @@
      ========================================================= */
   var CUR_YEAR = 2027;
   var PREMIUM_IDS = ['guin', 'mograph', 'money', 'move', 'couple', 'health', 'luck'];
-  var DETAIL_IDS = ['persona', 'year', 'wealth', 'love', 'career', 'graph', 'shinstats', 'pillars', 'compat'].concat(PREMIUM_IDS);
+  var DETAIL_IDS = ['persona', 'year', 'wealth', 'love', 'career', 'graph', 'shinstats', 'pillars', 'compat', 'supplement'].concat(PREMIUM_IDS);
   var HUB_MAIN = [
     ['persona', '내 성향', '타고난 성격과 강점'],
     ['year', '2027 신년운세', '정미년 한 해의 흐름'],
@@ -640,7 +640,8 @@
   var HUB_SUB = [
     ['shinstats', '신살 · 스탯', '실제로 가진 신살과 6대 스탯'],
     ['pillars', '사주 기둥', '사주 네 기둥 깊이 읽기'],
-    ['compat', '궁합 보기', '일간 궁합과 오늘의 실전']
+    ['compat', '일간 궁합', '타고난 기질끼리의 케미 · 내 일간 기준'],
+    ['supplement', '보완할 점', '마음가짐과 주의할 행동']
   ];
   var PREMIUM_ITEMS = [
     ['guin', '27년 귀인운', '천을·태극·천덕·월덕으로 보는 귀인 달'],
@@ -774,7 +775,7 @@
       + '</div></div>'
       + '<div class="g-wrap">' + graphSvgHtml(d) + '</div>'
       + '<div id="daeunPanel" class="daeun-panel">' + graphPanelHtml(d) + '</div>'
-      + '<p class="pg-fine">' + (d.hourKnown ? '태어난 시각까지 반영했다. ' : '태어난 시각을 모르는 사주라 정오 기준으로 셈했다. ') + '대운은 태어난 때부터 다음 절입(또는 지난 절입)까지의 날짜를 3일=1년으로 세어 시작 나이와 바뀌는 달을 정하고, 월주를 기준으로 간지를 열 칸씩 옮겨 나눴다. 곡선 점수는 대운 간지가 내 용신·희신·기신 가운데 어디에 드는지, 지지의 합·충·형·파·해와 공망, 조후를 함께 넣어 계산했다.</p>';
+      + '<p class="pg-fine">' + (d.hourKnown ? '태어난 시각까지 반영했습니다. ' : '태어난 시각을 모르는 사주라 정오 기준으로 셈했습니다. ') + '대운은 태어난 때부터 다음 절입(또는 지난 절입)까지의 날짜를 3일=1년으로 세어 시작 나이와 바뀌는 달을 정하고, 월주를 기준으로 간지를 열 칸씩 옮겨 나눴습니다. 곡선 점수는 대운 간지가 내 용신·희신·기신 가운데 어디에 드는지, 지지의 합·충·형·파·해와 공망, 조후를 함께 넣어 계산했습니다.</p>';
     return h;
   }
   function monthSvgHtml(mf) {
@@ -881,6 +882,20 @@
     }
     if (id === 'pillars') return { cls: 'd-pillars slide-p4', html: pageTendency() };
     if (id === 'compat') return { cls: 'd-compat slide-p5', html: pageIlgan() };
+    if (id === 'supplement') {
+      var sp = SA.supplementReading(state.res, state.analyze, state.stats, state.ilgan);
+      var sh = '<p class="kicker sheen">' + sp.kicker + '</p>'
+        + '<h2 class="pg-title sm sheen">' + sp.title + '</h2>'
+        + sp.paras.map(function (sx) { return '<p class="pg-line tk-p">' + sx + '</p>'; }).join('')
+        + '<div class="hr-sheen"></div>'
+        + '<div class="sec"><h3 class="sec-head">챙기면 좋은 마음가짐</h3>'
+        + sp.minds.map(function (sx, i) { return '<p class="td-row"><em>마음 ' + (i + 1) + '</em>' + sx + '</p>'; }).join('') + '</div>'
+        + '<div class="sec"><h3 class="sec-head">특히 주의할 행동</h3>'
+        + sp.cautions.map(function (sx, i) { return '<p class="td-row"><em>주의 ' + (i + 1) + '</em>' + sx + '</p>'; }).join('') + '</div>'
+        + '<div class="sec"><h3 class="sec-head">일상에서 쓰는 균형 팁</h3>'
+        + sp.tips.map(function (sx, i) { return '<p class="td-row"><em>팁 ' + (i + 1) + '</em>' + sx + '</p>'; }).join('') + '</div>';
+      return { cls: 'd-supplement', html: sh };
+    }
     if (PREMIUM_IDS.indexOf(id) >= 0) {
       var pr = SA.premiumReading(id, state.res, state.analyze, state.profile, state.gender, CUR_YEAR);
       if (!pr) return { cls: '', html: '' };
@@ -893,7 +908,7 @@
           + pr.paras.map(function (sx) { return '<p class="pg-line tk-p">' + sx + '</p>'; }).join('')
           + '<div class="g-wrap m-wrap">' + monthSvgHtml(pr.flow) + '</div>'
           + '<div id="monthPanel" class="daeun-panel">' + monthPanelHtml(pr.flow) + '</div>'
-          + '<p class="pg-fine">점은 그 달의 월건과 2027 정미년의 기세를 함께 본 값이다. 점을 누르면 그 달의 풀이가 바뀐다.</p>';
+          + '<p class="pg-fine">점수는 그 달의 월건과 2027 정미년의 기세를 함께 본 값입니다. 점을 누르면 그 달의 풀이가 바뀝니다.</p>';
         return { cls: 'd-mograph', html: mh };
       }
       return { cls: 'd-' + id, html: premiumHtml(pr) };
