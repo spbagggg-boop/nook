@@ -849,6 +849,7 @@ body[data-detail] #deckTop { background: linear-gradient(to bottom, rgba(3, 7, 1
 .g-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 6px; }
 .g-sub { margin: 0; font-size: 12.5px; font-weight: 400; letter-spacing: .03em; color: rgba(240, 232, 214, .86); text-shadow: 0 1px 4px rgba(0, 4, 14, .55); }
 .g-sub span { opacity: .5; margin: 0 6px; }
+.g-who { margin: -2px 0 9px; font-size: 11.5px; font-weight: 420; letter-spacing: .04em; color: rgba(232, 203, 150, .92); font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(0, 4, 14, .5); }
 .g-gender { display: flex; gap: 6px; flex: 0 0 auto; }
 .g-gender button {
   min-width: 46px; height: 44px; padding: 0 12px; border-radius: 999px;
