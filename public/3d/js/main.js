@@ -122,8 +122,16 @@ async function boot() {
   charFx.add(groundRing);
   world.scene.add(charFx);
 
-  // 5) 사운드 (절차적 WebAudio)
+  // 5) 사운드 (절차적 WebAudio) — 첫 사용자 제스처(pointerdown·touchstart·keydown·click) 전에는 AudioContext를 만들지 않는다
   audio = new NookAudio();
+  let audioUnlocked = false;
+  const unlockAudio = () => {
+    if (audioUnlocked) return;
+    audioUnlocked = true;
+    ['pointerdown', 'touchstart', 'keydown', 'click'].forEach((ev) => window.removeEventListener(ev, unlockAudio, true));
+    audio.resume();
+  };
+  ['pointerdown', 'touchstart', 'keydown', 'click'].forEach((ev) => window.addEventListener(ev, unlockAudio, { capture: true, passive: true }));
 
   // 6) 옷장
   closet = new Closet({
