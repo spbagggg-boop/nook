@@ -2,9 +2,9 @@
 """Nook 3D · 오디오 게이트 검증 — 첫 사용자 제스처 전에는 AudioContext를 만들지 않는다 (자동재생 차단 경고 0)
    python3 tools/audio_gate.py
    - 로컬 서버(8935)에서 모바일(393×852)·데스크톱(1280×720) 새 세션으로 확인
-   - 헤드리스 Chromium은 자동재생 정책을 강제하지 않으므로, 페이지 스크립트보다 먼저 주입한 래퍼로
-     Chrome의 차단을 재현한다: 사용자 활성화(navigator.userActivation) 전에 AudioContext 생성·resume()을 하면
-     라이브에서 봤던 것과 같은 경고를 console.warn으로 찍고 위반으로 센다.
+   - 헤드리스 Chromium은 자동재생 정책을 강제하지 않으므로(그리고 navigator.userActivation 이 로드 직후부터 true),
+     페이지 스크립트보다 먼저 주입한 래퍼가 실제 사용자 제스처(pointerdown·touchstart·keydown·click)를 직접 세어
+     첫 제스처 전에 AudioContext 생성·resume()을 하면 라이브에서 봤던 것과 같은 경고를 console.warn으로 찍고 위반으로 센다.
    - 확인: 로딩 직후 생성 0·경고 0 / 첫 제스처(터치·키보드·버튼) 뒤 생성 1·경고 0·ctxState running·amb 재생
            / 방 진입 시 장면 전환 · UI 차임 · 발소리 / 콘솔 에러 0 · 외부 요청 0
    보고서: tools/audio_gate_report.json
@@ -28,7 +28,10 @@ INIT = r"""
   const Native = window.AudioContext || window.webkitAudioContext;
   const WARN = 'The AudioContext was not allowed to start. It must be resumed (or created) after a user gesture on the page.';
   const stats = window.__acStats = { created: 0, resumes: 0, violations: 0, warnings: [] };
-  const active = () => !!(navigator.userActivation && (navigator.userActivation.hasBeenActive || navigator.userActivation.isActive));
+  // 헤드리스 Chromium 은 navigator.userActivation 이 로드 직후부터 true 라서, 실제 제스처를 capture 리스너로 직접 센다
+  let gestureSeen = false;
+  ['pointerdown', 'touchstart', 'keydown', 'click'].forEach((ev) => window.addEventListener(ev, () => { gestureSeen = true; }, { capture: true, passive: true }));
+  const active = () => gestureSeen;
   function Gated() {
     const ctx = new Native(...arguments);
     stats.created++;
