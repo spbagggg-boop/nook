@@ -209,3 +209,16 @@ tools/                make_face.py · verify.py · video.py · make_outfits.py �
   - 로딩 직후(1.5초치 프레임 진행 포함): 생성 0 · 경고 0 · `started=false` · `ctxState='none'` · `want=scene='meadow'`.
   - 첫 제스처 = 화면 터치 / 키보드 W / `#btnMute` 탭 각각: 생성 1 · 경고 0 · `ctxState='running'` · 앰비언스 재생 · 이후 UI 차임·발소리·방 진입(`수 · 빗소리`)·초원 복귀·음소거 토글 정상.
 - **회귀**: `tools/verify.py` **53/53**, `tools/mobile_layout.py` **48/48**, `tools/mobile_touch.py` **92/92** PASS.
+
+## 8차 (2027-01-02 오후 KST) — 인형 캐릭터 `nook_doll_moves.glb` 로 교체 (23뼈 날개 4장 · 허니블론드 보브 · 큰 갈색 눈)
+
+- **자산**: `assets/nook_doll_moves.glb` 새로 추가(2,486,584 B, sha256 앞16 `537bb3479578885a`, 사용자 PC 헤드리스 Blender 리깅 산출 `downloads/nook-doll-rig/nook_doll_moves.glb` 그대로). 기존 `assets/nook_char_moves.glb` 는 롤백용으로 그대로 둔다.
+  - 23뼈 `NookRig`(… `WingUpper.L/R`·`WingLower.L/R` 4장 추가, `Cape.L/R` 없음), 클립 `Greet`(2.04s 1회)·`Idle`(2.04s 루프)·`Walk`(1.0s 루프) — 이름·길이는 이전과 동일. 정점 19,652 / 트라이 26,986(이마·볼 구멍 lid 64트라이 포함).
+- **`js/main.js`**: 로드 경로 `assets/nook_char_moves.glb` → `assets/nook_doll_moves.glb`.
+- **`js/character.js`**:
+  - 인형은 GLB 안의 자기 아틀라스(`atlas_patched`)를 그대로 쓴다. 이전 캐릭터 전용이던 고정 아틀라스 덮어쓰기(`nook_outfit10_atlas_fixed.png`)와 2D 얼굴 데칼(`nook_face.png`, `buildFaceDecal`·`skinDecalToSkeleton`)은 파일명이 `nook_char_moves.glb` 일 때만 타도록 분기(인형 얼굴은 아틀라스에 포함).
+  - 크기·접지: bbox 높이 0.998 → `CHAR_HEIGHT 1.38` 로 자동 스케일(1.3829, 이전 1.385), `rawBox.min.y` 기준 발끝 y=0. 모델 bbox 는 날개·T포즈 팔 때문에 폭이 ±0.624(이전 ±0.30).
+  - `state()` 계측용 뼈 회전각 목록에 날개 4뼈(`WingUpper.L/R`, `WingLower.L/R`) 추가(`Cape.L/R` 은 없는 뼈라 0).
+  - 3패스 SkinnedMesh 셰이더·반투명·프리넬 림·`computeWeldedNormals`·`computeHairMask`·절차 헤어/제스처·카메라·UI·오디오 게이트는 그대로.
+- **검증**(로컬 Playwright 393×852, `downloads/nook-doll-deploy/report_local.json`): 43/43 PASS — 23뼈·클립 3개·Idle/Walk/Greet 전환과 Idle 복귀·조이스틱 걷기·인사 칩·옷장·머리 트레이·방 진입·콘솔/JS/404/외부요청 0.
+- **한계**: 독의 머리 8종 중 1~7번(예전 머리 크기 기준 절차 3D 헤어)은 인형 머리에 맞지 않는다(기본 0번 인형 자체 헤어는 정상). 얼굴은 아틀라스 128px대라 0.9m 클로즈업에서 또렷한 데칼보다 부드럽다.
