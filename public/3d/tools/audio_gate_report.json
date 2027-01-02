@@ -1,0 +1,162 @@
+{
+ "checks": [
+  {
+   "name": "M1 loading: no AudioContext created before any gesture (0)",
+   "pass": true,
+   "detail": "{'created': 0, 'resumes': 0, 'violations': 0, 'warnings': []}"
+  },
+  {
+   "name": "M2 loading: zero autoplay warnings / violations",
+   "pass": true,
+   "detail": "({'created': 0, 'resumes': 0, 'violations': 0, 'warnings': []}, [])"
+  },
+  {
+   "name": "M3 loading: scene wanted but not started (want=scene=meadow, playing False)",
+   "pass": true,
+   "detail": "{'started': False, 'unlocked': False, 'want': 'meadow', 'ctxState': 'none', 'playing': False, 'muted': False, 'scene': 'meadow', 'label': '푸른 초원', 'chimes': 0, 'steps': 0}"
+  },
+  {
+   "name": "M4 first touch unlocks audio: ctx created once, running, amb playing",
+   "pass": true,
+   "detail": "({'created': 1, 'resumes': 0, 'violations': 0, 'warnings': []}, {'started': True, 'unlocked': True, 'want': 'meadow', 'ctxState': 'running', 'playing': True, 'muted': False, 'scene': 'meadow', 'label': '푸른 초원', 'chimes': 0, 'steps': 0})"
+  },
+  {
+   "name": "M5 first touch: zero autoplay warnings (created inside the gesture)",
+   "pass": true,
+   "detail": "({'created': 1, 'resumes': 0, 'violations': 0, 'warnings': []}, [])"
+  },
+  {
+   "name": "M6 meadow ambience is the scene that was queued at boot",
+   "pass": true,
+   "detail": "{'started': True, 'unlocked': True, 'want': 'meadow', 'ctxState': 'running', 'playing': True, 'muted': False, 'scene': 'meadow', 'label': '푸른 초원', 'chimes': 0, 'steps': 0}"
+  },
+  {
+   "name": "M7 UI chime plays after unlock (motion chip tap → chimes +1)",
+   "pass": true,
+   "detail": "{'started': True, 'unlocked': True, 'want': 'meadow', 'ctxState': 'running', 'playing': True, 'muted': False, 'scene': 'meadow', 'label': '푸른 초원', 'chimes': 2, 'steps': 0}"
+  },
+  {
+   "name": "M8 joystick walk still moves the character and plays footsteps (steps +1)",
+   "pass": true,
+   "detail": "(10, 3.959, -9.347)"
+  },
+  {
+   "name": "M9 room entry switches ambience to 수 · 빗소리 (same ctx, still playing)",
+   "pass": true,
+   "detail": "({'started': True, 'unlocked': True, 'want': 'water', 'ctxState': 'running', 'playing': True, 'muted': False, 'scene': 'water', 'label': '수 · 빗소리', 'chimes': 3, 'steps': 10}, {'created': 1, 'resumes': 0, 'violations': 0, 'warnings': []})"
+  },
+  {
+   "name": "M10 returning to meadow restores meadow ambience",
+   "pass": true,
+   "detail": "{'started': True, 'unlocked': True, 'want': 'meadow', 'ctxState': 'running', 'playing': True, 'muted': False, 'scene': 'meadow', 'label': '푸른 초원', 'chimes': 4, 'steps': 10}"
+  },
+  {
+   "name": "M11 mute toggle still works (on → off)",
+   "pass": true,
+   "detail": "(True, False)"
+  },
+  {
+   "name": "M12 zero console/page errors · zero failed responses · zero external requests · zero AC warnings (whole session)",
+   "pass": true,
+   "detail": "([], [], [], [])"
+  },
+  {
+   "name": "D1 desktop loading: no AudioContext before gesture",
+   "pass": true,
+   "detail": "{'created': 0, 'resumes': 0, 'violations': 0, 'warnings': []}"
+  },
+  {
+   "name": "D2 keyboard first gesture unlocks audio (created once, running, amb playing, warnings 0)",
+   "pass": true,
+   "detail": "({'created': 1, 'resumes': 0, 'violations': 0, 'warnings': []}, {'started': True, 'unlocked': True, 'want': 'meadow', 'ctxState': 'running', 'playing': True, 'muted': False, 'scene': 'meadow', 'label': '푸른 초원', 'chimes': 0, 'steps': 2})"
+  },
+  {
+   "name": "D3 keyboard W still walks after audio gate change",
+   "pass": true,
+   "detail": "-6.448"
+  },
+  {
+   "name": "D4 desktop session: zero errors/warnings/external",
+   "pass": true,
+   "detail": "([], [], [], [])"
+  },
+  {
+   "name": "B1 button-tap first gesture unlocks audio (created once, running, warnings 0)",
+   "pass": true,
+   "detail": "({'created': 1, 'resumes': 0, 'violations': 0, 'warnings': []}, {'started': True, 'unlocked': True, 'want': 'meadow', 'ctxState': 'running', 'playing': True, 'muted': True, 'scene': 'meadow', 'label': '푸른 초원', 'chimes': 0, 'steps': 0})"
+  },
+  {
+   "name": "B2 button session: mute off again and zero errors",
+   "pass": true,
+   "detail": "[]"
+  }
+ ],
+ "data": {
+  "before_gesture": {
+   "audio": {
+    "started": false,
+    "unlocked": false,
+    "want": "meadow",
+    "ctxState": "none",
+    "playing": false,
+    "muted": false,
+    "scene": "meadow",
+    "label": "푸른 초원",
+    "chimes": 0,
+    "steps": 0
+   },
+   "stats": {
+    "created": 0,
+    "resumes": 0,
+    "violations": 0,
+    "warnings": []
+   }
+  },
+  "after_touch": {
+   "audio": {
+    "started": true,
+    "unlocked": true,
+    "want": "meadow",
+    "ctxState": "running",
+    "playing": true,
+    "muted": false,
+    "scene": "meadow",
+    "label": "푸른 초원",
+    "chimes": 0,
+    "steps": 0
+   },
+   "stats": {
+    "created": 1,
+    "resumes": 0,
+    "violations": 0,
+    "warnings": []
+   }
+  },
+  "mobile_end": {
+   "audio": {
+    "started": true,
+    "unlocked": true,
+    "want": "meadow",
+    "ctxState": "running",
+    "playing": true,
+    "muted": false,
+    "scene": "meadow",
+    "label": "푸른 초원",
+    "chimes": 5,
+    "steps": 10
+   },
+   "stats": {
+    "created": 1,
+    "resumes": 0,
+    "violations": 0,
+    "warnings": []
+   },
+   "acwarn": []
+  }
+ },
+ "summary": {
+  "total": 18,
+  "pass": 18,
+  "fail": 0
+ }
+}
