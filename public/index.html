@@ -41,13 +41,15 @@
         </div>
       </div>
 
-      <div class="cov-actions">
-        <button id="btnMain" class="go-btn" type="button" aria-label="오늘의 운세">
-          <span>오늘의 운세</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13.4"/><path d="M13.2 6.6L18.6 12l-5.4 5.4"/></svg>
+      <div class="cov-actions" role="group" aria-label="바로 가기">
+        <button id="btnMain" class="go-btn" type="button" aria-label="오늘운세">
+          <span>오늘운세</span>
         </button>
-        <button id="btnWorldDirect" class="go-btn ghost" type="button" aria-label="월드 입장">
-          <span>월드 입장</span>
+        <button id="btnTotal" class="go-btn total" type="button" aria-label="운세총운">
+          <span>운세총운</span>
+        </button>
+        <button id="btnWorldDirect" class="go-btn ghost" type="button" aria-label="월드입장">
+          <span>월드입장</span>
         </button>
       </div>
     </div>
@@ -71,6 +73,25 @@
         <svg viewBox="0 0 12 20" aria-hidden="true"><path d="M2.6 2.6L9.4 10l-6.8 7.4"/></svg>
       </button>
     </div>
+
+    <!-- 운세총운 카테고리 허브 · 첫 화면 운세총운 버튼으로 열리는 전체 화면 목록 -->
+    <section id="totalHub" class="total-hub" aria-label="운세총운 카테고리" aria-hidden="true">
+      <div class="total-scrim" aria-hidden="true"></div>
+      <div id="totalScroll" class="total-scroll">
+        <div class="total-body">
+          <p class="kicker sheen">운세 보기</p>
+          <h2 class="pg-title sm sheen">운세 총운</h2>
+          <p class="hub-sub">보고 싶은 항목을 골라 바로 펼쳐 보세요.</p>
+          <div id="hubMain" class="hub-grid" aria-label="운세 6종"></div>
+          <p class="hub-sep">사주 살펴보기</p>
+          <div id="hubSub" class="hub-grid hub-grid-sub" aria-label="사주 살펴보기 3종"></div>
+          <div class="prem" id="hubPrem">
+            <button id="hubPremToggle" class="prem-toggle" type="button" aria-expanded="false" aria-controls="hubPremList"><span>프리미엄 운세</span><i aria-hidden="true">▾</i></button>
+            <div id="hubPremList" class="prem-list" aria-label="프리미엄 운세 7종"></div>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- 상세 운세 뷰 · 드로어에서 고른 항목을 화면 가득 읽는다 -->
     <section id="detailView" class="detail" aria-label="상세 운세" aria-hidden="true">
@@ -102,6 +123,10 @@
           <button class="menu-item sub" type="button" data-detail="pillars"><span>사주 기둥</span><i aria-hidden="true">›</i></button>
           <button class="menu-item sub" type="button" data-detail="compat"><span>궁합 보기</span><i aria-hidden="true">›</i></button>
         </nav>
+        <div class="prem" id="menuPrem">
+          <button id="menuPremToggle" class="prem-toggle" type="button" aria-expanded="false" aria-controls="menuPremList"><span>프리미엄 운세</span><i aria-hidden="true">▾</i></button>
+          <div id="menuPremList" class="prem-list" aria-label="프리미엄 운세 7종"></div>
+        </div>
       </div>
       <div class="menu-foot">
         <button id="menuToday" class="menu-today" type="button">오늘의 운세로 돌아가기</button>
