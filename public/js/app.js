@@ -16,7 +16,8 @@
     res: null, analyze: null, fortune: null, stats: null, ilgan: null, tendency: null, deep: null, now: null,
     shActive: null, pages: [],
     topics: null, gender: 'female', detail: null, menuOpen: false, daeun: null, daeunSel: 0,
-    yearR: null, wealthR: null, loveR: null, careerR: null
+    yearR: null, wealthR: null, loveR: null, careerR: null,
+    hubOpen: false, hubFrom: null, monthSel: null, monthR: null
   };
   var ambient = null, field = null;
 
@@ -84,6 +85,7 @@
     state.shActive = null;
     state.daeun = null; state.daeunSel = 0;
     state.yearR = null; state.wealthR = null; state.loveR = null; state.careerR = null;
+    state.monthSel = null; state.monthR = null;
     state.pages = [];
     if (state.detail) closeDetail();
     if ($('deck')) $('deck').innerHTML = '';
@@ -482,6 +484,7 @@
       if (state.screen !== 'deck') return;
       if (state.menuOpen) { if (e.key === 'Escape') closeMenu(); return; }
       if (state.detail) { if (e.key === 'Escape') closeDetail(); return; }
+      if (state.hubOpen) { if (e.key === 'Escape') closeHub(); return; }
       if (e.key === 'ArrowRight') goPage(state.page + 1);
       if (e.key === 'ArrowLeft') goPage(state.page - 1);
       if (e.key === 'Escape') goCover();
@@ -624,7 +627,55 @@
      SKY6 · 우상단 ≡ 「운세 보기」 드로어 + 상세 운세 6종 + 기존 기능(신살·스탯·기둥·궁합)
      ========================================================= */
   var CUR_YEAR = 2027;
-  var DETAIL_IDS = ['persona', 'year', 'wealth', 'love', 'career', 'graph', 'shinstats', 'pillars', 'compat'];
+  var PREMIUM_IDS = ['guin', 'mograph', 'money', 'move', 'couple', 'health', 'luck'];
+  var DETAIL_IDS = ['persona', 'year', 'wealth', 'love', 'career', 'graph', 'shinstats', 'pillars', 'compat'].concat(PREMIUM_IDS);
+  var HUB_MAIN = [
+    ['persona', '내 성향', '타고난 성격과 강점'],
+    ['year', '2027 신년운세', '정미년 한 해의 흐름'],
+    ['wealth', '재물운', '타고난 재물 구조와 2027 재물'],
+    ['love', '애정운', '배우자궁과 잘 맞는 인연'],
+    ['career', '직장/사업운', '일·돈 버는 방식과 2027 일'],
+    ['graph', '10년 인생 그래프', '대운 8개 곡선과 1년 흐름']
+  ];
+  var HUB_SUB = [
+    ['shinstats', '신살 · 스탯', '실제로 가진 신살과 6대 스탯'],
+    ['pillars', '사주 기둥', '사주 네 기둥 깊이 읽기'],
+    ['compat', '궁합 보기', '일간 궁합과 오늘의 실전']
+  ];
+  var PREMIUM_ITEMS = [
+    ['guin', '27년 귀인운', '천을·태극·천덕·월덕으로 보는 귀인 달'],
+    ['mograph', '27년 월별 그래프', '입춘부터 열두 달 월건별 점수 곡선'],
+    ['money', '27년 돈·투자 타이밍', '들어오는 달, 새는 달, 큰돈 쓸 때'],
+    ['move', '27년 이사·이동·문서운', '이직·계약·이사·시험에 유리한 달'],
+    ['couple', '27년 인연·부부 흐름', '새 인연과 갈등, 말 조심할 달'],
+    ['health', '타고난 건강·컨디션 리듬', '오행 과다·부족과 계절 관리법'],
+    ['luck', '나만의 개운법', '용신·희신으로 고른 색·방위·숫자·습관']
+  ];
+  function buildMenuLists() {
+    var main = $('hubMain'), sub = $('hubSub'), hpl = $('hubPremList'), mpl = $('menuPremList');
+    if (!main || !sub) return;
+    main.innerHTML = HUB_MAIN.map(function (it) {
+      return '<button class="hub-card" type="button" data-detail="' + it[0] + '"><b>' + it[1] + '</b><em>' + it[2] + '</em></button>';
+    }).join('');
+    sub.innerHTML = HUB_SUB.map(function (it) {
+      return '<button class="hub-card" type="button" data-detail="' + it[0] + '"><b>' + it[1] + '</b><em>' + it[2] + '</em></button>';
+    }).join('');
+    if (hpl) hpl.innerHTML = '<div class="prem-inner">' + PREMIUM_ITEMS.map(function (it) {
+      return '<button class="hub-card" type="button" data-detail="' + it[0] + '"><b>' + it[1] + '</b><em>' + it[2] + '</em></button>';
+    }).join('') + '</div>';
+    if (mpl) mpl.innerHTML = '<div class="prem-inner">' + PREMIUM_ITEMS.map(function (it) {
+      return '<button class="prem-item" type="button" data-detail="' + it[0] + '"><span class="mi-txt"><b>' + it[1] + '</b><em>' + it[2] + '</em></span><i aria-hidden="true">›</i></button>';
+    }).join('') + '</div>';
+  }
+  function bindPremToggle(btnId) {
+    var b = $(btnId); if (!b) return;
+    b.addEventListener('click', function () {
+      var host = b.parentNode;
+      var open = !host.classList.contains('open');
+      host.classList.toggle('open', open);
+      b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  }
 
   function chipsHtml(chips) {
     return '<div class="d-chips">' + chips.map(function (c) {
@@ -726,6 +777,81 @@
       + '<p class="pg-fine">' + (d.hourKnown ? '태어난 시각까지 반영했다. ' : '태어난 시각을 모르는 사주라 정오 기준으로 셈했다. ') + '대운은 태어난 때부터 다음 절입(또는 지난 절입)까지의 날짜를 3일=1년으로 세어 시작 나이와 바뀌는 달을 정하고, 월주를 기준으로 간지를 열 칸씩 옮겨 나눴다. 곡선 점수는 대운 간지가 내 용신·희신·기신 가운데 어디에 드는지, 지지의 합·충·형·파·해와 공망, 조후를 함께 넣어 계산했다.</p>';
     return h;
   }
+  function monthSvgHtml(mf) {
+    var W = 320, H = 152, L = 16, R = 16, T = 18, B = 36;
+    var list = mf.list, n = list.length;
+    var plotW = W - L - R, plotH = H - T - B, minS = 30, maxS = 95;
+    function px(i) { return n > 1 ? L + plotW * i / (n - 1) : W / 2; }
+    function py(s) { return T + plotH * (1 - (s - minS) / (maxS - minS)); }
+    var pts = list.map(function (it, i) { return [px(i), py(it.score)]; });
+    var line = '';
+    if (n > 1) {
+      line = 'M' + pts[0][0].toFixed(1) + ',' + pts[0][1].toFixed(1);
+      for (var i = 0; i < n - 1; i++) {
+        var p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+        var c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+        var c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+        line += ' C' + c1x.toFixed(1) + ',' + c1y.toFixed(1) + ' ' + c2x.toFixed(1) + ',' + c2y.toFixed(1) + ' ' + p2[0].toFixed(1) + ',' + p2[1].toFixed(1);
+      }
+    }
+    var baseY = T + plotH;
+    var area = line + ' L' + pts[n - 1][0].toFixed(1) + ',' + baseY + ' L' + pts[0][0].toFixed(1) + ',' + baseY + ' Z';
+    var svg = '<svg class="g-svg m-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="2027년 월별 곡선">'
+      + '<defs><linearGradient id="gAreaM" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(230,198,144,.34)"/><stop offset="1" stop-color="rgba(230,198,144,0)"/></linearGradient></defs>'
+      + '<line class="g-base" x1="' + L + '" y1="' + baseY + '" x2="' + (W - R) + '" y2="' + baseY + '"/>'
+      + '<path class="g-area" d="' + area + '" fill="url(#gAreaM)"/>'
+      + '<path class="g-line" d="' + line + '"/>';
+    list.forEach(function (it, i) {
+      var sel = i === state.monthSel;
+      svg += '<circle class="g-dot' + (sel ? ' sel' : '') + (it.cur ? ' cur' : '') + '" cx="' + pts[i][0].toFixed(1) + '" cy="' + pts[i][1].toFixed(1) + '" r="' + (sel ? 4.4 : 2.9) + '"/>';
+      svg += '<text class="g-lab' + (sel ? ' sel' : '') + '" x="' + pts[i][0].toFixed(1) + '" y="' + (H - 14) + '" text-anchor="middle">' + it.hanja.charAt(1) + '</text>';
+      svg += '<text class="g-val' + (sel ? ' sel' : '') + '" x="' + pts[i][0].toFixed(1) + '" y="' + Math.max(11, pts[i][1] - 8).toFixed(1) + '" text-anchor="middle">' + it.score + '</text>';
+    });
+    for (var k = 0; k < n; k++) {
+      var x0 = k === 0 ? L - 4 : (pts[k - 1][0] + pts[k][0]) / 2;
+      var x1 = k === n - 1 ? W - R + 4 : (pts[k][0] + pts[k + 1][0]) / 2;
+      svg += '<rect class="dc-hit m-hit" data-i="' + k + '" x="' + x0.toFixed(1) + '" y="4" width="' + (x1 - x0).toFixed(1) + '" height="' + (H - 6) + '" fill="rgba(0,0,0,0)" pointer-events="all" role="button" tabindex="0" aria-label="' + list[k].label + ' ' + list[k].ko + ' ' + list[k].score + '점" aria-pressed="' + (k === state.monthSel ? 'true' : 'false') + '"></rect>';
+    }
+    svg += '</svg>';
+    return svg;
+  }
+  function monthPanelHtml(mf) {
+    var it = mf.list[state.monthSel] || mf.list[0];
+    return '<div class="dp-head"><span class="dp-idx">' + mf.year + '년</span><span class="dp-name">' + it.label + ' ' + it.ko + '(' + it.hanja + ')</span><span class="dp-age">' + it.from + '~' + it.to + '</span></div>'
+      + '<p class="dp-score"><b>' + it.score + '점</b><span>' + it.tg + ' · ' + it.grp + '</span></p>'
+      + '<p class="pg-line tk-p">' + it.line + '</p>'
+      + '<div class="sec"><h3 class="sec-head">이 달 이렇게 써라</h3>'
+      + '<p class="td-row"><em>할 일</em>' + it.doIt + '</p>'
+      + '<p class="td-row"><em>피할 일</em>' + it.avoid + '</p></div>';
+  }
+  function selectMonth(i) {
+    if (state.detail !== 'mograph' || !state.monthR) return;
+    var mf = state.monthR.flow;
+    i = clampNum(i, 0, mf.list.length - 1);
+    if (i === state.monthSel) return;
+    state.monthSel = i;
+    var wrap = document.querySelector('#detailBody .m-wrap');
+    var panel = $('monthPanel');
+    if (wrap) wrap.innerHTML = monthSvgHtml(mf);
+    if (panel) panel.innerHTML = monthPanelHtml(mf);
+  }
+  function premiumHtml(r) {
+    var h = '<p class="kicker sheen">' + r.kicker + '</p>'
+      + '<h2 class="pg-title sm sheen">' + r.title + '</h2>';
+    if (r.chips) h += chipsHtml(r.chips);
+    h += r.paras.map(function (s) { return '<p class="pg-line tk-p">' + s + '</p>'; }).join('');
+    if (r.cards) {
+      h += '<div class="luck-cards">' + r.cards.map(function (c) {
+        return '<div class="luck-card"><span class="lk">' + c.k + '</span><span class="lv">' + c.v + '</span><span class="ln">' + c.note + '</span></div>';
+      }).join('') + '</div>';
+    }
+    if (r.doIt) {
+      h += '<div class="hr-sheen"></div><div class="sec"><h3 class="sec-head">이렇게 써라</h3>'
+        + '<p class="td-row"><em>할 일</em>' + r.doIt + '</p>'
+        + '<p class="td-row"><em>피할 일</em>' + r.avoid + '</p></div>';
+    }
+    return h;
+  }
   function detailHtml(id) {
     var SA = window.Nook9Saju;
     if (id === 'persona') return { cls: 'd-persona', html: pageChar() };
@@ -755,10 +881,27 @@
     }
     if (id === 'pillars') return { cls: 'd-pillars slide-p4', html: pageTendency() };
     if (id === 'compat') return { cls: 'd-compat slide-p5', html: pageIlgan() };
+    if (PREMIUM_IDS.indexOf(id) >= 0) {
+      var pr = SA.premiumReading(id, state.res, state.analyze, state.profile, state.gender, CUR_YEAR);
+      if (!pr) return { cls: '', html: '' };
+      if (id === 'mograph') {
+        state.monthR = pr;
+        if (state.monthSel === null || state.monthSel === undefined) state.monthSel = pr.flow.curIdx;
+        var mh = '<p class="kicker sheen">' + pr.kicker + '</p>'
+          + '<h2 class="pg-title sm sheen">' + pr.title + '</h2>'
+          + chipsHtml(pr.chips)
+          + pr.paras.map(function (sx) { return '<p class="pg-line tk-p">' + sx + '</p>'; }).join('')
+          + '<div class="g-wrap m-wrap">' + monthSvgHtml(pr.flow) + '</div>'
+          + '<div id="monthPanel" class="daeun-panel">' + monthPanelHtml(pr.flow) + '</div>'
+          + '<p class="pg-fine">점은 그 달의 월건과 2027 정미년의 기세를 함께 본 값이다. 점을 누르면 그 달의 풀이가 바뀐다.</p>';
+        return { cls: 'd-mograph', html: mh };
+      }
+      return { cls: 'd-' + id, html: premiumHtml(pr) };
+    }
     return { cls: '', html: '' };
   }
   function markMenuActive(id) {
-    var items = document.querySelectorAll('#menuDrawer .menu-item');
+    var items = document.querySelectorAll('#menuDrawer .menu-item, #menuDrawer .prem-item');
     for (var i = 0; i < items.length; i++) items[i].classList.toggle('on', items[i].getAttribute('data-detail') === id);
   }
   function renderDetailBody(id) {
@@ -777,6 +920,7 @@
     dragging = null;
     closeMenu();
     if (id === 'graph') { state.daeun = null; ensureDaeun(); state.daeunSel = state.daeun.curIdx; }
+    if (id === 'mograph') { state.monthSel = null; state.monthR = null; }
     state.detail = id;
     document.body.setAttribute('data-detail', id);
     if (field && field.on) field.stop();
@@ -791,6 +935,22 @@
     document.body.removeAttribute('data-detail');
     var dv = $('detailView'); if (dv) { dv.classList.remove('open'); dv.setAttribute('aria-hidden', 'true'); }
     markMenuActive(null);
+    if (state.screen === 'deck' && deck && !state.hubOpen) goPage(0, true);
+  }
+  function openHub(from) {
+    if (state.screen !== 'deck' || !state.res) return;
+    state.hubOpen = true; state.hubFrom = from || 'deck';
+    document.body.setAttribute('data-hub', '1');
+    var hub = $('totalHub'); if (hub) { hub.classList.add('open'); hub.setAttribute('aria-hidden', 'false'); }
+    var sc = $('totalScroll'); if (sc) sc.scrollTop = 0;
+  }
+  function closeHub() {
+    if (!state.hubOpen) return;
+    state.hubOpen = false;
+    document.body.removeAttribute('data-hub');
+    var hub = $('totalHub'); if (hub) { hub.classList.remove('open'); hub.setAttribute('aria-hidden', 'true'); }
+    var from = state.hubFrom; state.hubFrom = null;
+    if (from === 'cover') { goCover(); return; }
     if (state.screen === 'deck' && deck) goPage(0, true);
   }
   function openMenu() {
@@ -842,9 +1002,15 @@
     $('menuScrim').addEventListener('click', function () { closeMenu(); });
     $('menuClose').addEventListener('click', function () { closeMenu(); });
     $('menuDrawer').addEventListener('click', function (e) {
-      var b = e.target.closest ? e.target.closest('.menu-item') : null;
+      var b = e.target.closest ? e.target.closest('.menu-item, .prem-item') : null;
       if (b) openDetail(b.getAttribute('data-detail'));
     });
+    $('totalHub').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.hub-card') : null;
+      if (b) openDetail(b.getAttribute('data-detail'));
+    });
+    bindPremToggle('hubPremToggle');
+    bindPremToggle('menuPremToggle');
     $('menuToday').addEventListener('click', function () {
       closeMenu(); closeDetail();
       if (state.screen === 'deck' && deck) goPage(0, true);
@@ -853,11 +1019,11 @@
       var g = e.target.closest ? e.target.closest('.g-gender button') : null;
       if (g) { setGender(g.getAttribute('data-g')); return; }
       var hit = e.target.closest ? e.target.closest('.dc-hit') : null;
-      if (hit) { selectDaeun(+hit.getAttribute('data-i')); return; }
+      if (hit) { if (state.detail === 'mograph') selectMonth(+hit.getAttribute('data-i')); else selectDaeun(+hit.getAttribute('data-i')); return; }
     });
     $('detailBody').addEventListener('keydown', function (e) {
       var hit = e.target.closest ? e.target.closest('.dc-hit') : null;
-      if (hit && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectDaeun(+hit.getAttribute('data-i')); }
+      if (hit && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (state.detail === 'mograph') selectMonth(+hit.getAttribute('data-i')); else selectDaeun(+hit.getAttribute('data-i')); }
     });
     var dsc = $('detailScroll');
     if (dsc) dsc.addEventListener('scroll', function () { dsc.classList.toggle('can-up', dsc.scrollTop > 2); }, { passive: true });
@@ -873,6 +1039,7 @@
     state.gender = lsGet(LS.gender, 'female') === 'male' ? 'male' : 'female';
     if (state.profile) { computeAll(); setForm(state.profile); }
     renderCover();
+    buildMenuLists();
     bindDeck();
     bindMenu();
 
@@ -893,7 +1060,12 @@
       if (!submitProfile()) return;
       openDeck(0);
     });
-    $('btnWorldDirect').addEventListener('click', function () {   // 월드 입장 → 오프닝 트랜지션으로 바로 초원
+    $('btnTotal').addEventListener('click', function () {   // 운세총운 → 카테고리 허브
+      if (!submitProfile()) return;
+      openDeck(0);
+      openHub('cover');
+    });
+    $('btnWorldDirect').addEventListener('click', function () {   // 월드입장 → 오프닝 트랜지션으로 바로 초원
       if (!submitProfile()) return;
       openWorld();
     });
@@ -901,6 +1073,7 @@
       if (state.screen !== 'deck') return;
       if (state.menuOpen) { closeMenu(); return; }
       if (state.detail) { closeDetail(); return; }
+      if (state.hubOpen) { closeHub(); return; }
       if (state.page <= 0) goCover(); else goPage(state.page - 1);
     });
   }
@@ -917,8 +1090,9 @@
     finishLeaveWorld: finishLeaveWorld,
     fillProfile: function (prof) { state.profile = prof; lsSet(LS.profile, JSON.stringify(prof)); computeAll(); renderCover(); },
     openMenu: openMenu, closeMenu: closeMenu, openDetail: openDetail, closeDetail: closeDetail,
+    openHub: openHub, closeHub: closeHub, selectMonth: selectMonth,
     selectDaeun: selectDaeun, setGender: setGender,
-    detail: function () { return { id: state.detail, menuOpen: state.menuOpen, gender: state.gender, sel: state.daeunSel }; },
+    detail: function () { return { id: state.detail, menuOpen: state.menuOpen, gender: state.gender, sel: state.daeunSel, hubOpen: state.hubOpen, monthSel: state.monthSel }; },
     hero: {
       state: function () { return { done: introDone, active: hero.active, played: hero.played, phase: hero.phase, shown: !!(hero.root && hero.root.classList.contains('on')) }; },
       skip: function () { heroFinish(); }
