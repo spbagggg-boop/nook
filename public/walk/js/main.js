@@ -40,7 +40,7 @@ const FRAG = {
     void main() {
       vec3 c = texture2D(map, vUv).rgb;
       float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      float star = smoothstep(0.17, 0.36, lum);
+      float star = smoothstep(0.17, 0.34, lum) * (1.0 - smoothstep(0.34, 0.40, lum));   // HQ: only small stars (cloud pixels are bright, never twinkle)
       vec2 cell = floor(vUv * uTex / 2.5);
       float ph = hash21(cell);
       float tw = 0.80 + 0.30 * sin(uTime * (0.7 + ph * 1.8) + ph * 40.0);
@@ -161,7 +161,7 @@ async function boot() {
 
   const canvas = $('#stage');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));   // HQ: iPhone DPR3 full-res canvas (was capped at 2)
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.autoClear = false;
@@ -199,7 +199,7 @@ async function boot() {
     tex.colorSpace = L.name === 'sky' ? THREE.SRGBColorSpace : THREE.SRGBColorSpace;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
-    tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     tick();
 
     const type = name === 'cloudL' || name === 'cloudR' ? 'cloud'
