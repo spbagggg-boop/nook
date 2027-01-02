@@ -35,6 +35,13 @@
           <label class="flabel" for="inHour">태어난 시각 <em>모르면 비워 두기</em></label>
           <select id="inHour" class="fsel" aria-label="태어난 시각"></select>
         </div>
+        <div class="frow frow-gender">
+          <span id="covGenderLab" class="flabel">성별</span>
+          <div id="inGender" class="fgender" role="group" aria-labelledby="covGenderLab">
+            <button type="button" class="fg-btn" data-g="male" aria-pressed="false">남</button>
+            <button type="button" class="fg-btn" data-g="female" aria-pressed="true">여</button>
+          </div>
+        </div>
         <div class="frow frow-nick">
           <label class="flabel" for="inNick">이름 <em>선택</em></label>
           <input id="inNick" class="finput" maxlength="10" placeholder="선택" autocomplete="off">
