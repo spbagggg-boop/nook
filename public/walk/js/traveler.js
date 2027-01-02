@@ -1,6 +1,6 @@
-/* Nook Walk 2.5D — 입체(3D) 여행자 캐릭터 v3 「우리가 만든 Nook 캐릭터」
- * 확정된 Nook 캐릭터(아이보리 단발·앞머리, 검붉은/올블랙 10번 비대칭 판초 · 호박빛 라인 · 별 문양,
- * 작은 둥근 점 눈 · 입 없음)를 리깅된 실물 GLB(nook_char_moves.glb, Idle/Walk 클립)로 불러와
+/* Nook Walk 2.5D — 입체(3D) 여행자 캐릭터 v4 「인형 캐릭터」
+ * 확정된 인형 캐릭터(허니블론드 보브, 올블랙 10번 비대칭 판초 · 호박빛 라인, 큰 갈색 눈·속눈썹,
+ * 흰 날개 4장)를 리깅된 실물 GLB(nook_doll_moves.glb, Idle/Walk/Greet 클립)로 불러와
  * 원화 배경 위 단상에 세운다. 밤 호수 톤: 푸른 달빛 + 아래 호박빛 바운스.
  */
 import * as THREE from 'three';
@@ -34,7 +34,7 @@ export class Traveler {
 
   async _load() {
     const loader = new GLTFLoader();
-    const gltf = await new Promise((res, rej) => loader.load('./assets/char/nook_char_moves.glb', res, undefined, rej));
+    const gltf = await new Promise((res, rej) => loader.load('./assets/char/nook_doll_moves.glb', res, undefined, rej));
     const model = gltf.scene;
     model.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(model);
