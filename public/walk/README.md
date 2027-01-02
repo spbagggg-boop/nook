@@ -112,3 +112,11 @@ python3 tools/demo.py            # 1280×720 데모 영상 녹화
   - 판 빈 모서리에서 터치 스와이프 → 월드 궤도 회전(`orbitTarget 0→1.16`, 조이스틱 미작동) / 판 모서리에서 시작한 두 손가락 핀치 → `zoomUser 1→2.6`(오므리기 2.6→1).
   - `#btnView`·`#btnCenter` 탭 정상, 캔버스 한 손가락 드래그 → `tilt 0→−216`(기존 동작 유지), 콘솔·페이지 에러 0 · 실패 응답 0 · 외부 요청 0.
 - **회귀**: 기존 `tools/inputtest.py`(조이스틱·드래그·휠·칩) · `tools/pinchtest.py`(핀치 아웃 2.6·인 0.62) · `tools/dragtest2.py` · `tools/walktest.py` 모두 정상.
+
+## v4 (2027-01-02 오후 KST) — 인형 캐릭터 `nook_doll_moves.glb` 로 교체
+
+- **자산**: `assets/char/nook_doll_moves.glb` 새로 추가(2,486,584 B, sha256 앞16 `537bb3479578885a`; `/3d/` 와 같은 파일). 기존 `assets/char/nook_char_moves.glb` 는 롤백용으로 그대로 둔다.
+  - 23뼈 `NookRig`(날개 4장 `WingUpper/Lower.L/R`), 클립 `Greet`·`Idle`·`Walk`(Idle·Walk 만 블렌딩, 이전과 동일). 인형 자체 아틀라스(허니블론드 보브·큰 갈색 눈·흰 날개·검정 판초)를 그대로 쓴다.
+- **`js/traveler.js`**: 로드 경로 `./assets/char/nook_char_moves.glb` → `./assets/char/nook_doll_moves.glb` (그 외 조명·그림자·배치·정규화 그대로). bbox 높이 0.998 → 키 1.0 정규화(scale 1.0021, footY 0.5011).
+- **검증**(로컬 Playwright 393×852, `downloads/nook-doll-deploy/report_local.json`): 43/43 PASS 중 /walk/ 항목 — 스킨 메시 23뼈·26,986 트라이·아틀라스 1024²·Idle→Walk(키보드 걷기)→Idle 복귀·콘솔/JS/404/외부요청 0.
+- **참고**: 이 페이지 UI 에는 원래 인사(Greet) 트리거가 없다(클립은 mixer 에 적재만 됨).
